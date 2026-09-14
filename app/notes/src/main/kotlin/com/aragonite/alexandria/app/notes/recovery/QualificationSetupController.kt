@@ -107,6 +107,8 @@ internal class QualificationSetupController(context: Context, private val worksp
             } else NotebookRepository.openSelectedRecoveryForQualification(app,service().selectedFile(expected))
         },poster={main.post(it)},secureCredentials=secrets,qualifyReaderStorage=true)
         check(active!!.readerIdentity()==(identity.libraryId to identity.actor))
+        // Restore only this device's previously saved consent; startup never enrolls.
+        active!!.sharedSyncSettings(app)
         mutable.value=LibrarySetupState(if(selected==null) SetupStatus.LOCAL_ONLY else SetupStatus.SELECTED,
             text(if(selected==null) R.string.setup_local_ready else R.string.setup_selected_ready),identity.libraryId,archive!=null)
     }

@@ -58,8 +58,8 @@ They neither load credentials nor invoke legacy services.
 | Startup | Placeholder | Library / last notebook, plus last book and Reading / Writing shelf |
 | Backup and restore | Placeholder | Whole mixed library and assets, not notebook-only backup; credentials excluded |
 | Import and storage | New placeholders | OG backup import, offline copies, storage accounting; cache removal versus synced deletion |
-| Sync enrollment | Status/retry and existing Setup route live | Enable, URL, username/password, explicit save/verification through owner |
-| Sync scheduling | Placeholder | Interval and on-close preference adapted to shared queue |
+| Sync enrollment | D71: explicit Connect Device, HTTPS URL/login, transient password, separate Enable/Save | Full form-to-disposable-server and backed-up live-server qualification |
+| Sync scheduling | D71: device-private consent, foreground route hints, saved-edit wakes and interval | Shared interpretation of OG Sync On Close |
 | Transfer/history | New placeholders; backend already exists | Asset policy, history, reconciliation, recovery diagnostics in Settings |
 | Full-page transcription | Placeholder | Off/OpenAI/Anthropic, URL/model/key, Save/Test; explicit upload only; Reader scope/consent |
 | Handwriting | Live shared language, Reader status/retry | Installed-model inventory, independent downloads, safe removal, unified backfill/re-recognition |

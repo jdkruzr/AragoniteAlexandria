@@ -124,6 +124,10 @@ class NotebookStore(
     private val writerDispatcher = persistenceExecutor.asCoroutineDispatcher()
     @Volatile private var readerRuntime: ReaderRuntime? = null
     @Volatile private var mixedSync: MixedSyncCoordinator? = null
+    private var syncSettings:com.aragonite.alexandria.app.notes.enrollment.SharedSyncSettingsController?=null
+    private var syncNetwork:SharedSyncNetworkMonitor?=null
+    private var syncPoll:kotlinx.coroutines.Job?=null
+    private var settingsSyncDriver:ForegroundSyncDriver?=null
     @Volatile private var readerLibrary:ReaderLibraryAccess?=null
     private var readerCachePath:String?=null
     private val lifecycleLock = Any()
@@ -242,6 +246,29 @@ class NotebookStore(
             credentials = requireNotNull(secureCredentials).replicas,
             transport = transport,
         )
+
+    /** One private-consent controller per live owner. Never invokes the legacy SyncController. */
+    internal fun sharedSyncSettings(context:android.content.Context):com.aragonite.alexandria.app.notes.enrollment.SharedSyncSettingsController? = synchronized(lifecycleLock) {
+        if(!qualifyReaderStorage || closing || secureCredentials==null) return@synchronized null
+        syncSettings ?: com.aragonite.alexandria.app.notes.enrollment.SharedSyncSettingsController(
+            {readerIdentity()},secureCredentials.replicas,replicaEnrollment(),{target,policy ->
+                synchronized(lifecycleLock) {
+                    syncPoll?.cancel();syncPoll=null
+                    if(closing || !policy.enabled || target==null) {
+                        settingsSyncDriver?.enabled(false);settingsSyncDriver?.online(false);syncNetwork?.stop()
+                    } else {
+                        val driver=foregroundSyncForQualification(target.server,target.account)
+                        settingsSyncDriver=driver
+                        driver.enabled(true)
+                        val monitor=syncNetwork ?: SharedSyncNetworkMonitor(context.applicationContext).also {syncNetwork=it}
+                        monitor.start {driver.online(it)}
+                        if(policy.minutes>0) syncPoll=CoroutineScope(Dispatchers.Default).launch {
+                            while(true) {kotlinx.coroutines.delay(policy.minutes*60_000L);driver.changed()}
+                        }
+                    }
+                }
+            }).also {syncSettings=it}
+    }
 
     /** Internal lab gate only. One coordinator per owner, including competing callers. */
     internal fun foregroundSyncForQualification(server:String,account:String):ForegroundSyncDriver = synchronized(lifecycleLock) {
@@ -1173,6 +1200,7 @@ class NotebookStore(
         }
         CoroutineScope(Dispatchers.Default).launch {
             try {
+                syncSettings?.close()
                 notebookExport?.close()
                 readerLibrary?.close()
                 mixedSync?.close()

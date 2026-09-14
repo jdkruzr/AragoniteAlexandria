@@ -26,7 +26,7 @@ internal class ForegroundSyncDriver(
     dispatcher:CoroutineDispatcher=Dispatchers.Default,
     private val now:()->Long=System::currentTimeMillis,
 ) {
-    private data class Control(val foreground:Boolean=false,val online:Boolean=false,val generation:Long=0)
+    private data class Control(val foreground:Boolean=false,val online:Boolean=false,val enabled:Boolean=true,val generation:Long=0)
     private val scope=CoroutineScope(SupervisorJob()+dispatcher)
     private val control=MutableStateFlow(Control())
     private val wake=Channel<Unit>(Channel.CONFLATED)
@@ -39,7 +39,7 @@ internal class ForegroundSyncDriver(
     private val worker=scope.launch {
         control.collectLatest { state ->
             when {
-                !state.foreground -> mutableStatus.value=ForegroundSyncStatus.Paused
+                !state.enabled || !state.foreground -> mutableStatus.value=ForegroundSyncStatus.Paused
                 !state.online -> mutableStatus.value=ForegroundSyncStatus.Offline
                 else -> drive()
             }
@@ -49,6 +49,10 @@ internal class ForegroundSyncDriver(
     @Synchronized fun foreground(value:Boolean) {
         if(!closed && control.value.foreground!=value) control.value=control.value.copy(
             foreground=value,generation=control.value.generation+1)
+    }
+    @Synchronized fun enabled(value:Boolean) {
+        if(!closed && control.value.enabled!=value) control.value=control.value.copy(
+            enabled=value,generation=control.value.generation+1)
     }
     @Synchronized fun online(value:Boolean) {
         if(!closed && control.value.online!=value) control.value=control.value.copy(

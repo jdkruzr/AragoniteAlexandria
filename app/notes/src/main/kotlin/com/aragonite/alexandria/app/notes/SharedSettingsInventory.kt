@@ -11,8 +11,7 @@ internal object SharedSettingsInventory {
         Item(S.DATA,R.string.settings_plan_backup_title,R.string.settings_plan_backup,R.id.btn_backup_library,R.id.btn_restore_library),
         Item(S.DATA,R.string.settings_plan_import_title,R.string.settings_plan_import),
         Item(S.DATA,R.string.settings_plan_storage_title,R.string.settings_plan_storage),
-        Item(S.SYNC,R.string.settings_plan_enrollment_title,R.string.settings_plan_enrollment,R.id.check_sync_enabled,R.id.input_sync_url,R.id.input_sync_username,R.id.input_sync_password,R.id.btn_sync_save),
-        Item(S.SYNC,R.string.settings_plan_schedule_title,R.string.settings_plan_schedule,R.id.input_sync_interval,R.id.check_sync_on_close),
+        Item(S.SYNC,R.string.sync_setup_extra_title,R.string.sync_setup_extra,R.id.check_sync_on_close),
         Item(S.SYNC,R.string.settings_plan_transfer_title,R.string.settings_plan_transfer),
         Item(S.SYNC,R.string.settings_plan_history_title,R.string.settings_plan_history),
         Item(S.TRANSCRIPTION,R.string.settings_plan_provider_title,R.string.settings_plan_provider,R.id.rb_transcription_off,R.id.rb_transcription_openai,R.id.rb_transcription_anthropic,R.id.input_transcription_base_url,R.id.input_transcription_model,R.id.input_transcription_api_key,R.id.btn_transcription_save,R.id.btn_transcription_test),
@@ -30,5 +29,6 @@ internal object SharedSettingsInventory {
         Item(S.READING,R.string.settings_plan_navigation_title,R.string.settings_plan_navigation),
         Item(S.ABOUT,R.string.settings_plan_licenses_title,R.string.settings_plan_licenses),
     )
-    val connectedLegacyIds=setOf(R.id.btn_notebook_defaults,R.id.text_app_version)
+    val connectedLegacyIds=setOf(R.id.btn_notebook_defaults,R.id.text_app_version,R.id.check_sync_enabled,
+        R.id.input_sync_url,R.id.input_sync_username,R.id.input_sync_password,R.id.btn_sync_save,R.id.input_sync_interval)
 }

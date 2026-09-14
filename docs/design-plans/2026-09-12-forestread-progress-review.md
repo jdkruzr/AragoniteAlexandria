@@ -362,6 +362,11 @@ the headless result does not activate production integration.
    moves ongoing work to `~/AragoniteAlexandria`, private `jdkruzr/AragoniteAlexandria`,
    and `com.aragonite.alexandria.*`. Original installs/data and wire formats stay intact;
    production activation and server rebranding are not implied by the fork.
+   **D70 renderer recovery:** [native retry after renderer loss](2026-09-14-alexandria-renderer-recovery.md)
+   preserves the owner and saved edits without replaying dead-browser messages.
+   **D71 sync Settings:** [explicit connection and scheduling](2026-09-14-alexandria-sync-settings.md)
+   connects enrollment, device-private consent, foreground route hints and periodic checks
+   to the existing shared worker. Live-server adoption/activation remains separate.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale

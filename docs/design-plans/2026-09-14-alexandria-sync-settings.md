@@ -1,0 +1,84 @@
+# D71 — Explicit device connection and shared sync scheduling
+
+Return hook: [D68 Settings inventory](2026-09-14-alexandria-settings-inventory.md) and
+[the larger integration review](2026-09-12-forestread-progress-review.md).
+Follows [D70 renderer recovery](2026-09-14-alexandria-renderer-recovery.md).
+
+## User controls
+
+Settings → Sync now includes HTTPS server base URL, server username, a transient password,
+**Connect Device**, **Enable Sync**, a periodic check interval and **Save Sync Settings**.
+There is still one author; username is that author's server login, not a sharing role.
+
+Connecting explicitly invokes the existing enrollment coordinator. It does not enable
+sync or adopt legacy server data. The first attempt durably fixes target and token under
+the existing private-receipt contract; errors/retries reuse them. Bound URL/username are
+read-only in the form. An explicit notice explains this before use. Common mistaken
+`/sync/v1` and enrollment endpoint URLs are rejected before private binding.
+TLS remains mandatory; redirects, untrusted certificates and Basic-auth data fallback
+remain forbidden. The server password is cleared when submitted or leaving the form,
+excluded from view saved state/autofill, and never saved in library or private preferences.
+
+Enabling sync requires durable confirmed enrollment and a separate Save. An unchecked
+box is only a draft until Save too. Disabling then pauses the runtime before attempting
+the durable write. Local ink, outbox rows and downloaded books are never deleted.
+Private-store uncertainty stops the runtime and reports an error rather than applying
+permissive defaults. An uncertain disk write requires restart/verification; the UI cannot
+claim the previous enabled preference was successfully changed when it was not.
+
+## Same-owner lifetime
+
+`NotebookStore` owns one Settings controller alongside its existing mixed coordinator.
+Views only observe state and submit explicit commands. Closing/rotating a view does not
+cancel an accepted enrollment or replay it; closing the owner cancels and joins the
+controller before mixed sync and SQLite shutdown. Private work and transport are off-main.
+
+The policy is a strict, durable private record scoped to library and replica: enabled
+defaults false, periodic checks default 15 minutes, valid range 0–1440. It is not part of
+SQLite, a backup, synced settings, or OG ForestNote's Basic-auth settings. Startup of the
+selected owner restores only this device's saved consent; it never enrolls automatically.
+Importing/copying a database does not transfer that consent or private ownership.
+
+Enabled work uses the existing `ForegroundSyncDriver`, row/asset scheduler, command queue
+and database executor. An independent consent gate prevents foreground/network transitions
+from restarting disabled sync. Android default-route callbacks provide online/offline hints;
+stale callbacks after stop are ignored. Reachability, authentication and schema admission
+are still determined by transport, not the route hint. No Android security settings change.
+
+Saved edits already wake the worker. Periodic checks add a bounded metadata wake for
+other-device changes, not another sync engine. Zero disables that timer. Sync remains
+foreground-only; timer hints while paused cannot cause network work. The old Sync On Close
+preference remains explicitly planned pending a shared interpretation. Transfer policy,
+history/reconciliation and whole-library backup remain the next Settings sections.
+
+## Verification
+
+503 app JVM tests pass, including read-only initial inspection, separate connect/enable,
+restart restoration, response-loss retry with stable token, wrong-target refusal, private
+save failure, corrupt/missing private records and consent gating through lifecycle/network
+wakes. The seven-device-test Settings batch passes on Go 10.3 II, including a 330dp form,
+draft restoration, password exclusion, rotation during pending connection, one request,
+and separate durable Enable/Save. The form test injects enrollment/apply results; it is
+not claimed as a form-to-server HTTPS test.
+
+The existing real-device foreground HTTPS harness separately passes all four phases
+against a new disposable UB fixture: foreground source, receiving replica, reopen and
+revoked-token refusal. It uses real row/asset transfer and the native enrollment transport,
+not the new Settings form or Android route callback. Report:
+`/tmp/forestread-https-z1te1t/report.json` (before final UI/validation polish).
+The final installed artifact passes the four HTTPS phases again in
+`/tmp/forestread-https-JR51pz/report.json`, with matching source hashes and no ADB
+reverse mappings left behind. `sync-settings-native-final.log` passes all seven
+Settings tests on that artifact. APK SHA-256:
+`c1d9ed14b533790bf46574719c7cbab4bbfbce8f7c8c5368b7eae9a08dc1e43d`.
+
+Interactive-library before/after SHA-256:
+`32562a67f437ff79940b20e39ac7b295c273aed4076677634e07e8b336be6924`.
+Evidence directory: `/home/jtd/.cache/alexandria-fork-ZsLEgL/`.
+No live-server enrollment, adoption, production activation, uninstall or data clear.
+
+## Next
+
+Expose transfer policy and sync history using their existing owner-bound services.
+Full Settings-to-disposable-server enrollment (including actual route changes), Viwoods
+qualification and backed-up live-server activation remain explicit integration gates.

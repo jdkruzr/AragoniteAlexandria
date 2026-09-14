@@ -11,7 +11,7 @@ import kotlinx.coroutines.*
 internal class SharedSettingsView(context:Context,private val store:NotebookStore,private val books:ReaderLibraryAccess,
     private val onClose:()->Unit,private val onRecovery:(()->Unit)?,saved:Bundle?=null):LinearLayout(context) {
     enum class Section(val title:Int) {
-        HOME(R.string.settings_title),DEFAULTS(R.string.settings_notebook_defaults),SYNC(R.string.shared_sync_title),RECOGNITION(R.string.recognition_settings_title),
+        HOME(R.string.settings_title),DEFAULTS(R.string.settings_notebook_defaults),SYNC(R.string.sync_setup_page_title),RECOGNITION(R.string.recognition_settings_title),
         LANGUAGES(R.string.handwriting_language_title),STARTUP(R.string.settings_startup),DATA(R.string.settings_data_title),
         TRANSCRIPTION(R.string.settings_transcription_title),CALENDAR(R.string.settings_calendar_title),RECYCLE(R.string.settings_recycle_bin),
         DEVICE(R.string.settings_device_title),READING(R.string.settings_reading_title),ABOUT(R.string.settings_about)
@@ -21,6 +21,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var defaults:NotebookDefaultsEditor?=null
     private var languages:HandwritingLanguageEditor?=null
+    private var syncEditor:SharedSyncSettingsEditor?=null
     private val handwriting=HandwritingPreferences.shared(context)
     private val body=LinearLayout(context).apply {orientation=VERTICAL;setPadding(gap,gap,gap,gap)}
     private val scroll=ScrollView(context).apply {addView(body);isFillViewport=true}
@@ -33,7 +34,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         findViewById<Button>(R.id.btn_settings_back).apply {tag="settingsBack";LibrarySurfaceStyle.action(this);setOnClickListener {back()}}
         addView(scroll,LayoutParams(-1,0,1f))
         val restored=runCatching {Section.valueOf(saved?.getString("section").orEmpty())}.getOrDefault(Section.HOME)
-        show(restored,saved?.getBundle(if(restored==Section.LANGUAGES) "language" else "defaults"))
+        show(restored,saved?.getBundle(when(restored) {Section.LANGUAGES->"language";Section.SYNC->"sync";else->"defaults"}))
     }
     private fun action(id:Int,key:String,callback:()->Unit)=Button(context).apply {
         setText(id);tag=key;LibrarySurfaceStyle.action(this);setOnClickListener {callback()}
@@ -47,7 +48,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
     }
     fun show(next:Section,savedDefaults:Bundle?=null) {
         if(defaults?.saving==true || languages?.saving==true) return
-        job?.cancel();job=null;defaults?.close();defaults=null;languages?.close();languages=null;body.removeAllViews();scroll.scrollTo(0,0)
+        job?.cancel();job=null;defaults?.close();defaults=null;languages?.close();languages=null;syncEditor?.close();syncEditor=null;body.removeAllViews();scroll.scrollTo(0,0)
         section=next;heading.setText(next.title)
         findViewById<Button>(R.id.btn_settings_back).isEnabled=true
         when(next) {
@@ -68,6 +69,9 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                 label(R.string.shared_settings_draft_notice)
             }
             Section.SYNC -> {
+                store.sharedSyncSettings(context)?.let {controller ->
+                    syncEditor=SharedSyncSettingsEditor(context,controller,savedDefaults).also {body.addView(it)}
+                } ?: label(R.string.sync_setup_unavailable)
                 val message=label(R.string.shared_sync_unconfigured,"sharedSyncStatus")
                 val retry=action(R.string.shared_sync_retry,"sharedSyncRetry") {store.sharedSyncControls.retry()}.apply {isEnabled=false}
                 onRecovery?.let {action(R.string.shared_sync_recovery,"sharedSyncRecovery",it)}
@@ -124,6 +128,6 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         line(item.title,true);line(R.string.settings_not_connected,true);line(item.detail)
         body.addView(card,LayoutParams(-1,-2).apply {topMargin=gap})
     }
-    fun snapshot()=Bundle().apply {putString("section",section.name);defaults?.let {putBundle("defaults",it.snapshot())};languages?.let {putBundle("language",it.snapshot())}}
-    fun close() {defaults?.close();languages?.close();scope.cancel()}
+    fun snapshot()=Bundle().apply {putString("section",section.name);defaults?.let {putBundle("defaults",it.snapshot())};languages?.let {putBundle("language",it.snapshot())};syncEditor?.let {putBundle("sync",it.snapshot())}}
+    fun close() {defaults?.close();languages?.close();syncEditor?.close();scope.cancel()}
 }

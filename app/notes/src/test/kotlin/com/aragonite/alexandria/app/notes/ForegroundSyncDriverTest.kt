@@ -9,6 +9,18 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ForegroundSyncDriverTest {
+    @Test fun disabledConsentSurvivesForegroundAndNetworkWakeups()=runTest {
+        var calls=0
+        val d=ForegroundSyncDriver({calls++;MixedSyncOutcome.Scheduled(LibraryStep.Idle(null))},StandardTestDispatcher(testScheduler),{currentTime})
+        try {
+            d.enabled(false);d.foreground(true);d.online(true);d.changed();runCurrent();assertEquals(0,calls)
+            d.enabled(true);runCurrent();assertEquals(1,calls)
+            d.enabled(false);runCurrent();assertEquals(ForegroundSyncStatus.Paused,d.status.value)
+            repeat(5) {d.foreground(false);d.online(false);d.foreground(true);d.online(true);d.retry();d.changed()}
+            runCurrent();assertEquals(1,calls)
+            d.enabled(true);runCurrent();assertEquals(2,calls)
+        } finally {d.close()}
+    }
     @Test fun startsPausedRequiresNetworkAndCoalescesIdleWakeups()=runTest {
         val calls=mutableListOf<SyncWake>()
         val d=ForegroundSyncDriver({calls+=it;MixedSyncOutcome.Scheduled(LibraryStep.Idle(currentTime+30_000))},

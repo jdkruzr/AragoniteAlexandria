@@ -73,6 +73,32 @@ class ReplicaCredentialsStore(private val backend: KeyValueBackend) {
         record.credential
     }
 
+    /** Non-secret bound target for Settings/startup; never prepares or repairs authority. */
+    fun selectedScope(library:String,replica:String):ReplicaCredentialScope? = synchronized(backend.strictLock) {
+        val record=load(library) ?: throw ReplicaRecordInvalid()
+        if(record.replica!=replica) throw ReplicaIdentityMismatch()
+        record.scope
+    }
+
+    fun syncPolicy(library:String,replica:String):ReplicaSyncPolicy = synchronized(backend.strictLock) {
+        val record=load(library) ?: throw ReplicaRecordInvalid()
+        if(record.replica!=replica) throw ReplicaIdentityMismatch()
+        val raw=backend.readStrict("replica.schedule.v1."+digest(library)) ?: return@synchronized ReplicaSyncPolicy()
+        val json=Json.parseToJsonElement(raw).jsonObject
+        require(json.keys==setOf("replica","enabled","minutes") && json["replica"]==JsonPrimitive(replica))
+        require(!json.getValue("enabled").jsonPrimitive.isString && !json.getValue("minutes").jsonPrimitive.isString)
+        ReplicaSyncPolicy(json.getValue("enabled").jsonPrimitive.boolean,json.getValue("minutes").jsonPrimitive.int)
+    }
+
+    fun saveSyncPolicy(library:String,replica:String,policy:ReplicaSyncPolicy) = synchronized(backend.strictLock) {
+        val record=load(library) ?: throw ReplicaRecordInvalid()
+        if(record.replica!=replica) throw ReplicaIdentityMismatch()
+        check(!policy.enabled || record.credential?.enrolled==true)
+        check(backend.putDurably("replica.schedule.v1."+digest(library),buildJsonObject {
+            put("replica",replica);put("enabled",policy.enabled);put("minutes",policy.minutes)
+        }.toString())) {"Private policy save failed"}
+    }
+
     fun prepareEnrollment(scope: ReplicaCredentialScope): ReplicaCredential = synchronized(backend.strictLock) {
         val old = checkNotNull(load(scope.library)) { "Private library ownership missing; recovery required" }
         checkTarget(old, scope)
