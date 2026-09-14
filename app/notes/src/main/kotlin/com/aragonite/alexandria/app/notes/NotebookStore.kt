@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.*
 import com.aragonite.alexandria.core.reader.ReaderStorage
+import com.aragonite.alexandria.core.reader.bookTransfers
 import com.aragonite.alexandria.core.reader.ReaderSchema
 import com.aragonite.alexandria.core.reader.ReaderIncomingPolicy
 
@@ -224,6 +225,18 @@ class NotebookStore(
     /** Observation is inert, including when no mixed coordinator exists yet. */
     private val sharedSyncObservation=SharedSyncAccess()
     internal val sharedSyncControls:SharedSyncControls get()=sharedSyncObservation
+
+    internal suspend fun bookTransferPage(after:String?=null):com.aragonite.alexandria.core.reader.BookTransferPage {
+        val (library,replica)=readerIdentity()
+        val target=withContext(Dispatchers.IO) {secureCredentials?.replicas?.selectedScope(library,replica)}
+        val scope=target?.let {com.aragonite.alexandria.core.reader.readerTransferScope(it.server,it.account,it.library)}
+        return withReader {it.bookTransfers(scope,after)}
+    }
+    internal suspend fun retryBookTransfer(id:String):Boolean {
+        val coordinator=synchronized(lifecycleLock) {if(closing) null else mixedSync} ?: return false
+        return coordinator.retryAsset(id)
+    }
+    internal fun canRetryBookTransfers():Boolean = synchronized(lifecycleLock) {!closing && mixedSync?.canRetryAssets()==true}
 
     /** Wake only a driver already configured by the owner. Never discover creds or enroll here. */
     internal fun wakeExistingSharedSync() = synchronized(lifecycleLock) {

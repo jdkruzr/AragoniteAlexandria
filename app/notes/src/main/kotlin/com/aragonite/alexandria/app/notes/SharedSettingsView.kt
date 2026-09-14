@@ -13,7 +13,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
     private val onSectionReady:()->Unit={}):LinearLayout(context) {
     enum class Section(val title:Int) {
         HOME(R.string.settings_title),DEFAULTS(R.string.settings_notebook_defaults),SYNC(R.string.sync_setup_page_title),RECOGNITION(R.string.recognition_settings_title),
-        LANGUAGES(R.string.handwriting_language_title),STARTUP(R.string.settings_startup),DATA(R.string.settings_data_title),
+        LANGUAGES(R.string.handwriting_language_title),TRANSFERS(R.string.book_transfers_title),STARTUP(R.string.settings_startup),DATA(R.string.settings_data_title),
         TRANSCRIPTION(R.string.settings_transcription_title),CALENDAR(R.string.settings_calendar_title),RECYCLE(R.string.settings_recycle_bin),
         DEVICE(R.string.settings_device_title),READING(R.string.settings_reading_title),ABOUT(R.string.settings_about)
     }
@@ -23,9 +23,11 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
     private var defaults:NotebookDefaultsEditor?=null
     private var languages:HandwritingLanguageEditor?=null
     private var syncEditor:SharedSyncSettingsEditor?=null
+    private var transfers:BookTransfersView?=null
     private var buildingSection=false
     private var sectionGeneration=0L
-    internal val contentReady get()=!buildingSection && (section!=Section.SYNC || syncEditor?.initialContentReady!=false)
+    internal val contentReady get()=!buildingSection && (section!=Section.SYNC || syncEditor?.initialContentReady!=false) &&
+        (section!=Section.TRANSFERS || transfers?.initialContentReady!=false)
     private fun sectionReady() {if(contentReady) onSectionReady()}
     private val handwriting=HandwritingPreferences.shared(context)
     private val body=LinearLayout(context).apply {orientation=VERTICAL;setPadding(gap,gap,gap,gap)}
@@ -39,7 +41,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         findViewById<Button>(R.id.btn_settings_back).apply {tag="settingsBack";LibrarySurfaceStyle.action(this);setOnClickListener {back()}}
         addView(scroll,LayoutParams(-1,0,1f))
         val restored=runCatching {Section.valueOf(saved?.getString("section").orEmpty())}.getOrDefault(Section.HOME)
-        show(restored,saved?.getBundle(when(restored) {Section.LANGUAGES->"language";Section.SYNC->"sync";else->"defaults"}))
+        show(restored,saved?.getBundle(when(restored) {Section.LANGUAGES->"language";Section.SYNC->"sync";Section.TRANSFERS->"transfers";else->"defaults"}))
     }
     private fun action(id:Int,key:String,callback:()->Unit)=actionIn(body,id,key,callback)
     private fun actionIn(parent:LinearLayout,id:Int,key:String,callback:()->Unit)=Button(context).apply {
@@ -50,13 +52,13 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
     }.also {parent.addView(it,LayoutParams(-1,-2))}
     fun back() {
         if(defaults?.saving==true || languages?.saving==true) return
-        if(section==Section.HOME) onClose() else show(if(section==Section.LANGUAGES) Section.RECOGNITION else Section.HOME)
+        if(section==Section.HOME) onClose() else show(when(section) {Section.LANGUAGES->Section.RECOGNITION;Section.TRANSFERS->Section.SYNC;else->Section.HOME})
     }
     fun show(next:Section,savedDefaults:Bundle?=null) {
         if(defaults?.saving==true || languages?.saving==true) return
         buildingSection=true
         val generation=++sectionGeneration
-        job?.cancel();job=null;defaults?.close();defaults=null;languages?.close();languages=null;syncEditor?.close();syncEditor=null;body.removeAllViews();scroll.scrollTo(0,0)
+        job?.cancel();job=null;defaults?.close();defaults=null;languages?.close();languages=null;syncEditor?.close();syncEditor=null;transfers?.close();transfers=null;body.removeAllViews();scroll.scrollTo(0,0)
         section=next;heading.setText(next.title)
         findViewById<Button>(R.id.btn_settings_back).isEnabled=true
         when(next) {
@@ -83,6 +85,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                     }).also {body.addView(it)}
                 } ?: label(R.string.sync_setup_unavailable)
                 val group=SettingsSection(context,R.string.sync_section_status,"syncStatusSection").also {body.addView(it)}.content
+                actionIn(group,R.string.book_transfers_title,"settingsSection:TRANSFERS") {show(Section.TRANSFERS)}
                 val message=label(R.string.shared_sync_unconfigured,"sharedSyncStatus",group)
                 val detail=label(R.string.shared_sync_description,parent=group)
                 label(R.string.shared_sync_retry_detail,parent=group)
@@ -94,6 +97,11 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                     detail.setText(when(value) {ForegroundSyncStatus.NotConfigured -> R.string.shared_sync_unconfigured_detail
                         ForegroundSyncStatus.Closed -> R.string.shared_sync_closed_detail;else -> R.string.shared_sync_active_detail})
                 }}
+            }
+            Section.TRANSFERS -> {
+                transfers=BookTransfersView(context,store::bookTransferPage,store::retryBookTransfer,savedDefaults,store::canRetryBookTransfers) {
+                    if(sectionGeneration==generation) {scroll.scrollTo(0,0);sectionReady()}
+                }.also {body.addView(it)}
             }
             Section.RECOGNITION -> {
                 action(R.string.handwriting_language_change,"recognitionChangeLanguage") {show(Section.LANGUAGES)}
@@ -141,6 +149,6 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         line(item.title,true);line(R.string.settings_not_connected,true);line(item.detail)
         parent.addView(card,LayoutParams(-1,-2).apply {topMargin=gap})
     }
-    fun snapshot()=Bundle().apply {putString("section",section.name);defaults?.let {putBundle("defaults",it.snapshot())};languages?.let {putBundle("language",it.snapshot())};syncEditor?.let {putBundle("sync",it.snapshot())}}
-    fun close() {sectionGeneration++;defaults?.close();languages?.close();syncEditor?.close();scope.cancel()}
+    fun snapshot()=Bundle().apply {putString("section",section.name);defaults?.let {putBundle("defaults",it.snapshot())};languages?.let {putBundle("language",it.snapshot())};syncEditor?.let {putBundle("sync",it.snapshot())};transfers?.let {putBundle("transfers",it.snapshot())}}
+    fun close() {sectionGeneration++;defaults?.close();languages?.close();syncEditor?.close();transfers?.close();scope.cancel()}
 }

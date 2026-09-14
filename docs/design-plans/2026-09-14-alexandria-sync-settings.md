@@ -122,7 +122,8 @@ No live-server enrollment, adoption, production activation, uninstall or data cl
 
 ## Next
 
-Expose transfer policy and sync history using their existing owner-bound services.
+[D72](2026-09-14-alexandria-book-transfers.md) now exposes the existing transfer policy,
+per-book offline availability/progress and explicit retry. Sync history/reconciliation UI is next.
 Full Settings-to-disposable-server enrollment (including actual route changes), Viwoods
 qualification and backed-up live-server activation remain explicit integration gates.
 

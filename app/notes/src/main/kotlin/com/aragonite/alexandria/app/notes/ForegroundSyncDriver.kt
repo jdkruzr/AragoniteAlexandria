@@ -36,6 +36,7 @@ internal class ForegroundSyncDriver(
     private var admissionRetryDelay=1000L
     private val mutableStatus=MutableStateFlow<ForegroundSyncStatus>(ForegroundSyncStatus.Paused)
     val status=mutableStatus.asStateFlow()
+    @Synchronized fun acceptsAssetRetry() = !closed && control.value.enabled && control.value.foreground
     private val worker=scope.launch {
         control.collectLatest { state ->
             when {

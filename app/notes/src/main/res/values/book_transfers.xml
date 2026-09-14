@@ -1,0 +1,33 @@
+<resources>
+    <string name="book_transfers_title">Book Transfers And Offline Availability</string>
+    <string name="book_transfers_policy">While sync is enabled and Alexandria is open and online, original book files upload and download automatically in resumable chunks. Retained books in Trash are included. Viewing this page does not enable sync or start a separate download.</string>
+    <string name="book_transfers_future">Selective downloads and removing local copies are not available yet. No book files are removed by these controls.</string>
+    <string name="book_transfers_refresh">Update Status</string>
+    <string name="book_transfers_previous">Previous</string>
+    <string name="book_transfers_next">Next</string>
+    <string name="book_transfers_empty">No books on this page.</string>
+    <string name="book_transfers_unavailable">Transfer status could not be read. Your library has not been changed.</string>
+    <string name="book_transfers_local">Available Offline On This Device</string>
+    <string name="book_transfers_missing">Original File Not Yet Available On This Device</string>
+    <string name="book_transfers_trashed">In Trash · %1$s</string>
+    <string name="book_transfers_size">Original File: %1$s</string>
+    <string name="book_transfers_unconnected">No Sync Connection Selected</string>
+    <string name="book_transfers_unobserved">No Transfer Recorded For This Server Yet</string>
+    <string name="book_transfers_upload">Upload</string>
+    <string name="book_transfers_download">Download</string>
+    <string name="book_transfers_phase">%1$s · %2$s</string>
+    <string name="book_transfers_queued">Queued</string>
+    <string name="book_transfers_transferring">Transferring</string>
+    <string name="book_transfers_verifying">Verifying</string>
+    <string name="book_transfers_waiting">Waiting To Retry</string>
+    <string name="book_transfers_ready">Verified</string>
+    <string name="book_transfers_failed">Needs Attention</string>
+    <string name="book_transfers_progress">Verified This Attempt: %1$s Of %2$s</string>
+    <string name="book_transfers_server">Server File Verified At %1$s</string>
+    <string name="book_transfers_server_unknown">Server File Not Currently Verified</string>
+    <string name="book_transfers_retry">Retry Transfer</string>
+    <string name="book_transfers_retry_sent">Retry Queued. Transfers Still Follow Your Sync And Network Settings.</string>
+    <string name="book_transfers_retry_refused">Retry Not Queued. Enable Sync And Allow Its Worker To Connect First, Or Update Status.</string>
+    <string name="book_transfers_retry_detail">Retry becomes available after enabled sync has connected on this device. It rechecks an existing job without bypassing verification, repairing invalid file bytes, or enabling sync. Offline requests wait for connectivity.</string>
+    <string name="book_transfers_failure">Transfer Could Not Complete. Check Sync Status And The Server; Invalid File Bytes Require Separate Repair.</string>
+</resources>

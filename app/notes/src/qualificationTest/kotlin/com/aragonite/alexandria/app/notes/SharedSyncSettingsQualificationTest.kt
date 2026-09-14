@@ -70,7 +70,8 @@ class SharedSyncSettingsQualificationTest {
         }}
         try {
             scenario=ActivityScenario.launch(SettingsQualificationActivity::class.java);install()
-            waitFor {button("syncSetupConnect").isEnabled}
+            // Loaded controls can become enabled before Android measures their section bounds.
+            waitFor {button("syncSetupConnect").isEnabled && editor!!.width>0 && editor!!.height>0 && !editor!!.isLayoutRequested}
             val before=backend.data.toMap()
             native {
                 val connection=editor!!.findViewWithTag<SettingsSection>("syncConnectionSection")

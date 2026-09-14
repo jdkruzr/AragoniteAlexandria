@@ -367,6 +367,11 @@ the headless result does not activate production integration.
    **D71 sync Settings:** [explicit connection and scheduling](2026-09-14-alexandria-sync-settings.md)
    connects enrollment, device-private consent, foreground route hints and periodic checks
    to the existing shared worker. Live-server adoption/activation remains separate.
+   **D72 book transfers:** [offline availability and scoped progress](2026-09-14-alexandria-book-transfers.md)
+   exposes per-book original-file readiness, upload/download progress, server observations
+   and explicit existing-job retry. It explains the current automatic-transfer policy;
+   selective downloads/eviction are not implemented. History/reconciliation UI, real
+   Settings-form enrollment and whole-library backup remain next.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale

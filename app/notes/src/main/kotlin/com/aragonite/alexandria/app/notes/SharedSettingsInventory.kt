@@ -12,7 +12,6 @@ internal object SharedSettingsInventory {
         Item(S.DATA,R.string.settings_plan_import_title,R.string.settings_plan_import),
         Item(S.DATA,R.string.settings_plan_storage_title,R.string.settings_plan_storage),
         Item(S.SYNC,R.string.sync_setup_extra_title,R.string.sync_setup_extra,R.id.check_sync_on_close),
-        Item(S.SYNC,R.string.settings_plan_transfer_title,R.string.settings_plan_transfer),
         Item(S.SYNC,R.string.settings_plan_history_title,R.string.settings_plan_history),
         Item(S.TRANSCRIPTION,R.string.settings_plan_provider_title,R.string.settings_plan_provider,R.id.rb_transcription_off,R.id.rb_transcription_openai,R.id.rb_transcription_anthropic,R.id.input_transcription_base_url,R.id.input_transcription_model,R.id.input_transcription_api_key,R.id.btn_transcription_save,R.id.btn_transcription_test),
         Item(S.RECOGNITION,R.string.settings_plan_models_title,R.string.settings_plan_models,R.id.container_recognition_models,R.id.btn_download_recognition_model),

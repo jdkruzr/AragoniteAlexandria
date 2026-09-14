@@ -6,7 +6,7 @@ import io.rhizome.core.*
 import io.rhizome.http.HttpUrlTransport
 import io.rhizome.http.HttpAssetTransport
 import com.aragonite.alexandria.core.reader.ReaderStorage
-import kotlinx.serialization.json.*
+import com.aragonite.alexandria.core.reader.readerTransferScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,8 +42,8 @@ internal class MixedSyncCoordinator(
     private val lifetime=SupervisorJob()
     private val scope=CoroutineScope(lifetime+Dispatchers.Default)
     private val mutex=Mutex()
-    private data class Scheduler(val target:ReplicaCredentialScope,val tokenHash:String,val worker:SharedLibrarySync)
-    private var scheduler:Scheduler?=null
+    private data class Scheduler(val target:ReplicaCredentialScope,val tokenHash:String,val worker:SharedLibrarySync,val queue:TransferQueue)
+    @Volatile private var scheduler:Scheduler?=null
     @Volatile private var foregroundDriver:ForegroundSyncDriver?=null
     private var foregroundTarget:Pair<String,String>?=null
     @Volatile private var closing=false
@@ -58,6 +58,26 @@ internal class MixedSyncCoordinator(
     }
     fun foregroundChanged(active:Boolean) {foregroundDriver?.foreground(active)}
     fun localChanged(references:Boolean=false) {foregroundDriver?.changed(references)}
+    fun canRetryAssets() = !closing && scheduler!=null && foregroundDriver?.acceptsAssetRetry()==true
+
+    /** Explicit repair of one existing job; never creates a scheduler or resets asset bytes. */
+    suspend fun retryAsset(id:String):Boolean {
+        if(closing || !isAssetDigest(id)) return false
+        val request=scope.async {mutex.withLock {
+            val current=scheduler ?: return@withLock false
+            val driver=foregroundDriver ?: return@withLock false
+            if(!driver.acceptsAssetRetry() || identity()!=current.target.let {it.library to it.replica}) return@withLock false
+            val key=withContext(Dispatchers.IO) {credentials.read(current.target)}
+            if(key?.enrolled!=true || key.tokenHash!=current.tokenHash) return@withLock false
+            val job=current.queue.job(id) ?: return@withLock false
+            if(job.phase !in setOf(TransferPhase.WAITING,TransferPhase.FAILED)) return@withLock false
+            // The worker's own gate orders this with chunk/verification progress.
+            current.worker.retryAsset(id)
+            driver.retry()
+            true
+        }}
+        return try {request.await()} finally {withContext(NonCancellable) {request.cancelAndJoin()}}
+    }
 
     suspend fun exchange(server:String,account:String):MixedSyncOutcome = request(server,account,false)
     suspend fun step(server:String,account:String):MixedSyncOutcome = request(server,account,true)
@@ -95,14 +115,14 @@ internal class MixedSyncCoordinator(
             val worker=existing?.worker ?: run {
                 val storage=reader()
                 // An unambiguous non-secret scope. No token, admin password or URI grant enters SQLite.
-                val queueScope=assetDigest(JsonArray(listOf(target.server,target.account,target.library).map(::JsonPrimitive)).toString().toByteArray())
+                val queueScope=readerTransferScope(target.server,target.account,target.library)
                 val queue=storage.transferQueue(queueScope)
                 val scheduledRows=object:ScheduledRows {
                     override suspend fun admission()=session.admission()
                     override suspend fun exchange()=exchangeRows(session)
                 }
                 SharedLibrarySync(scheduledRows,storage.requiredAssets,storage.assets,
-                    assetTransport(target,key.token),queue,policy).also {scheduler=Scheduler(target,key.tokenHash,it)}
+                    assetTransport(target,key.token),queue,policy).also {scheduler=Scheduler(target,key.tokenHash,it,queue)}
             }
             if(signals.retry) worker.resume()
             if(signals.references) worker.referencesChanged()

@@ -184,7 +184,8 @@ class SharedSettingsQualificationTest {
                         assertNotNull(status.findViewWithTag<View>("sharedSyncStatus"))
                         val planned=page.findViewWithTag<SettingsSection>("syncPlannedSection")
                         assertNull(planned.findViewWithTag<View>("sharedSyncRetry"))
-                        assertNotNull(planned.findViewWithTag<View>("settingsPlanned:${R.string.settings_plan_transfer_title}"))
+                        assertNull(planned.findViewWithTag<View>("settingsPlanned:${R.string.settings_plan_transfer_title}"))
+                        assertNotNull(status.findViewWithTag<View>("settingsSection:TRANSFERS"))
                     }
                     for(item in SharedSettingsInventory.items.filter {it.section==section}) {
                         val card=page.findViewWithTag<android.view.ViewGroup>("settingsPlanned:${item.title}")

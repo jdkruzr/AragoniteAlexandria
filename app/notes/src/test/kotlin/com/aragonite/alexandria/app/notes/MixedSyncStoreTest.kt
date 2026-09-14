@@ -50,7 +50,7 @@ class MixedSyncStoreTest {
         }
         r.assets.complete(d.id)
         BookRecord(d.id,d.byteLength,"application/epub+zip",VersionedJson("""{"version":1,"title":"Asset fixture"}""")).also {
-            r.books.publishVerified("publish",it)
+            r.books.publishVerified("publish-${d.id}",it)
         }
     }
     private inner class Transport:BoundedRowTransport {
@@ -87,6 +87,46 @@ class MixedSyncStoreTest {
             assertEquals(listOf(listOf(null,"0")),sql(file,"SELECT site_id,cursor FROM rhizome_sync_state"))
         } finally {s.shutdown()}
         assertEquals(ForegroundSyncStatus.Closed,s.sharedSyncControls.status.first());assertFalse(s.sharedSyncControls.retry())
+    }
+
+    @Test fun bookTransferObservationIsBoundedReadOnlyAndBoundToSelectedServer()=runBlocking<Unit> {
+        val file=File(temp.root,"book-status.db");val s=open(file)
+        try {
+            val identity=s.readerIdentity()
+            val books=(0 until 23).map {publish(s,"book-$it".toByteArray())}.sortedBy {it.id}
+            s.withReader {it.setDeleted("trash",LifecycleTarget.BOOK,books.first().id,true)}
+            val before=sql(file,"SELECT * FROM rhizome_outbox");val privateBefore=backend.values.toMap()
+            val first=s.bookTransferPage();val second=s.bookTransferPage(first.next)
+            assertEquals(20,first.books.size);assertEquals(3,second.books.size);assertNull(second.next)
+            assertEquals(books.map {it.id},(first.books+second.books).map {it.book.book.id})
+            assertTrue(first.books.first().book.deleted)
+            assertTrue((first.books+second.books).all {it.book.contentReady && it.transfer==null})
+            assertFalse(first.connected)
+            assertFalse(s.retryBookTransfer(books.first().id))
+            assertTrue(sql(file,"SELECT name FROM sqlite_master WHERE name='rhizome_transfer_job'").isEmpty())
+            assertEquals(privateBefore,backend.values);assertEquals(before,sql(file,"SELECT * FROM rhizome_outbox"))
+            enroll(s)
+            val correct=readerTransferScope(server,"author",identity.first)
+            val wrong=readerTransferScope("https://other.invalid","author",identity.first)
+            val descriptor=AssetDescriptor(books.first().id,books.first().byteLength)
+            s.withReader {r ->
+                val q=r.transferQueue(wrong)
+                q.discover(listOf(TransferJob(descriptor,TransferDirection.UPLOAD)),q.schedule())
+                q.save(TransferJob(descriptor,TransferDirection.UPLOAD,TransferPhase.READY,serverReady=true,checkedAt=12))
+            }
+            assertNull(s.bookTransferPage().books.first().transfer)
+            val scopes=sql(file,"SELECT scope FROM rhizome_transfer_schedule")
+            assertEquals(listOf(listOf(wrong)),scopes) // Observation did not create the selected queue.
+            s.withReader {r ->
+                val q=r.transferQueue(correct)
+                q.discover(listOf(TransferJob(descriptor,TransferDirection.UPLOAD)),q.schedule())
+            }
+            val current=s.bookTransferPage().books.first()
+            assertEquals(TransferPhase.QUEUED,current.transfer!!.phase)
+            assertTrue(current.book.contentReady) // Actual asset readiness, not the queue's stale false.
+            assertFalse(current.transfer!!.serverReady)
+            assertEquals(identity,s.readerIdentity())
+        } finally {s.shutdown()}
     }
 
     @Test fun privateAndCapabilityRefusalsDoNotActivateOrTouchHistory()=runBlocking<Unit> {
@@ -305,6 +345,23 @@ class MixedSyncStoreTest {
                 }
             }
             assertFalse(s.withReader {it.books.open(book.id)!!.contentReady})
+            assertEquals(1,s.withReader {it.assets.listChunks(book.id,0,10).entries.count {e->e.sha256!=null}})
+            val failure=s.bookTransferPage().books.single()
+            assertEquals(TransferPhase.FAILED,failure.transfer!!.phase)
+            assertFalse(failure.book.contentReady)
+            val driver=s.foregroundSyncForQualification(server,"author")
+            s.resumeReaderWork();driver.enabled(false)
+            assertFalse(s.retryBookTransfer(book.id))
+            assertEquals(failure,s.bookTransferPage().books.single())
+            driver.enabled(true) // Offline retry only alters this existing job; no network wake can run.
+            val requests=t.requests.size
+            assertTrue(s.retryBookTransfer(book.id))
+            val queued=s.bookTransferPage().books.single()
+            assertEquals(TransferPhase.QUEUED,queued.transfer!!.phase)
+            assertFalse(queued.book.contentReady)
+            assertFalse(s.retryBookTransfer(book.id))
+            assertFalse(s.retryBookTransfer("b".repeat(64)))
+            delay(100);assertEquals(requests,t.requests.size)
             assertEquals(1,s.withReader {it.assets.listChunks(book.id,0,10).entries.count {e->e.sha256!=null}})
         } finally {s.shutdown();remote.shutdown()}
     }
