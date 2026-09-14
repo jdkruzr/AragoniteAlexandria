@@ -20,6 +20,45 @@ import kotlin.test.assertTrue
  */
 class NotebookRepositorySearchTest {
 
+    @Test fun `shelf content sources stay separate and folder scoped`() {
+        val (repo,driver)=newRepo()
+        val typed=repo.createNotebook("Typed")
+        repo.switchNotebook(typed);repo.saveTextBox(box("moonberries 50%_"))
+        repo.saveTextBox(box("moonberries again"))
+        val handwritten=repo.createNotebook("Ink")
+        repo.switchNotebook(handwritten)
+        repo.upsertPageTextFromClient(repo.currentPageId(),"moonberries 50%_", "test")
+        seedOcr(driver,repo.currentPageId(),"moonberries 50%_")
+        val folder=repo.createFolder("Elsewhere",null)
+        val elsewhere=repo.createNotebook("Elsewhere",folderId=folder)
+        repo.switchNotebook(elsewhere);repo.saveTextBox(box("moonberries"))
+        assertEquals(setOf(typed),repo.searchNotebookContent("moonberries",null,NotebookSearchScope.TEXT))
+        assertEquals(setOf(handwritten),repo.searchNotebookContent("moonberries",null,NotebookSearchScope.HANDWRITING))
+        assertEquals(setOf(typed,handwritten),repo.searchNotebookContent("moonberries",null,NotebookSearchScope.ALL))
+        assertEquals(setOf(elsewhere),repo.searchNotebookContent("moonberries",folder,NotebookSearchScope.ALL))
+        assertEquals(setOf(typed,handwritten),repo.searchNotebookContent("50%_",null,NotebookSearchScope.ALL))
+        assertTrue(repo.searchNotebookContent("50X_",null,NotebookSearchScope.ALL).isEmpty())
+        repo.deleteNotebook(typed)
+        assertEquals(setOf(handwritten),repo.searchNotebookContent("moonberries",null,NotebookSearchScope.ALL))
+        repo.close()
+    }
+
+    @Test fun `shelf content search excludes deleted pages boxes and recognition rows`() {
+        val (repo,driver)=newRepo()
+        val id=repo.createNotebook("Needle In Name Only")
+        repo.switchNotebook(id)
+        val deletedPage=repo.currentPageId()
+        repo.saveTextBox(box("needle"));seedOcr(driver,deletedPage,"needle")
+        val livePage=repo.createPage();repo.switchPage(livePage)
+        assertTrue(repo.deletePage(deletedPage))
+        seedOcr(driver,livePage,"needle",deletedAt=1000L)
+        assertTrue(repo.searchNotebookContent("needle",null,NotebookSearchScope.ALL).isEmpty())
+        val deletedBox=box("needle");repo.saveTextBox(deletedBox);repo.deleteTextBox(deletedBox.id)
+        assertTrue(repo.searchNotebookContent("needle",null,NotebookSearchScope.TEXT).isEmpty())
+        assertTrue(repo.searchNotebookContent(" ",null,NotebookSearchScope.ALL).isEmpty())
+        repo.close()
+    }
+
     private fun newRepo(clock: () -> Long = { 1000L }): Pair<NotebookRepository, JdbcSqliteDriver> {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         val repo = NotebookRepository.forTesting(driver, clock)

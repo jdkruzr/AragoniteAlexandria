@@ -600,6 +600,24 @@ WHERE name LIKE ? ESCAPE '\'
 ORDER BY name COLLATE NOCASE ASC, id ASC
 LIMIT ?;
 
+-- IDs only, scoped before searching: no capped library-wide hit list hiding folder matches.
+-- EXISTS deduplicates notebooks without loading their text or ink into the UI process.
+searchNotebookContentInFolder:
+SELECT n.id FROM notebook_live n
+WHERE n.folder_id IS :folderId AND (
+  (:typed = 1 AND EXISTS (
+    SELECT 1 FROM page p JOIN text_box t ON t.page_id = p.id
+    WHERE p.notebook_id = n.id AND p.deleted_at IS NULL AND t.deleted_at IS NULL
+      AND t.text LIKE :pattern ESCAPE '\'
+  )) OR (:handwriting = 1 AND EXISTS (
+    SELECT 1 FROM page p
+    LEFT JOIN page_text_from_client c ON c.id = p.id AND c.deleted_at IS NULL
+    LEFT JOIN page_text_from_server s ON s.id = p.id AND s.deleted_at IS NULL
+    WHERE p.notebook_id = n.id AND p.deleted_at IS NULL
+      AND (c.text LIKE :pattern ESCAPE '\' OR s.text LIKE :pattern ESCAPE '\')
+  ))
+);
+
 searchFoldersByName:
 SELECT id, name, parent_folder_id FROM folder_live
 WHERE name LIKE ? ESCAPE '\'

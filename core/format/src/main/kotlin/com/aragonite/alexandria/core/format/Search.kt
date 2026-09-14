@@ -1,5 +1,8 @@
 package com.aragonite.alexandria.core.format
 
+/** Content sources for the notebook shelf; ALL also includes names in the presentation layer. */
+enum class NotebookSearchScope { ALL, TEXT, HANDWRITING }
+
 // pattern: Functional Core
 // Pure data + pure helpers for the Library search interface. No DB / no Android — the
 // imperative shell that fires the SQL queries and assembles results lives in

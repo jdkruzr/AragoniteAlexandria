@@ -15,6 +15,7 @@ import com.aragonite.alexandria.core.reader.BookSnapshot
 import com.aragonite.alexandria.core.format.FolderCard
 import com.aragonite.alexandria.core.format.NotebookCard
 import com.aragonite.alexandria.core.format.NotebookMeta
+import com.aragonite.alexandria.core.format.NotebookSearchScope
 import kotlinx.coroutines.*
 import java.util.UUID
 
@@ -55,6 +56,12 @@ internal class SharedLibraryView(
     private val status=TextView(context)
     private val query=EditText(context)
     private val notebookQuery=EditText(context)
+    private val notebookSearchStatus=TextView(context).apply {
+        tag="notebookSearchStatus";visibility=GONE;EinkUiStyle.text(this,R.dimen.eink_ui_meta_text)
+    }
+    private val notebookSearchChoice=button("") {notebookSearchMenu()}.apply {
+        tag="notebookSearchScope";contentDescription=context.getString(R.string.library_search_source)
+    }
     private val chrome=LibraryChromeView(context,state.shelf,onCreateNotebook!=null && notebookCallbacks==null,
         {select(it)},onClose,{newNotebook()},{newFolder()},{densityMenu()},{openSettings()})
     private val filter=button("") {}
@@ -109,17 +116,23 @@ internal class SharedLibraryView(
                 isHorizontalScrollBarEnabled=false;addView(actionsRow)
             },LayoutParams(-1,-2))
         }
-        notebookPanel.addView(searchRow(notebookQuery,notebookViewChoice).apply {
+        notebookPanel.addView(searchRow(notebookQuery,notebookViewChoice,notebookSearchChoice).apply {
             setPadding(inset,0,inset,0)
         },LayoutParams(-1,-2))
+        notebookPanel.addView(notebookSearchStatus,LayoutParams(-1,-2).apply {marginStart=inset;marginEnd=inset})
         notebookPanel.addView(notebookHost,LayoutParams(-1,0,1f))
-        notebooks.setShelfView(notebookView);notebooks.setNameQuery(state.notebookQuery)
+        notebooks.onSearchStatus={message ->
+            notebookSearchStatus.visibility=if(message==null) GONE else VISIBLE
+            if(message!=null) notebookSearchStatus.setText(message)
+        }
+        notebooks.setShelfView(notebookView);notebooks.setContentQuery(state.notebookQuery,state.notebookSearchScope)
+        updateNotebookSearchLabel()
         updateNotebookViewLabel()
         notebookQuery.addTextChangedListener(object:TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
                 notebooks.exitSelectMode()
-                state.notebookQuery=s.toString();notebooks.setNameQuery(state.notebookQuery)
+                state.notebookQuery=s.toString();notebooks.setContentQuery(state.notebookQuery,state.notebookSearchScope)
             }
             override fun afterTextChanged(s:Editable?) {}
         })
@@ -155,11 +168,26 @@ internal class SharedLibraryView(
         field.filters=arrayOf(android.text.InputFilter.LengthFilter(256));field.tag=fieldTag;field.setText(value)
         LibrarySurfaceStyle.input(field,search=true);field.minimumHeight=controlHeight
     }
-    private fun searchRow(field:EditText,choice:Button)=LinearLayout(context).apply {
+    private fun searchRow(field:EditText,choice:Button,source:Button?=null)=LinearLayout(context).apply {
         gravity=Gravity.CENTER_VERTICAL
         // Equal vertical margins: the menu button and search field share an exact centerline.
         addView(field,LayoutParams(0,-2,1f).apply {topMargin=gap;bottomMargin=gap;marginEnd=gap})
+        if(source!=null) addView(source,LayoutParams(-2,-2).apply {marginEnd=gap})
         addView(choice,LayoutParams(-2,-2))
+    }
+    private fun searchLabel(source:NotebookSearchScope)=context.getString(when(source) {
+        NotebookSearchScope.ALL -> R.string.library_search_all
+        NotebookSearchScope.TEXT -> R.string.library_search_text
+        NotebookSearchScope.HANDWRITING -> R.string.library_search_handwriting
+    })
+    private fun updateNotebookSearchLabel() {
+        notebookSearchChoice.text=context.getString(R.string.shared_library_filter,searchLabel(state.notebookSearchScope))
+    }
+    private fun notebookSearchMenu() {
+        menu(notebookSearchChoice,NotebookSearchScope.entries.map {source -> searchLabel(source) to {
+            state.notebookSearchScope=source;updateNotebookSearchLabel();notebooks.exitSelectMode()
+            notebooks.setContentQuery(state.notebookQuery,source)
+        }},R.string.library_search_source,searchLabel(state.notebookSearchScope))
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
         super.onSizeChanged(w,h,oldw,oldh)
@@ -219,6 +247,7 @@ internal class SharedLibraryView(
         LibrarySurfaceStyle.action(filter,compact=compact);LibrarySurfaceStyle.action(more,compact=compact)
         LibrarySurfaceStyle.action(viewChoice,compact=compact)
         LibrarySurfaceStyle.action(notebookViewChoice,compact=compact)
+        LibrarySurfaceStyle.action(notebookSearchChoice,compact=compact)
         LibrarySurfaceStyle.action(notebookActions,compact=compact);LibrarySurfaceStyle.action(notebookSelection,compact=compact)
         (notebookActions.parent as? View)?.setPadding(inset,0,inset,0)
         (notebookQuery.parent as View).setPadding(inset,0,inset,0)

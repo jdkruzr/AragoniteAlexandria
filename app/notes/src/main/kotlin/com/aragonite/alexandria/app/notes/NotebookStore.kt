@@ -757,6 +757,14 @@ class NotebookStore(
         }
     }
 
+    fun searchNotebookContent(query:String,folderId:String?,scope:com.aragonite.alexandria.core.format.NotebookSearchScope,
+                              onResult:(Result<Set<String>>)->Unit) {
+        executor.execute {
+            val result=runCatching {checkNotNull(repo).searchNotebookContent(query,folderId,scope)}
+            poster {onResult(result)}
+        }
+    }
+
     /** Count the pages under a notebook off-thread; posts the count (0 on failure/unknown). */
     fun countPages(notebookId: String, onResult: (Long) -> Unit) {
         executor.execute {

@@ -12,6 +12,7 @@ internal class SharedLibraryState {
     var shelf=Shelf.BOOKS
     var query=""
     var notebookQuery=""
+    var notebookSearchScope=com.aragonite.alexandria.core.format.NotebookSearchScope.ALL
     var trash=false
     var bookScroll=0
     var bookItem=0

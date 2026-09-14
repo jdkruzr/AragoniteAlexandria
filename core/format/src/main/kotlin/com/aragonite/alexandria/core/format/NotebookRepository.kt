@@ -1380,6 +1380,16 @@ class NotebookRepository private constructor(
     // Page-level hits carry the 1-based displayed page index, computed once per notebook with
     // hits so the UI can show "Page N" without re-querying.
 
+    /** Shelf filtering returns matching IDs without loading full text, and excludes trashed sources. */
+    fun searchNotebookContent(query: String, folderId: String?, scope: NotebookSearchScope): Set<String> {
+        if (query.isBlank()) return emptySet()
+        return db.notebookQueries.searchNotebookContentInFolder(
+            folderId=folderId, typed=if(scope!=NotebookSearchScope.HANDWRITING) 1L else 0L,
+            handwriting=if(scope!=NotebookSearchScope.TEXT) 1L else 0L,
+            pattern=LikeEscape.containsPattern(query.trim()),
+        ).executeAsList().toSet()
+    }
+
     /**
      * Library-wide search. Returns ordered [SearchHit]s (folders → notebooks → text-box → OCR)
      * with a [SearchResults.truncated] flag set when any branch's row count reached [limit].

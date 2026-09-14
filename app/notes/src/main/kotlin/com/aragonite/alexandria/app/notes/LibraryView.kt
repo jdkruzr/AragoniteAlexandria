@@ -55,6 +55,11 @@ class LibraryView {
     private var densityMode = UiDensity.AUTO
     private var shelfView: LibraryShelfView? = null
     private var nameQuery = ""
+    private var contentScope:com.aragonite.alexandria.core.format.NotebookSearchScope?=null
+    private var contentIds=emptySet<String>()
+    private var searchGeneration=0L
+    private var pendingSearch:Runnable?=null
+    internal var onSearchStatus:((Int?)->Unit)?=null
     private var folderItems = emptyList<LibraryItem>()
 
     internal fun setShelfView(mode: LibraryShelfView) {
@@ -70,7 +75,47 @@ class LibraryView {
         root?.findViewById<RecyclerView>(R.id.library_grid)?.scrollToPosition(0)
     }
 
+    internal fun setContentQuery(value:String,scope:com.aragonite.alexandria.core.format.NotebookSearchScope) {
+        if(nameQuery==value && contentScope==scope) return
+        nameQuery=value;contentScope=scope
+        refreshContentFilter()
+        root?.findViewById<RecyclerView>(R.id.library_grid)?.scrollToPosition(0)
+    }
+
+    private fun refreshContentFilter() {
+        val epoch=++searchGeneration
+        pendingSearch?.let {root?.removeCallbacks(it)};pendingSearch=null
+        contentIds=emptySet()
+        adapter?.submit(filteredItems())
+        val query=nameQuery.trim()
+        val scope=contentScope
+        if(query.isEmpty() || scope==null) {onSearchStatus?.invoke(null);return}
+        val view=root ?: return
+        val owner=store ?: return
+        val folder=currentFolderId
+        onSearchStatus?.invoke(R.string.library_content_searching)
+        val work=Runnable {
+            pendingSearch=null
+            owner.searchNotebookContent(query,folder,scope) {result ->
+                if(epoch!=searchGeneration || root!==view || currentFolderId!=folder) return@searchNotebookContent
+                contentIds=result.getOrDefault(emptySet())
+                val items=filteredItems()
+                adapter?.submit(items)
+                onSearchStatus?.invoke(when {
+                    result.isFailure -> R.string.library_content_search_failed
+                    items.isEmpty() -> R.string.library_content_search_empty
+                    else -> null
+                })
+            }
+        }
+        pendingSearch=work;view.postDelayed(work,180)
+    }
+
     private fun filteredItems() = folderItems.filter { item ->
+        if(nameQuery.isBlank()) return@filter true
+        val source=contentScope
+        if(item is LibraryItem.Notebook && item.card.id in contentIds) return@filter true
+        if(source!=null && source!=com.aragonite.alexandria.core.format.NotebookSearchScope.ALL) return@filter false
         val name = when (item) {
             is LibraryItem.Folder -> item.card.name
             is LibraryItem.Notebook -> item.card.name
@@ -257,6 +302,7 @@ class LibraryView {
                 deliver {
                 folderItems = folders.map { LibraryItem.Folder(it) } + notebooks.map { LibraryItem.Notebook(it) }
                 adapter.submit(filteredItems())
+                if(contentScope!=null) refreshContentFilter()
                 restorePosition?.takeIf {it.folder==folderId}?.let {p ->
                     (view.findViewById<RecyclerView>(R.id.library_grid).layoutManager as GridLayoutManager).scrollToPositionWithOffset(p.item,p.offset)
                 }
@@ -348,6 +394,8 @@ class LibraryView {
     }
 
     fun hide() {
+        searchGeneration++
+        pendingSearch?.let {root?.removeCallbacks(it)};pendingSearch=null
         reloadGeneration++
         loader?.shutdown()
         loader = null
