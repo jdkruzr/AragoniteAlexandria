@@ -374,8 +374,13 @@ the headless result does not activate production integration.
    Settings-form enrollment and whole-library backup remain next.
    **D73 Viwoods qualification:** [normal-firmware test boundary](2026-09-14-alexandria-viwoods-qualification.md)
    records 21 awake foundation phases and 52 instrumentation checks on the Mini's
-   Android 13/WebView 101. Firmware owns the automation slot; physical ink/ghosting,
-   sleep/wake and accessibility-tree tests remain separate gates. No firmware changes.
+   Android 13/WebView 101. The user passed physical Reader/Writer ink, Penu dismissal,
+   stroke erasing, safe region resizing, persistence and ghost-free navigation checks.
+   A Writer pen-choice reset found during reopening is fixed, with 20 focused JVM and
+   five follow-up native tests; Pencil 8B also survives an interactive full app restart.
+   Firmware owns the automation slot; sleep/wake and accessibility-tree tests remain
+   separate gates. No firmware changes. Next: sync history/reconciliation UI, real
+   Settings-form enrollment and whole-library backup/restore.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale

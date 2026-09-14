@@ -121,14 +121,15 @@ Writer → Library → Viwoods Writer Check reopened it again. Canvas captures b
 the 115px toolbar are pixel-identical before/after both routes (`writer-settings.png`,
 `writer-settings-return.png`, `writer-library.png`, `writer-reopened.png`). The original
 ForestNote main-file checksum was rechecked and still matches the baseline above.
-Physical Writer transition confirmation is pending. Reopening the Writer selects
-Fountain rather than retaining Pencil 8B; persisted ink still renders as pencil.
-Track active-tool restoration separately from the passed ink/persistence checks.
+The user then explicitly confirmed the Writer transitions were “ghostless,” closing
+this physical-screen gate. Reopening initially selected Fountain rather than retaining
+Pencil 8B; persisted ink still rendered as pencil. The follow-up below fixes that
+pen-choice reset separately from the passed ink/persistence checks.
 Sleep/wake is explicitly deferred in the awake report; the existing sleep runners
 still require UiAutomation, including the manual-unlock variant. Full Compose
 accessibility-tree tests need a different execution strategy on this firmware.
 
-Finish physical Writer transition confirmation, then resume the larger integration plan.
+The physical Reader/Writer transition checks are complete; resume the larger integration plan.
 Retain the user's physical ink and observations as separate evidence.
 The Reader has saved the Fountain stroke and post-resize pencil loops. `ink-ready.png` records the
 initial blank state. ENote logs show the Alexandria UID using the vendor rendering path.
@@ -137,3 +138,32 @@ measured, and cold attachment cost remains a follow-up if reproduced in the real
 After this hardware checkpoint, resume sync history/reconciliation UI, full Settings
 enrollment against a disposable Server and whole-library backup/restore. Live-server
 activation remains a separate backed-up deployment gate.
+
+## Writer pen-choice restoration follow-up
+
+The local library's existing settings JSON now remembers `writerPenVariant` alongside
+per-pen widths. Writer startup restores the stable pen name, remembered width and backend
+parameters before editor loading. Restoration neither selects another tool nor invokes
+persistence callbacks. Older settings default to Fountain; unknown future pen names use
+Fountain for drawing without overwriting the stored name. No schema migration, ink-format
+change, Reader pen setting or sync-contract change is involved.
+
+20 focused JVM tests pass (Settings, tool restoration and pen widths), and five native
+Viwoods tests pass: actual Penu choice/exact-width persistence across Activity recreation
+and a new Writer, plus toolbar, Text menu and page-transition regressions. The restoration
+test also verifies unknown-name fallback does not rewrite settings. Evidence:
+`pen-restore-build.log`, `pen-restore-device.log`.
+
+The same-certificate APKs were installed in place, without uninstalling or clearing data.
+Final product APK SHA-256:
+`f80348f44672f83c1a17d955ec7964f6620878a1acd9a6733a9a606e82fe894a`.
+Final test APK SHA-256:
+`aac9a62e4ea26e3e2ce75496bd2a2c39e602a0a11bddc8b03b8d8c69de1de9e9`.
+
+In the interactive Viwoods Writer Check notebook, Pencil 8B was selected through Penu,
+then retained across Library/reopen and a full app force-stop/restart. Evidence:
+`pen-restore-reopened.png`, `pen-restore-process-reopened.png`. No new ink was injected;
+the canvas matches `writer-reopened.png` pixel-for-pixel below the 115px toolbar.
+The original ForestNote main-file checksum still matches the baseline. The device is
+left on this notebook with Pencil 8B selected. These captures establish restored UI and
+unchanged rendered ink, not an additional physical ghosting observation.

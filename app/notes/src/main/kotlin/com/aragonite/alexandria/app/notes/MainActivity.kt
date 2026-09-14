@@ -499,6 +499,7 @@ open class MainActivity : Activity() {
             // callback runs after onCreate returns, so it's set by the time we get here.)
             toolBar.loadPenWidths(PenWidthSettings.decode(settings.penWidthLevels))
             toolBar.loadPenWidthValues(PenWidthSettings.decodeValues(settings.penWidthValues))
+            drawView.activePenVariant = toolBar.restorePenVariant(settings.writerPenVariant)
             drawView.activePenWidthLevel = toolBar.activePenWidthLevel()
             drawView.activePenWidthValue = toolBar.activePenWidthValue()
             backend.updatePen(drawView.activePenParams())
@@ -640,6 +641,7 @@ open class MainActivity : Activity() {
             drawView.activePenWidthValue = toolBar.activePenWidthValue()
             // Keep an input-owning backend's firmware live-ink style in sync (no-op elsewhere).
             backend.updatePen(drawView.activePenParams())
+            store.updateSettings({ it.copy(writerPenVariant = variant.name) })
         }
         // Pen width choice (A10): apply to the canvas and persist the per-variant map.
         toolBar.setOnPenWidthSelected { level ->

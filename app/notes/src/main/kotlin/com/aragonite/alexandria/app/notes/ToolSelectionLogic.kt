@@ -51,6 +51,12 @@ class ToolSelectionLogic(
     /** The currently-remembered pen variant. */
     fun activePenVariant(): PenVariant = penVariant
 
+    /** Restore without selecting a tool or firing persistence callbacks. */
+    fun restorePenVariant(stored: String): PenVariant {
+        penVariant = PenVariant.entries.firstOrNull { it.name == stored } ?: PenVariant.FOUNTAIN
+        return penVariant
+    }
+
     /**
      * Per-variant pen width level (A10). Each variant remembers its own level; default 4.
      * Switching variant needs no extra bookkeeping — [activePenWidth] keys off [penVariant].

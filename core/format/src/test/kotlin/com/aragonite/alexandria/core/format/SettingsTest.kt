@@ -15,6 +15,15 @@ import kotlin.test.assertFalse
  */
 class SettingsTest {
 
+    @Test fun writerPenChoiceDefaultsForOldLibrariesAndRoundTripsUnknownNames() {
+        assertEquals("FOUNTAIN", Settings.json.decodeFromString(Settings.serializer(), "{}").writerPenVariant)
+        for (name in listOf("PENCIL_8B", "FUTURE_PEN")) {
+            val settings = Settings(writerPenVariant = name, penWidthValues = mapOf("PENCIL_8B" to 63))
+            assertEquals(settings, Settings.json.decodeFromString(Settings.serializer(),
+                Settings.json.encodeToString(Settings.serializer(), settings)))
+        }
+    }
+
     @Test fun exactPenWidthsAreOptionalAndRoundTripStableKeys() {
         assertEquals(emptyMap(), Settings.json.decodeFromString(Settings.serializer(), "{}").penWidthValues)
         val original = Settings(penWidthLevels=mapOf("FOUNTAIN" to "4"), penWidthValues=mapOf("FOUNTAIN" to 47))

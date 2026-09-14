@@ -301,6 +301,10 @@ class ToolBar(
         penVariantCallback = callback
     }
 
+    fun restorePenVariant(stored: String): PenVariant = logic.restorePenVariant(stored).also {
+        updatePenCellLabel()
+    }
+
     /** Set the callback invoked when a pen width level is chosen from the width strip (A10). */
     fun setOnPenWidthSelected(callback: (PenWidthLevel) -> Unit) {
         penWidthCallback = callback
