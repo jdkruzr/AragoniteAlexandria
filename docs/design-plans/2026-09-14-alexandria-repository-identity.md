@@ -115,6 +115,36 @@ the isolated tests. Updated installed qualification APK SHA-256:
 The user's existing Test Note was reopened and `paper-fixed.png` visually confirms
 white paper and ruled lines in the actual device framebuffer.
 
+### Same-Day Library And Icon Follow-Ups
+
+- Writer → Library return now requests one full refresh after the destination has drawn
+  and regained window focus. The old show-only posted refresh missed this resume path.
+  Requests coalesce and cancel on focus loss, pause, close, or destruction, so an outgoing
+  host cannot refresh over its replacement. The device test checks exactly one Library
+  refresh after leaving a ruled notebook; physical ghosting still needs user observation.
+- The Notebooks field now says **Search…**, with **All Content / Text / Handwriting**
+  in a compact adjacent popup. Scope stays in the current folder; cards/view selection
+  remain unchanged. All includes names plus typed and recognized content; the specific
+  modes filter by typed text boxes or client/server handwriting recognition respectively.
+  Sources respect notebook/page/text/recognition tombstones. Queries run on NotebookStore's
+  executor, return deduplicated IDs, debounce input and reject stale folder/query callbacks.
+  Query-only SQL additions do not change schema or wire format. Book full-text indexing
+  remains separate; the Books field still searches titles. Labels are string resources.
+- The launcher now uses a symmetric columned library with a horizontal fountain pen above
+  the roof, per user revision. `android-icon/alexandria-icon.svg` matches the live vector;
+  transparent cutouts support themed icons. No raster launcher assets or README rewrite.
+  The native test checks alpha, readable foreground, facade symmetry and the adaptive
+  circular safe area. The earlier diagonal draft was replaced, not retained as the app icon.
+
+Evidence in the same cache directory: `exit-refresh-test.log`, `shelf-search-device.log`,
+`followup-device-final.log` (12 functional tests pass; then-current diagonal icon failed
+its mask test), and `revised-icon-device.log` (revised horizontal icon passes). Both app
+and format JVM suites pass, including two new content-search repository tests. The real
+search UI test covers source selection, stale-query replacement and a 330dp-wide host.
+`before-exit-refresh.db` and `after-followups.db` are byte-identical, including the user's
+new handwriting. `library-search-final.png` records the installed shelf; the SVG preview
+and native alpha rendering are saved alongside it.
+
 ## Continue
 
 Resume the D68 Settings checklist in this repository: same-owner enrollment UI,

@@ -1,26 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  ForestNote launcher icon — foreground layer.
-  108×108dp adaptive-icon canvas. The pine+pen mark is authored in a 256-unit
-  design space (path coords 34-222 wide × 28-232 tall). We fit it inside the
-  adaptive icon's 66×66dp safe zone (the 21-87 viewport range that survives
-  any mask shape) by scaling 0.32 (≈ 65 × 65) and translating (13, 12) so the
-  bounding box lands at ≈ (24, 21)-(84, 86) — comfortably inside the safe
-  zone, so round/squircle masks no longer crop the tips of the tree.
--->
+<!-- Alexandria: library + fountain pen, with transparent cutouts for monochrome icons.
+     Matching SVG source: android-icon/alexandria-icon.svg. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:scaleX="0.32"
-        android:scaleY="0.32"
-        android:translateX="13"
-        android:translateY="12">
-        <path
-            android:fillColor="#000000"
-            android:fillType="evenOdd"
-            android:pathData="M128,28 L196,96 L168,96 L210,144 L176,144 L222,196 L142,196 L142,232 L114,232 L114,196 L34,196 L80,144 L46,144 L88,96 L60,96 Z M117,72 L139,72 L139,144 L128,164 L117,144 Z" />
+    <group android:scaleX="0.75" android:scaleY="0.75" android:translateX="13.5" android:translateY="13.5">
+        <!-- Roof, columns, and plinth all share the same horizontal center, x=54. -->
+        <path android:fillColor="#000000" android:fillType="evenOdd"
+            android:pathData="M28,55L54,42L80,55V60H28Z M40,54H68L54,47Z M32,63H39V78H32Z M44,63H51V78H44Z M57,63H64V78H57Z M69,63H76V78H69Z M26,81H82V86H26Z" />
+        <!-- Horizontal fountain pen above the roof; transparent breather/slit in its nib. -->
+        <path android:fillColor="#000000"
+            android:pathData="M44,27H70V37H44Z M73,27H77Q81,27 81,31V33Q81,37 77,37H73Z" />
+        <path android:fillColor="#000000" android:fillType="evenOdd"
+            android:pathData="M41,27L33,25L24,32L33,39L41,37Z M33.3,31A1.8,1.8 0,1 1,33.3 33H27.5V31Z" />
     </group>
 </vector>
