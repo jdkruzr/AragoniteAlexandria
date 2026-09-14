@@ -1,0 +1,34 @@
+<resources>
+    <string name="sync_history_title">Sync History And Checks</string>
+    <string name="sync_history_description">Saved evidence from this device. Viewing or refreshing this page does not connect, send changes, or repair the library.</string>
+    <string name="sync_history_refresh">Refresh Status</string>
+    <string name="sync_history_unavailable">Could Not Read Sync History. No Repairs Were Attempted.</string>
+    <string name="sync_history_queue">Waiting To Send</string>
+    <string name="sync_history_empty">No Queued Changes</string>
+    <plurals name="sync_history_pending"><item quantity="one">%d Queued Change</item><item quantity="other">%d Queued Changes</item></plurals>
+    <string name="sync_history_counts">Writer: %1$d · Reader: %2$d · Shared / Other: %3$d</string>
+    <string name="sync_history_queue_detail">Counts are saved operations, not books or pages. An empty queue does not prove that book files are backed up or other devices are up to date. File progress is in Book Transfers.</string>
+    <string name="sync_history_checks">Reconciliation Checks</string>
+    <string name="sync_history_inactive">Transport Not Yet Activated For This Library</string>
+    <string name="sync_history_active">Transport Previously Activated</string>
+    <string name="sync_history_transport_detail">This is saved library history, not the Enable Sync setting. Current connection and scheduling controls are on the Sync page.</string>
+    <string name="sync_history_identity_mismatch">Local Identity Mismatch — Recovery Review Required</string>
+    <string name="sync_history_join_pending">Initial Pull Not Yet Completed</string>
+    <string name="sync_history_join_complete">Initial Pull Previously Completed</string>
+    <string name="sync_history_replay_none">No Schema Replay Marker</string>
+    <string name="sync_history_replay_current">Replay Prepared For This Schema</string>
+    <string name="sync_history_replay_other">Schema Replay Preparation Required</string>
+    <string name="sync_history_replay_detail">Preparation is not completion or server approval. Normal sync resumes from its saved checkpoint; this page never resets it.</string>
+    <string name="sync_history_repairs">Pending Column Repairs: %1$d</string>
+    <string name="sync_history_repairs_detail">These records await compatible replay or a newer winning change. Zero does not establish that every historical upgrade was recovered.</string>
+    <string name="sync_history_retained">Retained History</string>
+    <string name="sync_history_cursor">Saved Server Checkpoint: %1$d</string>
+    <string name="sync_history_sequence">Next Local Operation: %1$d</string>
+    <string name="sync_history_rows">Tracked Row Versions: %1$d</string>
+    <string name="sync_history_upgrades">Recorded Column Upgrade Plans: %1$d</string>
+    <string name="sync_history_archives_none">No Legacy Archive Present</string>
+    <string name="sync_history_archives_present">Legacy Archive: %1$d Operations · %2$d Row Versions</string>
+    <string name="sync_history_archives_incomplete">Incomplete Legacy Archive — Recovery Review Required</string>
+    <string name="sync_history_archive_detail">Legacy archives, when present, are preserved inside this library. They are not independent backups. Absence is normal for a new library, but cannot prove that older history was never lost.</string>
+    <string name="sync_history_limit">This is a local history summary, not a per-attempt timeline or a full integrity audit. No last-success time is inferred from operation clocks.</string>
+</resources>

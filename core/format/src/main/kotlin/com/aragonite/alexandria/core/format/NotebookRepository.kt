@@ -211,6 +211,12 @@ class NotebookRepository private constructor(
         return syncStore
     }
 
+    /** Consistent local-only diagnostics. Missing state is an error, never an empty-history claim. */
+    fun syncHistorySnapshot(currentHash: String): SyncHistorySnapshot = db.transactionWithResult {
+        check(extensionInstalled && !closed)
+        SyncHistoryReader.read(syncHandle, currentHash)
+    }
+
     fun acceptMixedResponse(response: io.rhizome.core.SyncResponse) = db.transaction {
         check(extensionInstalled && !closed)
         runBlocking { syncStore.acceptResponse(response) }

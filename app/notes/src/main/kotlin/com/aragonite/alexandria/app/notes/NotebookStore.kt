@@ -226,6 +226,11 @@ class NotebookStore(
     private val sharedSyncObservation=SharedSyncAccess()
     internal val sharedSyncControls:SharedSyncControls get()=sharedSyncObservation
 
+    internal suspend fun syncHistorySnapshot() = onDb {
+        val hash=io.rhizome.core.Registry(com.aragonite.alexandria.core.format.ForestNoteRegistry.registry.tables+ReaderSchema.registry.tables).schemaHash()
+        it.syncHistorySnapshot(hash)
+    }
+
     internal suspend fun bookTransferPage(after:String?=null):com.aragonite.alexandria.core.reader.BookTransferPage {
         val (library,replica)=readerIdentity()
         val target=withContext(Dispatchers.IO) {secureCredentials?.replicas?.selectedScope(library,replica)}

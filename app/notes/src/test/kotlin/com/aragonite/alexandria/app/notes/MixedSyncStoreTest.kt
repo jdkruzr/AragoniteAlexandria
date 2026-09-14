@@ -89,6 +89,23 @@ class MixedSyncStoreTest {
         assertEquals(ForegroundSyncStatus.Closed,s.sharedSyncControls.status.first());assertFalse(s.sharedSyncControls.retry())
     }
 
+    @Test fun historyReadsUseTheSameOwnerWithoutNetworkOrPrivateWrites()=runBlocking<Unit> {
+        val file=File(temp.root,"history.db");val s=open(file)
+        try {
+            val identity=s.readerIdentity()
+            publish(s,"history-book".toByteArray())
+            val before=sql(file,"SELECT * FROM rhizome_outbox")
+            val privateBefore=backend.values.toMap()
+            val one=s.syncHistorySnapshot();val two=s.syncHistorySnapshot()
+            assertEquals(one,two);assertTrue(one.readerChanges>0)
+            assertFalse(one.transportActivated);assertFalse(one.initialPullComplete)
+            assertEquals(ForegroundSyncStatus.NotConfigured,s.sharedSyncControls.status.first())
+            assertEquals(before,sql(file,"SELECT * FROM rhizome_outbox"))
+            assertEquals(identity,s.readerIdentity());assertEquals(privateBefore,backend.values)
+        } finally {s.shutdown()}
+        assertFails {s.syncHistorySnapshot()}
+    }
+
     @Test fun bookTransferObservationIsBoundedReadOnlyAndBoundToSelectedServer()=runBlocking<Unit> {
         val file=File(temp.root,"book-status.db");val s=open(file)
         try {

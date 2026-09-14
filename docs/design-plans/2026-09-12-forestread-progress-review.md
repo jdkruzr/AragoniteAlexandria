@@ -381,6 +381,13 @@ the headless result does not activate production integration.
    Firmware owns the automation slot; sleep/wake and accessibility-tree tests remain
    separate gates. No firmware changes. Next: sync history/reconciliation UI, real
    Settings-form enrollment and whole-library backup/restore.
+   **D74 sync history/checks:** [read-only local evidence](2026-09-14-alexandria-sync-history.md)
+   surfaces mixed queued operations, saved progress, replay/column-repair markers and
+   legacy archives through the same off-main owner. No repair, enrollment or network
+   action occurs on open/refresh; a prepared marker never claims completion. 309 format
+   and 506 app JVM tests plus 11 native Mini tests pass. This is not a per-attempt
+   timeline or full integrity audit. Next: Settings-form enrollment against a disposable
+   Server, then whole-library backup/restore; live activation remains separately gated.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale
