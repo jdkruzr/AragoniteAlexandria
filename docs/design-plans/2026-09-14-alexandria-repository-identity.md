@@ -66,13 +66,25 @@ Evidence: `/home/jtd/.cache/alexandria-fork-ZsLEgL/`.
 Normal and qualification builds pass, alongside **922 JVM tests** (498 app, 301 format,
 121 ink, 2 sync), **23 browser tests**, and **12 device-harness tests**. The existing
 registry/schema tests continue passing after the namespace move. The all-Downloads
-headless interoperability suite and side-by-side device pass are running separately.
+headless report `/tmp/forestread-stage-2-o4rTD8/report.json` passes **191 standalone
+Kotlin tests, zero skips**, the Go race/parity/HTTP suites, and **61 shared-library
+scenarios** with three crash-matrix repetitions and all eight real books. The new
+namespace therefore interoperates with the unchanged UltraBridge implementation.
 New tests pin the external directory, rejection of OG native links, qualification
 package/private path/permission boundaries, launcher name and disabled normal editor.
 
 The fresh Go install triggers Play Protect's old-target warning (target API 30, unchanged
 from ForestNote). The user was asked to approve only this install on-device; Play Protect
 was not disabled and the target SDK was not silently raised as part of a rename.
+Device installation/qualification is pending that approval; it is not counted as passed.
+The original qualification database is byte-identical before/after this checkpoint;
+the production ForestNote database retains SHA-256
+`23c9904722e978eaac813ebef53f3a65f7e59785a53b73c9c7d4fa45a63bc691`.
+The initial fork is pushed as `9e4a94a`; GitHub integration CI is running on that commit.
+Qualification APK SHA-256:
+`acf9e86c103c1e401404b67ca7f55b8a113f3cfe909639cb4035d138ce98c912`;
+test APK SHA-256:
+`2eef2138a89bea81a5e5537253a687bb55d664d50ea3d55c9cc124a2a0cd351e`.
 
 ## Continue
 
