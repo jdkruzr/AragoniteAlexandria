@@ -9,7 +9,7 @@ test('requires an explicit single transport and safe run identity',()=>{
     assert.equal(parseOptions(['--serial','USB','--run-id','safe'])['--run-id'],'safe');
 });
 test('device commands select only the named transport and isolated package',()=>{
-    assert.notEqual(target,'com.forestnote');
+    assert.notEqual(target,'com.aragonite.alexandria');
     const adb=deviceCommand(parseOptions(['--serial','USB']),['am','force-stop',target]);
     assert.deepEqual(adb,['adb',['-s','USB','shell','am','force-stop',target]]);
     const ssh=deviceCommand(parseOptions(['--ssh','sysop@tablet']),['am','force-stop',target]);

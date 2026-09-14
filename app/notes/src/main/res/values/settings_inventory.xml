@@ -52,7 +52,8 @@
     <string name="settings_plan_licenses_title">Licenses And Attribution</string>
     <string name="settings_plan_licenses">Collect reader, ink, font, UI, and model dependencies and their licenses for the Alexandria distribution.</string>
     <string name="alexandria_name" translatable="false">Aragonite Alexandria</string>
+    <string name="alexandria_qualification_name" translatable="false">Alexandria Integration</string>
     <string name="alexandria_server_name" translatable="false">Aragonite Alexandria Server</string>
     <string name="alexandria_build">Integration Build %1$s</string>
-    <string name="alexandria_identity_note">The new name is settled. Package identity, repository split, and import from ForestNote will be handled as an explicit fork checkpoint; this build still uses its existing qualification identity.</string>
+    <string name="alexandria_identity_note">Alexandria is a separate app with its own package identity and storage. ForestNote remains untouched. Import from ForestNote will be an explicit, validated operation; this integration build uses an isolated library.</string>
 </resources>

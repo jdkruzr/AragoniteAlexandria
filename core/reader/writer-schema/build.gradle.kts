@@ -10,7 +10,7 @@ java { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaV
 sqldelight {
     databases {
         create("NotebookDatabase") {
-            packageName.set("com.forestnote.core.format")
+            packageName.set("com.aragonite.alexandria.core.format")
             srcDirs.setFrom("../../format/src/main/sqldelight")
             dialect("app.cash.sqldelight:sqlite-3-25-dialect:2.0.2")
         }

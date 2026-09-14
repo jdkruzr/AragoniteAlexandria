@@ -6,7 +6,7 @@
   still finds its buttons unchanged. A 1dp divider below this bar (in
   activity_main.xml) marks where the drawing surface begins.
 -->
-<com.forestnote.app.notes.WriterToolbarRow xmlns:android="http://schemas.android.com/apk/res/android"
+<com.aragonite.alexandria.app.notes.WriterToolbarRow xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/navbar"
     android:layout_width="match_parent"
     android:layout_height="@dimen/writer_toolbar_height"
@@ -101,4 +101,4 @@
         android:layout_height="match_parent"
         android:layout_weight="1" />
 
-</com.forestnote.app.notes.WriterToolbarRow>
+</com.aragonite.alexandria.app.notes.WriterToolbarRow>

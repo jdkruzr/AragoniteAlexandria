@@ -16,7 +16,7 @@
     <string name="setup_selecting">Saving the library selection…</string>
     <string name="setup_inspecting">Inspecting the read-only archive…</string>
     <string name="setup_archive_summary">Archive: %1$d strokes; %2$d pending operations; %3$d of %4$d books complete. No editing or sync was started.</string>
-    <string name="setup_lab_title">ForestNote Setup Lab</string>
+    <string name="setup_lab_title">Alexandria Integration Setup</string>
     <string name="setup_lab_boundary">Isolated test data only. Your normal ForestNote library is untouched.</string>
     <string name="setup_library">Library Status</string>
     <string name="setup_existing_request">Existing Recovery Request</string>

@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.forestnote.core.ink"
+    namespace = "com.aragonite.alexandria.core.ink"
 }
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")

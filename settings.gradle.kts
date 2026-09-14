@@ -52,7 +52,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ForestNote"
+rootProject.name = "AragoniteAlexandria"
 
 include(":core:ink")
 include(":core:format")

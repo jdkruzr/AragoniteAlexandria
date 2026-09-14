@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.forestnote.core.sync"
+    namespace = "com.aragonite.alexandria.core.sync"
 }
 
 // After the Phase 8 cutover this module is just the pure app-side sync POLICY: SyncBackoff +

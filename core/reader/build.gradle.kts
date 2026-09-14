@@ -7,13 +7,13 @@ kotlin {
     sourceSets.main {
         kotlin.srcDir("../ink/src/main/kotlin")
         kotlin.srcDir("../format/src/main/kotlin")
-        kotlin.include("com/forestnote/core/reader/**", "com/forestnote/core/ink/BrushKind.kt",
-            "com/forestnote/core/format/SchemaReconciliation.kt", "com/forestnote/core/format/LegacySyncHistory.kt")
+        kotlin.include("com/aragonite/alexandria/core/reader/**", "com/aragonite/alexandria/core/ink/BrushKind.kt",
+            "com/aragonite/alexandria/core/format/SchemaReconciliation.kt", "com/aragonite/alexandria/core/format/LegacySyncHistory.kt")
     }
     // Compare the actual writer registry too, without loading Android or a stale copied fixture.
     sourceSets.test {
         kotlin.srcDir("../format/src/main/kotlin")
-        kotlin.include("com/forestnote/core/reader/**", "com/forestnote/core/format/ForestNoteRegistry.kt")
+        kotlin.include("com/aragonite/alexandria/core/reader/**", "com/aragonite/alexandria/core/format/ForestNoteRegistry.kt")
     }
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11

@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- The datastore lives at /sdcard/ForestNote so it survives an uninstall/reinstall (chiefly the
+    <!-- The datastore lives at /sdcard/AragoniteAlexandria so it survives an uninstall/reinstall (chiefly the
          debug→release signing-key swap) and is inspectable from Termux. Creating a top-level /sdcard
          folder on API 30+ needs All-Files-Access; the app requests it on first launch and falls back
          to private storage until granted. See core:format StorageLocation. -->
@@ -16,12 +16,12 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="ForestNote"
+        android:label="@string/alexandria_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.ForestNote"
         tools:replace="android:allowBackup,android:label"><!-- onyxsdk-pen's AAR manifest declares its own allowBackup/label; keep ours -->
 
-        <!-- singleTask keeps a single MainActivity instance: a forestnote:// deep link
+        <!-- singleTask keeps a single MainActivity instance: a alexandria:// deep link
              routes into the already-running app via onNewIntent rather than spawning a
              second Activity (which would open a second NotebookStore and break the
              single-writer DB invariant). -->
@@ -34,13 +34,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Feature 2: forestnote://notebook/{id}/page/{id} deep links (emitted as
+            <!-- Feature 2: alexandria://notebook/{id}/page/{id} deep links (emitted as
                  X-FORESTNOTE-NATIVE-URL on CalDAV tasks) open the source page on-device. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="forestnote" />
+                <data android:scheme="alexandria" />
             </intent-filter>
         </activity>
 

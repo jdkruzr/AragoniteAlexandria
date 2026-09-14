@@ -1,0 +1,59 @@
+name: Alexandria Integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: AragoniteAlexandria
+      - uses: actions/checkout@v4
+        with:
+          repository: jdkruzr/vw_ink_sdk_unofficial
+          ref: v0.2.0
+          path: vw_ink_sdk_unofficial
+      - uses: actions/checkout@v4
+        with:
+          repository: jdkruzr/rhizome
+          ref: 5b05030aabc6e14f38575a867d9b0cac3b50bc13
+          path: rhizome
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build And Test Isolated Integration App
+        working-directory: AragoniteAlexandria
+        run: >-
+          ./gradlew -PreaderQualification=true -PreaderQualificationNetwork=true
+          :app:notes:assembleDebug :app:notes:assembleQualification
+          :app:notes:assembleQualificationAndroidTest :app:notes:testDebugUnitTest
+          :core:format:testDebugUnitTest :core:ink:testDebugUnitTest :core:sync:testDebugUnitTest
+          --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alexandria-integration-apks
+          path: |
+            AragoniteAlexandria/app/notes/build/outputs/apk/qualification/*.apk
+            AragoniteAlexandria/app/notes/build/outputs/apk/androidTest/qualification/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alexandria-test-results
+          path: AragoniteAlexandria/**/build/test-results/**/*.xml

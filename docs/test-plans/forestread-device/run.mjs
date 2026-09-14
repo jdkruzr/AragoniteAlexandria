@@ -5,9 +5,9 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {randomUUID} from 'node:crypto';
 
-export const target = 'com.forestnote.qualification';
+export const target = 'com.aragonite.alexandria.qualification';
 const runner = `${target}.test/androidx.test.runner.AndroidJUnitRunner`;
-const testClass = 'com.forestnote.app.notes.ReaderDeviceQualificationTest';
+const testClass = 'com.aragonite.alexandria.app.notes.ReaderDeviceQualificationTest';
 const crashVerifiers = new Map([
     ['columns-kill','columns-verify'],
     ['crash-install','verify-crash'],

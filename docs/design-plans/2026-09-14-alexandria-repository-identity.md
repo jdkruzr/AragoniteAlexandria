@@ -1,0 +1,83 @@
+# D69 — Aragonite Alexandria repository and Android identity
+
+Return hook: [larger integration review, item 3](2026-09-12-forestread-progress-review.md).
+Follows [D68 Settings inventory](2026-09-14-alexandria-settings-inventory.md).
+
+## Fork boundary
+
+The user authorized a hard fork at `~/AragoniteAlexandria`, base package
+`com.aragonite.alexandria`, with a private GitHub repository and placeholder README.
+The fork retains ForestNote's complete ancestor history and Apache-2.0 license from
+`32a0ab3`. The original checkout and remote are untouched. The local
+`forestnote-upstream` remote is fetch-only (push URL `DISABLED`). New work goes to
+`jdkruzr/AragoniteAlexandria`, branch `main`; old release tags are not republished.
+The original README remains available in the inherited history.
+
+| Boundary | Alexandria |
+|---|---|
+| Root project / checkout | `AragoniteAlexandria` |
+| Base Android application ID | `com.aragonite.alexandria` |
+| Isolated integration application | `com.aragonite.alexandria.qualification` |
+| Instrumentation application | `com.aragonite.alexandria.qualification.test` |
+| Standalone reader prototype | `com.aragonite.alexandria.readerlab` |
+| Kotlin / generated SQLDelight namespaces | `com.aragonite.alexandria.*` |
+| Initial base version | `0.1.0-dev`, code `1` |
+| Normal external library | `/sdcard/AragoniteAlexandria/default.forestnote` |
+| Integration library | New package-private database, no all-files permission |
+| Native notebook links | `alexandria://notebook/{id}/page/{id}` |
+| Shared diagnostic filenames | `alexandria.log`, `alexandria_crash.txt` |
+
+Namespace/package directories, imports, Gradle includes, manifests, qualification
+package gates, instrumentation targets, XML class references, and executable test
+harness source paths move together. Historical design/test reports are intentionally
+not rewritten to pretend their old package names and evidence came from Alexandria.
+Internal `ForestNoteRegistry`, `.forestnote` and `.forestnote-backup` names, Rhizome
+table/column names, client/server OCR separation, HTTP routes, and CalDAV extension
+property names remain protocol/format compatibility boundaries, not Android branding.
+The notebook SQL source is byte-identical across the fork. New native links use the
+new scheme; the fork does not register for or steal OG `forestnote://` links. Legacy
+link import/resolution is a future explicit migration task.
+
+## Storage, signing and release safety
+
+No automatic copy, clone, migration, credential inheritance or device-site adoption
+from the old app is performed. Android gives the new IDs separate private databases,
+preferences, caches and keystore namespaces. The external resolver uses only the new
+directory, including its private-to-external fallback path. It never selects OG's
+`/sdcard/ForestNote`. Old qualification notebooks and annotations remain in the old
+qualification app; the Alexandria integration app starts with its own isolated library.
+
+This remains an integration checkpoint, not production activation. The ordinary
+writer-only entrypoint is still disabled in the qualification manifest; the mixed
+library still uses its explicit owner/factory gates. Base/debug builds compile for
+regression coverage but are not offered as the finished integrated product.
+
+The inherited release workflow is retained as `release.yml.disabled`, with corrected
+checkout/artifact paths. No tag-triggered release is active and no release secrets are
+copied. The new read-only CI builds/tests qualification APKs on `main`, PRs or manual
+dispatch, with the existing pinned Rhizome and Viwoods source dependencies. CI debug
+keys are not a promise of certificate-compatible tablet upgrades: permanent release
+signing and production activation need their own checkpoint. Developer builds use the
+current local debug signer; no existing installed app is uninstalled or replaced.
+
+## Verification
+
+Evidence: `/home/jtd/.cache/alexandria-fork-ZsLEgL/`.
+Normal and qualification builds pass, alongside **922 JVM tests** (498 app, 301 format,
+121 ink, 2 sync), **23 browser tests**, and **12 device-harness tests**. The existing
+registry/schema tests continue passing after the namespace move. The all-Downloads
+headless interoperability suite and side-by-side device pass are running separately.
+New tests pin the external directory, rejection of OG native links, qualification
+package/private path/permission boundaries, launcher name and disabled normal editor.
+
+The fresh Go install triggers Play Protect's old-target warning (target API 30, unchanged
+from ForestNote). The user was asked to approve only this install on-device; Play Protect
+was not disabled and the target SDK was not silently raised as part of a rename.
+
+## Continue
+
+Resume the D68 Settings checklist in this repository: same-owner enrollment UI,
+transfer/history, model management and whole mixed-library backup/import. Keep the
+single-author policy and no-pancakes geometry intact. Viwoods qualification and
+backed-up server activation are still separate gates. UltraBridge/server rebranding
+is not part of this Android repository operation.

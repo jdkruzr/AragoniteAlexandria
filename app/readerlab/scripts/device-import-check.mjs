@@ -5,7 +5,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 const adb = (...args) => execFileSync('adb', ['-s', process.env.READERLAB_SERIAL || '6D02351A', ...args], { maxBuffer: 64000000 });
-const pid = adb('shell', 'pidof', 'com.forestnote.readerlab').toString().trim();
+const pid = adb('shell', 'pidof', 'com.aragonite.alexandria.readerlab').toString().trim();
 const port = adb('forward', 'tcp:0', `localabstract:webview_devtools_remote_${pid}`).toString().trim();
 const temp = await mkdtemp('/tmp/readerlab-import-check-'), name = `${randomUUID()}.import`;
 let browser;
@@ -21,7 +21,7 @@ try {
   await writeFile(`${temp}/before.json`, JSON.stringify(before));
   await writeFile(`${temp}/${name}`, 'This is intentionally not an EPUB.');
   adb('push', `${temp}/${name}`, `/data/local/tmp/${name}`);
-  adb('shell', 'run-as', 'com.forestnote.readerlab', 'cp', `/data/local/tmp/${name}`, `files/imports/${name}`);
+  adb('shell', 'run-as', 'com.aragonite.alexandria.readerlab', 'cp', `/data/local/tmp/${name}`, `files/imports/${name}`);
   const rejected = await page.evaluate(async name => {
     await loadNativeFile(`${location.origin}/imports/${name}`, 'broken.epub');
     return { sameDoc: reader.doc === importCheckDoc, snapshot: reader.snapshot(), status: document.getElementById('status').textContent };
@@ -29,7 +29,7 @@ try {
   if (!rejected.sameDoc || JSON.stringify(rejected.snapshot) !== JSON.stringify(before)) throw Error('Rejected import changed the current book');
   let cleaned = false;
   for (let i = 0; i < 30; i++) {
-    try { adb('shell', 'run-as', 'com.forestnote.readerlab', 'test', '-e', `files/imports/${name}`); }
+    try { adb('shell', 'run-as', 'com.aragonite.alexandria.readerlab', 'test', '-e', `files/imports/${name}`); }
     catch (error) { if (error.status !== 1) throw error; cleaned = true; break; }
     await new Promise(resolve => setTimeout(resolve, 100));
   }

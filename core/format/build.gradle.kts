@@ -5,13 +5,13 @@ plugins {
 }
 
 android {
-    namespace = "com.forestnote.core.format"
+    namespace = "com.aragonite.alexandria.core.format"
 }
 
 sqldelight {
     databases {
         create("NotebookDatabase") {
-            packageName.set("com.forestnote.core.format")
+            packageName.set("com.aragonite.alexandria.core.format")
         }
     }
 }

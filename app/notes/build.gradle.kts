@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.forestnote.app.notes"
+    namespace = "com.aragonite.alexandria.app.notes"
     buildFeatures { compose = true }
 
     buildTypes {
@@ -29,7 +29,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.forestnote"
+        applicationId = "com.aragonite.alexandria"
 
         // The Onyx Pen SDK (pulled in transitively via :core:ink) ships native libs for every ABI,
         // inflating the APK to ~66 MB. Every target e-ink tablet (Boox + Viwoods) is arm64 — restrict

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 const adb = (...args) => execFileSync('adb', [...(process.env.READERLAB_SERIAL ? ['-s', process.env.READERLAB_SERIAL] : []), ...args], { maxBuffer: 32 * 1024 * 1024 });
-const pid = adb('shell', 'pidof', 'com.forestnote.readerlab').toString().trim();
+const pid = adb('shell', 'pidof', 'com.aragonite.alexandria.readerlab').toString().trim();
 const port = adb('forward', 'tcp:0', `localabstract:webview_devtools_remote_${pid}`).toString().trim();
 const trace = () => adb('logcat', '-d', `--pid=${pid}`, '-s', 'ReaderLab/Refresh:D', 'BooxInkBackend:I').toString();
 const marker = 'finished reader frame committed; clean refresh';

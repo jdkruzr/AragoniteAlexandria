@@ -91,7 +91,7 @@ export async function runSharedLibrary({ binary, classpath, output, corpus = [],
     const processes=[]; let generation=0;
     const w={dir,row};
     w.client=async (label,file=join(dir,`${label}.forestnote`),actor=`0000000000000000000000000${label}`) => {
-      const p=new Process('java',['-Xmx96m','-cp',classpath,'com.forestnote.core.reader.SharedLibraryChild',file,actor,join(fn,'core/format/src/main/sqldelight/com/forestnote/core/format/notebook.sq')],join(dir,`${label}-${++generation}.log`),row.events);
+      const p=new Process('java',['-Xmx96m','-cp',classpath,'com.aragonite.alexandria.core.reader.SharedLibraryChild',file,actor,join(fn,'core/format/src/main/sqldelight/com/aragonite/alexandria/core/format/notebook.sq')],join(dir,`${label}-${++generation}.log`),row.events);
       processes.push(p); p.label=label; assert.deepEqual(await p.next(),{ready:true}); w[label]=p; return p;
     };
     w.server=async (target,profile='combined',file=join(dir,'ub.db')) => {
@@ -112,7 +112,7 @@ export async function runSharedLibrary({ binary, classpath, output, corpus = [],
       processes.push(p);return p;
     };
     w.recoveryTask=request => {
-      const p=new Process('java',['-Xmx96m','-cp',classpath,'com.forestnote.core.reader.RecoveryChild',JSON.stringify(request)],join(dir,`recovery-${++generation}.log`),row.events);
+      const p=new Process('java',['-Xmx96m','-cp',classpath,'com.aragonite.alexandria.core.reader.RecoveryChild',JSON.stringify(request)],join(dir,`recovery-${++generation}.log`),row.events);
       processes.push(p);return p;
     };
     w.recovery=async request => {const p=w.recoveryTask(request);const result=await p.next();await p.close();assert.ok(!result.error,result.error);return result};

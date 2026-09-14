@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 const adb = (...args) => execFileSync('adb', ['-s', process.env.READERLAB_SERIAL || '6D02351A', ...args]);
-const pid = adb('shell', 'pidof', 'com.forestnote.readerlab').toString().trim();
+const pid = adb('shell', 'pidof', 'com.aragonite.alexandria.readerlab').toString().trim();
 const port = adb('forward', 'tcp:0', `localabstract:webview_devtools_remote_${pid}`).toString().trim();
 let browser;
 try {

@@ -4,7 +4,7 @@ import { chromium } from '@playwright/test';
 
 const serial = process.env.READERLAB_SERIAL;
 const adb = (...args) => execFileSync('adb', [...(serial ? ['-s', serial] : []), ...args], { encoding: 'utf8' }).trim();
-const pid = adb('shell', 'pidof', 'com.forestnote.readerlab');
+const pid = adb('shell', 'pidof', 'com.aragonite.alexandria.readerlab');
 if (!/^\d+$/.test(pid)) throw new Error('Start Reader Lab on exactly one connected device');
 const port = adb('forward', 'tcp:0', `localabstract:webview_devtools_remote_${pid}`);
 let browser;

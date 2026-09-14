@@ -358,6 +358,10 @@ the headless result does not activate production integration.
    Reader-specific Settings gaps, and shares a saved handwriting-language choice across
    Reader and attached Writer. Records Aragonite Alexandria / Aragonite Alexandria Server
    and the user's approval for a hard fork; repository/package split follows this checkpoint.
+   **D69 Alexandria fork:** [repository and Android identity](2026-09-14-alexandria-repository-identity.md)
+   moves ongoing work to `~/AragoniteAlexandria`, private `jdkruzr/AragoniteAlexandria`,
+   and `com.aragonite.alexandria.*`. Original installs/data and wire formats stay intact;
+   production activation and server rebranding are not implied by the fork.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale

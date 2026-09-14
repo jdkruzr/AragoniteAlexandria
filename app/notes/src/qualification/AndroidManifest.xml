@@ -12,9 +12,9 @@
     <uses-permission android:name="android.permission.DUMP" tools:node="remove" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
-    <application android:label="ForestNote Storage Lab" android:usesCleartextTraffic="false"
+    <application android:label="@string/alexandria_qualification_name" android:usesCleartextTraffic="false"
         tools:replace="android:label,android:usesCleartextTraffic">
-        <activity android:name=".SetupQualificationActivity" android:exported="true" android:label="ForestNote Setup Lab">
+        <activity android:name=".SetupQualificationActivity" android:exported="true" android:label="@string/alexandria_qualification_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

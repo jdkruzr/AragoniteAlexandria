@@ -2,7 +2,7 @@
 // build.gradle.kts remains the disposable cross-repo test harness.
 plugins { id("forestnote.android.library") }
 android {
-    namespace = "com.forestnote.core.reader"
+    namespace = "com.aragonite.alexandria.core.reader"
     sourceSets.getByName("test").java.setSrcDirs(emptyList<String>())
 }
 kotlin.sourceSets.getByName("test").kotlin.setSrcDirs(emptyList<String>())

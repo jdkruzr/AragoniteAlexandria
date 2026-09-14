@@ -3,9 +3,9 @@ plugins { id("forestnote.android.application") }
 android {
     sourceSets.getByName("androidTest").java.srcDir("../../core/ink/src/sharedReaderTest/kotlin")
     buildFeatures { buildConfig = true }
-    namespace = "com.forestnote.readerlab"
+    namespace = "com.aragonite.alexandria.readerlab"
     defaultConfig {
-        applicationId = "com.forestnote.readerlab"
+        applicationId = "com.aragonite.alexandria.readerlab"
         versionCode = 1
         versionName = "0.1-readerlab"
         ndk { abiFilters += "arm64-v8a" }
@@ -13,7 +13,7 @@ android {
     sourceSets.getByName("main") {
         assets.srcDir(layout.buildDirectory.dir("generated/readerAssets"))
         // Compile the existing recognition adapters unchanged, without depending on the notes app.
-        java.srcDir("../notes/src/main/kotlin/com/forestnote/app/notes/recognize")
+        java.srcDir("../notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recognize")
     }
     packaging { jniLibs.pickFirsts += "**/libc++_shared.so" }
 }

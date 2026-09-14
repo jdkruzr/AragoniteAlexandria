@@ -36,7 +36,7 @@
     <string name="settings_hint_sync_interval" translatable="false">15</string>
     <string name="settings_sync_on_close">Sync when returning to Library (only if there are unsynced changes)</string>
     <string name="settings_full_page_transcription">Full-page transcription</string>
-    <string name="settings_transcription_description">Optional and manual. ForestNote uploads a page only when you tap Run endpoint; selection recognition remains on-device.</string>
+    <string name="settings_transcription_description">Optional and manual. Aragonite Alexandria uploads a page only when you tap Run endpoint; selection recognition remains on-device.</string>
     <string name="settings_off_local_only">Off (local-only)</string>
     <string name="settings_openai_compatible">OpenAI-compatible</string>
     <string name="settings_anthropic_compatible">Anthropic-compatible</string>
@@ -74,8 +74,8 @@
     <string name="settings_endpoint_ok">Endpoint connection OK</string>
     <string name="settings_endpoint_failed">Endpoint test failed: %1$s</string>
     <string name="settings_caldav_saved">CalDAV credentials saved</string>
-    <string name="settings_app_name" translatable="false">ForestNote</string>
-    <string name="settings_app_version" translatable="false">ForestNote %1$s</string>
+    <string name="settings_app_name" translatable="false">Aragonite Alexandria</string>
+    <string name="settings_app_version" translatable="false">Aragonite Alexandria %1$s</string>
     <string name="settings_empty_task">(empty)</string>
     <string name="settings_task_failed">%1$s · %2$s</string>
     <string name="settings_failed">failed</string>
