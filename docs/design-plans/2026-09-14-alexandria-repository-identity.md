@@ -12,6 +12,8 @@ The fork retains ForestNote's complete ancestor history and Apache-2.0 license f
 `forestnote-upstream` remote is fetch-only (push URL `DISABLED`). New work goes to
 `jdkruzr/AragoniteAlexandria`, branch `main`; old release tags are not republished.
 The original README remains available in the inherited history.
+Inherited `CLAUDE.md` files are kept locally but removed from the fork's tracked tree;
+the existing ignore rules also exclude `AGENTS.md` and machine-local SDK settings.
 
 | Boundary | Alexandria |
 |---|---|
@@ -76,11 +78,19 @@ package/private path/permission boundaries, launcher name and disabled normal ed
 The fresh Go install triggers Play Protect's old-target warning (target API 30, unchanged
 from ForestNote). The user was asked to approve only this install on-device; Play Protect
 was not disabled and the target SDK was not silently raised as part of a rename.
-Device installation/qualification is pending that approval; it is not counted as passed.
+After the user's on-device approval, both new APKs installed successfully alongside
+the existing ForestNote packages. **62/62 device tests pass in 101.903 seconds**
+(`native.log`), including the new identity gates, Reader/Writer navigation, Settings,
+annotation persistence, export, pen controls and native-ink surface checks.
+Fresh interactive setup created its own local-only library; `setup.png` and `library.png`
+were visually inspected. No books or ink were silently imported from the old package.
 The original qualification database is byte-identical before/after this checkpoint;
 the production ForestNote database retains SHA-256
 `23c9904722e978eaac813ebef53f3a65f7e59785a53b73c9c7d4fa45a63bc691`.
-The initial fork is pushed as `9e4a94a`; GitHub integration CI is running on that commit.
+The initial fork is pushed as `9e4a94a`. Its first CI run correctly rejected a stale
+Rhizome checkout copied from the inherited release workflow. `17b3fc1` fixes the workflow
+to read `gradle/rhizome-integration-revision.txt` directly, removing the duplicate pin.
+The corrected run is `34877902163`; completion is recorded after it finishes.
 Qualification APK SHA-256:
 `acf9e86c103c1e401404b67ca7f55b8a113f3cfe909639cb4035d138ce98c912`;
 test APK SHA-256:
