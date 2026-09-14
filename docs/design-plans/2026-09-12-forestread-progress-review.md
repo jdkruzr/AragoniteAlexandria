@@ -388,6 +388,11 @@ the headless result does not activate production integration.
    and 506 app JVM tests plus 11 native Mini tests pass. This is not a per-attempt
    timeline or full integrity audit. Next: Settings-form enrollment against a disposable
    Server, then whole-library backup/restore; live activation remains separately gated.
+   **D75 Settings enrollment test:** [real form/HTTPS qualification](2026-09-14-alexandria-settings-enrollment.md)
+   adds a reusable isolated three-phase form/consent/restart/revocation test. It compiles;
+   live execution is currently blocked by the Mini router's NXDOMAIN response for the
+   temporary test hostname. This is not a passed enrollment gate; DNS adjustment awaits
+   the user's decision. The product's TLS/identity/network boundaries remain unchanged.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale

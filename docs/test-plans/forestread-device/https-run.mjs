@@ -11,20 +11,24 @@ import {randomBytes,randomUUID,createHash} from 'node:crypto';
 import https from 'node:https';
 import {setTimeout as pause} from 'node:timers/promises';
 import {createEnrollmentProxy,fixtureAdmin,listen,close} from './https-proxy.mjs';
-import {passed,target} from './run.mjs';
+import {passed,target,deviceCommand} from './run.mjs';
 import {createConnectProxy} from './https-connect.mjs';
 import {createReadStream} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 
 export function options(args) {
-    assert.ok(args.length===4 || args.length===6,'Use --serial SERIAL --ub-repo /path/to/ultrabridge [--route direct|adb-proxy]');
-    assert.equal(args[0],'--serial');assert.match(args[1],/^[A-Za-z0-9_.:-]+$/);
+    assert.ok(args.length===4 || args.length===6,'Use --serial SERIAL or --ssh USER@HOST --ub-repo /path/to/ultrabridge [--route direct|adb-proxy]');
+    assert.ok(['--serial','--ssh'].includes(args[0]));
+    assert.match(args[1],args[0]==='--ssh'?/^[A-Za-z0-9_][A-Za-z0-9_.@-]*$/:/^[A-Za-z0-9_.:-]+$/);
     assert.equal(args[2],'--ub-repo');
     if(args.length===6) {assert.equal(args[4],'--route');assert.ok(['direct','adb-proxy'].includes(args[5]));}
-    return {serial:args[1],ub:resolve(args[3]),route:args[5]??'direct'};
+    if(args[0]==='--ssh') assert.equal(args[5]??'direct','direct','SSH form qualification uses the real device network');
+    return {[args[0]==='--ssh'?'ssh':'serial']:args[1],ub:resolve(args[3]),route:args[5]??'direct'};
 }
 
-export async function run({serial,ub,route='direct',mixed=false,book=null,foreground=false,library=false,renderer=false,annotations=false}) {
+export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,foreground=false,library=false,renderer=false,annotations=false,settings=false}) {
+    assert.ok(!ssh || (settings && route==='direct'),'SSH is supported by direct Settings-form qualification only');
+    assert.ok(!settings || (mixed && !book && !foreground && route==='direct'),'Settings qualification uses direct-network metadata-only phases');
     assert.ok(!book || mixed,'Assets require explicit mixed mode');
     assert.ok(!foreground || book,'Foreground qualification requires a real book');
     assert.ok(!library || foreground,'Reader library qualification requires foreground mode');
@@ -37,7 +41,7 @@ export async function run({serial,ub,route='direct',mixed=false,book=null,foregr
     const watchdog=setTimeout(interrupt,10*60_000);
     const report={version:1,status:'running',runId:`tls_${Date.now()}`,invocation:randomUUID(),phases:[],
         tls:'Android default trust to Cloudflare edge; encrypted tunnel; narrow loopback proxy to disposable UB',
-        route,mixed,assets:!!book,foreground,library,renderer,annotations,productionActivated:false,started:new Date().toISOString()};
+        route,mixed,assets:!!book,foreground,library,renderer,annotations,settings,deviceTransport:ssh?'ssh':'adb',productionActivated:false,started:new Date().toISOString()};
     const reversePorts=[];
     const redactions=[];
     const command=async(cmd,args,cwd,timeout=60_000)=>{
@@ -50,7 +54,12 @@ export async function run({serial,ub,route='direct',mixed=false,book=null,foregr
             throw Error(`${cmd} failed (${e.code??'interrupted'}); see ${file}`); // Never echo secret-bearing argv.
         }
     };
-    const adb=args=>command('adb',['-s',serial,...args],undefined,book?240_000:60_000);
+    const adb=args=>{
+        if(!ssh) return command('adb',['-s',serial,...args],undefined,(book||settings)?240_000:60_000);
+        assert.equal(args[0],'shell');
+        const [cmd,argv]=deviceCommand({'--ssh':ssh,'--port':'8022'},args.slice(1));
+        return command(cmd,argv,undefined,240_000);
+    };
     const start=(cmd,args,cwd,env=process.env)=>{
         const child=spawn(cmd,args,{cwd,env,stdio:['pipe','pipe','pipe']});children.add(child);
         let output='';let ended=false;
@@ -112,6 +121,12 @@ export async function run({serial,ub,route='direct',mixed=false,book=null,foregr
         report.fnRevision=(await command('git',['rev-parse','HEAD'],root)).trim();
         report.sources={};
         for(const file of ['app/notes/build.gradle.kts','app/notes/src/qualification/AndroidManifest.xml','app/notes/src/qualificationNetwork/AndroidManifest.xml',
+            ...(settings?['docs/test-plans/forestread-device/settings-run.mjs',
+                'app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/SettingsEnrollmentQualificationTest.kt',
+                'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/SharedSyncSettingsEditor.kt',
+                'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/enrollment/SharedSyncSettingsController.kt',
+                'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/SharedSyncNetworkMonitor.kt',
+                'app/notes/src/qualification/kotlin/com/aragonite/alexandria/app/notes/SettingsQualificationActivity.kt']:[]),
             ...(mixed?['app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/MixedTransportQualification.kt',
                 'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/MixedSyncCoordinator.kt',
                 'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/ForegroundSyncDriver.kt',
@@ -154,7 +169,7 @@ export async function run({serial,ub,route='direct',mixed=false,book=null,foregr
         let host=await fixture();
         const prefix='/'+randomBytes(32).toString('hex');const password=randomBytes(32).toString('hex');
         redactions.push(prefix,password);
-        const proxy=createEnrollmentProxy({prefix,password,upstream:()=>origin,mixed,assets:!!book,suppressFirst:!mixed});
+        const proxy=createEnrollmentProxy({prefix,password,upstream:()=>origin,mixed,assets:!!book,suppressFirst:!mixed||settings});
         const proxyPort=await listen(proxy.server);servers.push(proxy.server);report.proxy=proxy.evidence;
         // A valid-for-IP but untrusted one-day certificate; never installed in Android's trust store.
         await command('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=ForestRead Disposable',
@@ -167,7 +182,7 @@ export async function run({serial,ub,route='direct',mixed=false,book=null,foregr
         // Explicit, non-rebinding ports also avoid adb 36's reverse allowlist collision
         // when two mappings are keyed by tcp:0. Occupied device ports fail safely.
         const reversePort=String(badPort);
-        await adb(['reverse','--no-rebind',`tcp:${reversePort}`,`tcp:${badPort}`]);reversePorts.push(reversePort);
+        if(!settings) {await adb(['reverse','--no-rebind',`tcp:${reversePort}`,`tcp:${badPort}`]);reversePorts.push(reversePort);}
         await writeFile(join(dir,'tunnel.yml'),'{}\n',{flag:'wx',mode:0o600});
         const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.startsWith('TUNNEL_')));
         const tunnel=start('cloudflared',['tunnel','--config',join(dir,'tunnel.yml'),'--no-autoupdate',
@@ -196,16 +211,16 @@ export async function run({serial,ub,route='direct',mixed=false,book=null,foregr
         }
         const registry=async()=>JSON.parse(await command('sqlite3',['-readonly','-json',db,
             'SELECT site_id,token_hash,revoked FROM sync_device_identity ORDER BY site_id']));
-        for(const phase of (book?[foreground?'foreground-seed':'assets-seed','assets-pull','assets-reopen','assets-revoked']:mixed?['mixed-seed','mixed-pull','mixed-reopen','mixed-revoked']:
+        for(const phase of (settings?['settings-seed','settings-reopen','settings-revoked']:book?[foreground?'foreground-seed':'assets-seed','assets-pull','assets-reopen','assets-revoked']:mixed?['mixed-seed','mixed-pull','mixed-reopen','mixed-revoked']:
             ['https-refusal','https-seed','https-verify','https-confirmed','https-revoked'])) {
             abort.signal.throwIfAborted();
-            if(phase==='https-verify' || phase==='mixed-pull' || phase==='assets-pull' || phase==='assets-reopen') {
+            if(phase==='https-verify' || phase==='mixed-pull' || phase==='assets-pull' || phase==='assets-reopen' || phase==='settings-reopen') {
                 report.committedBeforeRetry=await registry();assert.equal(report.committedBeforeRetry.length,phase==='assets-reopen'?2:1);
                 await host.stop();host=await fixture();assert.deepEqual(await registry(),report.committedBeforeRetry);
                 report.serverRestartPreservedBinding=true;
             }
-            if(phase==='https-revoked' || phase==='mixed-revoked' || phase==='assets-revoked') {
-                const rows=await registry();assert.equal(rows.length,mixed?2:1);
+            if(phase==='https-revoked' || phase==='mixed-revoked' || phase==='assets-revoked' || phase==='settings-revoked') {
+                const rows=await registry();assert.equal(rows.length,mixed&&!settings?2:1);
                 const revokedSite=mixed?proxy.evidence.enrollments.at(-1).site:rows[0].site_id;
                 const r=await fetch(origin+'/sync/devices/v1/revoke',{method:'POST',signal:AbortSignal.timeout(5000),
                     headers:{Authorization:fixtureAdmin,'Content-Type':'application/json'},body:JSON.stringify({site_id:revokedSite})});
@@ -213,7 +228,7 @@ export async function run({serial,ub,route='direct',mixed=false,book=null,foregr
             }
             await adb(['shell','am','force-stop',target]);
             console.log(`HTTPS device qualification: ${phase}`);
-            const output=await adb(['shell','am','instrument','-w','-r','-e','class','com.aragonite.alexandria.app.notes.ReaderDeviceQualificationTest',
+            const output=await adb(['shell','am','instrument','-w','-r','-e','class',settings?'com.aragonite.alexandria.app.notes.SettingsEnrollmentQualificationTest':'com.aragonite.alexandria.app.notes.ReaderDeviceQualificationTest',
                 '-e','runId',report.runId,'-e','invocation',report.invocation,'-e','phase',phase,
                 '-e','httpsServer',publicUrl+prefix,'-e','httpsPassword',password,
                 ...(book?['-e','bookHash',report.book.sha256]:[]),
@@ -233,9 +248,16 @@ export async function run({serial,ub,route='direct',mixed=false,book=null,foregr
                 if(phase==='assets-revoked') assert.deepEqual(report.phases.at(-1).downloads,report.phases.at(-2).downloads);
             }
         }
-        assert.equal(untrustedHttpRequests,0,'Untrusted endpoint received HTTP authority');
-        report.untrustedHttpRequests=untrustedHttpRequests;
-        if(mixed) {
+        if(!settings) {assert.equal(untrustedHttpRequests,0,'Untrusted endpoint received HTTP authority');report.untrustedHttpRequests=untrustedHttpRequests;}
+        if(settings) {
+            assert.equal(proxy.evidence.suppressed,1);
+            assert.deepEqual(proxy.evidence.enrollments.map(x=>x.status),[204,204]);
+            assert.equal(new Set(proxy.evidence.enrollments.map(x=>x.site+':'+x.hash)).size,1);
+            assert.ok(proxy.evidence.rows.length>=2);
+            assert.ok(proxy.evidence.rows.every(x=>x.status===200 && x.count<=2));
+            assert.equal(proxy.evidence.capabilities.at(-1).status,401);
+            report.finalRegistry=await registry();assert.equal(report.finalRegistry.length,1);assert.equal(report.finalRegistry[0].revoked,1);
+        } else if(mixed) {
             if(book) {
                 const expected=Array.from({length:Math.ceil(report.book.bytes/262144)},(_,i)=>i);
                 assert.deepEqual(report.phases.at(-1).uploads,expected);
