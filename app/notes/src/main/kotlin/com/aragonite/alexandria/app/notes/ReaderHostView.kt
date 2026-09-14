@@ -24,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 internal class ReaderHostView(context:Context,private val library:ReaderLibraryAccess,
     private val importBook:()->Unit,private val refresh:(android.view.View)->Unit,
     private val rendered:(String)->Unit={},private val inkBackend:com.aragonite.alexandria.core.ink.InkBackend?=null,
-    private val openLibrary:(()->Unit)?=null,private val openSettings:(()->Unit)?=null):FrameLayout(context) {
+    private val openLibrary:(()->Unit)?=null,private val openSettings:(()->Unit)?=null,
+    private val retryRenderer:((ReaderHostView)->Unit)?=null):FrameLayout(context) {
     val web=WebView(context)
     // TouchHelper is bound to a SurfaceView identity. Reuse that same capture surface when
     // moving between annotation slices; only its parent/rectangle and StrokeSink change.
@@ -41,6 +42,11 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     private val messages=Channel<Message>(16)
     private val books=ConcurrentHashMap<String,PreparedReaderBook>()
     @Volatile private var disposed=false
+    internal var rendererUnavailable=false
+        private set
+    private var cleanup:Job?=null
+    private val recoveryRefresh=AfterDrawRefresh()
+    private var retryButton:android.widget.Button?=null
     private var refreshGeneration=0L
     private var libraryNavigation:CompletableDeferred<Boolean>?=null
     private val worker=scope.launch {
@@ -65,6 +71,17 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
         val loader=WebViewAssetLoader.Builder().addPathHandler("/assets/",WebViewAssetLoader.AssetsPathHandler(context)).build()
         fun refused()=WebResourceResponse("text/plain","utf-8",403,"Blocked",emptyMap(),ByteArrayInputStream(byteArrayOf()))
         web.webViewClient=object:WebViewClient() {
+            override fun onRenderProcessGone(view:WebView,detail:RenderProcessGoneDetail):Boolean {
+                // A renderer can serve several hosts. Handle only the supplied view, including
+                // callbacks for an already-disposing host; returning false kills the whole app.
+                if(view===web && !disposed) {
+                    rendererUnavailable=true
+                    android.util.Log.w("ReaderHostView","Renderer exited crashed=${detail.didCrash()}")
+                    dispose()
+                    showRecovery()
+                }
+                return true
+            }
             override fun shouldInterceptRequest(view:WebView?,request:WebResourceRequest):WebResourceResponse {
                 val path=ReaderResourcePolicy.path(request.url.toString(),request.method,request.isForMainFrame) ?: return refused()
                 if(path.startsWith("/assets/")) return loader.shouldInterceptRequest(request.url) ?: refused()
@@ -334,9 +351,10 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     fun imported() {if(!disposed) web.evaluateJavascript("window.forestReadImported?.()",null)}
     var libraryCovered=false
         private set
-    fun coverLibrary(covered:Boolean) {libraryCovered=covered;refreshGeneration++}
+    fun coverLibrary(covered:Boolean) {libraryCovered=covered;refreshGeneration++;if(covered) recoveryRefresh.cancel() else refreshRecovery()}
     fun libraryClosed() {coverLibrary(false);if(!disposed) web.evaluateJavascript("window.forestReadLibraryClosed?.()",null)}
     suspend fun openFromLibrary(book:String,annotations:Boolean):Boolean {
+        if(disposed) return false
         check(!editing && libraryNavigation==null)
         val ready=CompletableDeferred<Boolean>();libraryNavigation=ready
         return try {
@@ -344,8 +362,36 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
             withTimeout(60_000) {ready.await()}
         } finally {libraryNavigation=null}
     }
-    fun resume() {resumed=true;if(editorFrameReady) documentInk?.resume()}
-    fun pause() {resumed=false;documentInk?.pause()}
+    fun resume() {resumed=true;if(editorFrameReady) documentInk?.resume();refreshRecovery()}
+    fun pause() {resumed=false;recoveryRefresh.cancel();documentInk?.pause()}
+    override fun onWindowFocusChanged(hasWindowFocus:Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if(hasWindowFocus) refreshRecovery() else recoveryRefresh.cancel()
+    }
+    private fun refreshRecovery() {
+        if(rendererUnavailable) recoveryRefresh.request(this,{resumed && !libraryCovered && hasWindowFocus()},refresh)
+    }
+    private fun showRecovery() {
+        setBackgroundColor(android.graphics.Color.WHITE)
+        val panel=android.widget.LinearLayout(context).apply {
+            orientation=android.widget.LinearLayout.VERTICAL
+            val inset=resources.getDimensionPixelSize(R.dimen.library_surface_inset)
+            setPadding(inset,inset,inset,inset);tag="readerRecovery"
+        }
+        panel.addView(android.widget.TextView(context).apply {
+            setText(R.string.reader_renderer_stopped);EinkUiStyle.text(this,R.dimen.eink_ui_body_text,medium=true)
+        })
+        panel.addView(android.widget.TextView(context).apply {
+            setText(R.string.reader_renderer_saved);EinkUiStyle.text(this,R.dimen.eink_ui_body_text)
+        })
+        retryButton=android.widget.Button(context).apply {
+            tag="readerRecoveryRetry";setText(R.string.reader_renderer_retry);LibrarySurfaceStyle.action(this)
+            isEnabled=retryRenderer!=null
+            setOnClickListener {isEnabled=false;retryRenderer?.invoke(this@ReaderHostView)}
+        }.also {panel.addView(it)}
+        addView(panel,LayoutParams(-1,-2));refreshRecovery()
+    }
+    fun retryRendererFailed() {retryButton?.isEnabled=true;refreshRecovery()}
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
         super.onSizeChanged(w,h,oldw,oldh)
         documentInk?.let {if(w!=it.placement.viewportWidth || h!=it.placement.viewportHeight) {
@@ -354,14 +400,23 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     }
     /** Call on main; cleanup joins asynchronously, never closes the supplied database owner. */
     fun dispose():Job {
+        recoveryRefresh.cancel()
+        cleanup?.let {return it}
         disposed=true;refreshGeneration++;documentInk?.release();documentInk?.let(::removeView);documentInk=null;editingToken=null
-        messages.close();web.stopLoading();web.destroy()
+        libraryNavigation?.complete(false)
+        messages.cancel()
+        // Cancel immediately on main, so no queued continuation can reattach input or
+        // address the dead browser while asynchronous lease cleanup is starting.
+        scope.cancel()
+        removeView(web)
+        if(!rendererUnavailable) web.stopLoading()
+        web.destroy()
         return CoroutineScope(Dispatchers.Default).launch {
             worker.cancelAndJoin();scope.cancel()
             // Try every lease even when deletion of one derived file fails. The owner
             // retains failed leases and retries its own cleanup before database shutdown.
             for(book in books.values) runCatching {library.release(book)}
             books.clear()
-        }
+        }.also {cleanup=it}
     }
 }

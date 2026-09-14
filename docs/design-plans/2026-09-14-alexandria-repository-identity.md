@@ -153,7 +153,8 @@ or Writer opened it. Settings uses only the backend UI-refresh operation, never 
 surface or a new storage owner. Library and Settings share `AfterDrawRefresh`, which
 coalesces requests and cancels on lost ownership, pause, close, destruction or detachment.
 The regression tests exercise all three entry routes, ordinary redraw without repeated
-flashes, coalescing, cancellation and detach. Physical Settings ghosting awaits user check.
+flashes, coalescing, cancellation and detach. The user physically confirmed Settings
+ghosting is gone, as well as the earlier Writer-to-Library ghosting.
 
 The long combined device batch completed its Settings checks, then Chromium terminated
 the app after an unhandled renderer-process kill during memory pressure (its diagnostic
@@ -165,8 +166,9 @@ The app JVM suite and qualification builds pass. The user's interactive library 
 byte-identical before/after these tests. Installed qualification APK SHA-256:
 `03aa171cdc28282825897f2b6ddb2b86894ff68704054626f47605cb96e5b76d`.
 
-Track renderer-process-loss recovery as a separate runtime-resilience follow-up: the
-current WebView host should recover or fail closed without taking down the entire app.
+Renderer-process-loss recovery is implemented in
+[D70](2026-09-14-alexandria-renderer-recovery.md), with native retry and real renderer
+kill/crash qualification rather than app termination.
 
 ## Continue
 

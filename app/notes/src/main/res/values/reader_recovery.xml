@@ -1,0 +1,5 @@
+<resources>
+    <string name="reader_renderer_stopped">Reader Display Stopped</string>
+    <string name="reader_renderer_saved">Your library and completed strokes are preserved. A stroke still in progress may need redrawing. Reopen the Reader to continue an annotation or choose your book again.</string>
+    <string name="reader_renderer_retry">Reopen Reader</string>
+</resources>

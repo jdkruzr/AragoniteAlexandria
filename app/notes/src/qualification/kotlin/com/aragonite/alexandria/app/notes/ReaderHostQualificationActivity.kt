@@ -15,6 +15,9 @@ import java.util.UUID
 class ReaderHostQualificationActivity:ComponentActivity() {
     private val ui=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var host:ReaderHostView?=null
+    private var libraryAccess:ReaderLibraryAccess?=null
+    private var sharedLibraryEnabled=false
+    private var retryingRenderer=false
     private var store:NotebookStore?=null
     private var backend:InkBackend?=null
     private var resumed=false
@@ -40,6 +43,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 store=owner
                 val cache=withContext(Dispatchers.IO) {applicationContext.cacheDir}
                 val library=owner.readerLibraryForQualification(cache)
+                libraryAccess=library
                 exports=owner.notebookExports(cache)
                 deliverExportResult()
                 ui.launch {exports!!.state.collect {if(resumed) presentExport(it)}}
@@ -47,9 +51,8 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 if(ReaderHostQualificationSession.store==null) library.enableRecognition {AndroidReaderRecognitionEngine(applicationContext)}
                 backend=BackendDetector.detect(this@ReaderHostQualificationActivity).backend.also {it.setInputSuspended(true)}
                 val shared=ReaderHostQualificationSession.store==null || ReaderHostQualificationSession.sharedLibrary
-                val view=ReaderHostView(this@ReaderHostQualificationActivity,library,{pickBook()},
-                    {backend?.refreshUiFrame(it);ReaderHostQualificationSession.refreshes++},{ReaderHostQualificationSession.rendered=it},backend,
-                    if(shared) ({showLibrary()}) else null,{openSettings()})
+                sharedLibraryEnabled=shared
+                val view=createReaderHost(library)
                 host=view;ReaderHostQualificationSession.view=view
                 content=android.widget.FrameLayout(this@ReaderHostQualificationActivity).apply {addView(view)}
                 setContentView(content)
@@ -58,6 +61,34 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 if(intent.getBooleanExtra(RETURN_TO_SETUP,false)) returnToSetup()
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {setContentView(TextView(this@ReaderHostQualificationActivity).apply {text="Shared Reader Unavailable. Return To Library Setup."})}
+        }
+    }
+    private fun createReaderHost(library:ReaderLibraryAccess)=ReaderHostView(this,library,{pickBook()},
+        {backend?.refreshUiFrame(it);ReaderHostQualificationSession.refreshes++},
+        {ReaderHostQualificationSession.rendered=it},backend,
+        if(sharedLibraryEnabled) ({showLibrary()}) else null,{openSettings()},::retryReader)
+
+    private fun retryReader(failed:ReaderHostView) {
+        if(host!==failed || retryingRenderer || leavingForSetup) return
+        retryingRenderer=true
+        ui.launch {
+            try {
+                // Finish old bridge work and release only derived leases. The shared owner and
+                // its pending annotation queue survive; no old browser messages are replayed.
+                failed.dispose().join()
+                if(host!==failed || isFinishing || isDestroyed) return@launch
+                // Raw ink helpers bind to their original SurfaceView; a fresh browser needs
+                // a fresh backend as well, not an attachment to the destroyed input surface.
+                backend?.release()
+                backend=BackendDetector.detect(this@ReaderHostQualificationActivity).backend.also {it.setInputSuspended(true)}
+                val replacement=createReaderHost(checkNotNull(libraryAccess))
+                content.removeView(failed);content.addView(replacement,0)
+                host=replacement;ReaderHostQualificationSession.view=replacement
+                replacement.coverLibrary(libraryView?.isShown==true)
+                if(resumed) replacement.resume()
+            } catch(e:CancellationException) {throw e}
+            catch(e:Exception) {android.util.Log.w("ReaderHost","Renderer retry failed",e);failed.retryRendererFailed()}
+            finally {retryingRenderer=false}
         }
     }
     private fun pickBook() {startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {addCategory(Intent.CATEGORY_OPENABLE);type="*/*"},41)}
@@ -69,13 +100,14 @@ class ReaderHostQualificationActivity:ComponentActivity() {
             libraryView=SharedLibraryView(this,owner,library,{book,annotations -> ui.launch {
                 try {
                     if(host?.openFromLibrary(book,annotations)==true) closeLibrary()
+                    else if(host?.rendererUnavailable==true) closeLibrary()
                     else android.widget.Toast.makeText(this@ReaderHostQualificationActivity,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()
                 } catch(e:CancellationException) {throw e}
                 catch(_:Exception) {android.widget.Toast.makeText(this@ReaderHostQualificationActivity,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()}
             }},{pickBook()},{closeLibrary()},onBookChanged={book,deleted,title ->
                 if(ReaderHostQualificationSession.rendered==book) {
                     if(deleted) recreate() // Dispose the now-trashed render lease; return to the same shelf.
-                    else host?.web?.evaluateJavascript("window.forestReadLibraryTitle?.(${org.json.JSONObject.quote(book)},${org.json.JSONObject.quote(title)})",null)
+                    else host?.takeUnless {it.rendererUnavailable}?.web?.evaluateJavascript("window.forestReadLibraryTitle?.(${org.json.JSONObject.quote(book)},${org.json.JSONObject.quote(title)})",null)
                 }
             },onOpenNotebook=if(ReaderHostQualificationSession.store==null || ReaderHostQualificationSession.writer) ({notebook ->
                 if(!launchingWriter && host?.editing!=true) {
