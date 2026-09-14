@@ -2046,6 +2046,10 @@ open class MainActivity : Activity() {
     private fun revealEditorChrome() {
         findViewById<View>(R.id.navbar)?.visibility = View.VISIBLE
         drawView.visibility = View.VISIBLE
+        // The Boox input SurfaceView can register its transparent window region while DrawView
+        // is hidden for loading. Recompute it now that our opaque page covers that surface:
+        // invalidating the bitmap alone leaves a correct white page behind a black compositor hole.
+        drawView.parent?.requestTransparentRegion(drawView)
         // Boox: the editor is the visible surface again, so resume firmware input ownership (paired
         // with openLibrary's suspend). This is the SINGLE chokepoint every editor-entry path funnels
         // through — closeLibrary, goToNotebook, goToNotebookPage — so opening a notebook by TAPPING a

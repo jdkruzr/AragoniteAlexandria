@@ -178,6 +178,39 @@ class WriterHostQualificationTest {
         return a
     }
 
+    private suspend fun assertVisiblePaper(writer: Activity, expectTemplate: Boolean = false) {
+        delay(700)
+        val bounds = withContext(Dispatchers.Main) {
+            val draw = writer.findViewById<DrawView>(R.id.draw_view)
+            val bitmap = DrawView::class.java.getDeclaredField("writingBitmap").apply { isAccessible = true }
+                .get(draw) as android.graphics.Bitmap
+            assertTrue("Canonical page must contain white paper", (0 until bitmap.height step 19).count {
+                bitmap.getPixel(bitmap.width / 2, it) == android.graphics.Color.WHITE
+            } > bitmap.height / 19 * 0.9)
+            val location = IntArray(2).also(draw::getLocationOnScreen)
+            android.graphics.Rect(location[0], location[1], location[0] + draw.width, location[1] + draw.height)
+        }
+        val screen = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            var light = 0
+            var total = 0
+            for (y in bounds.top + bounds.height() / 4 until bounds.bottom - bounds.height() / 4 step 19) {
+                for (x in bounds.left + bounds.width() / 4 until bounds.right - bounds.width() / 4 step 19) {
+                    if (android.graphics.Color.red(screen.getPixel(x, y)) > 220) light++
+                    total++
+                }
+            }
+            assertTrue("Visible paper must be predominantly white, not an opaque input surface: $light/$total", light > total * 0.9)
+            if (expectTemplate) {
+                val x = bounds.centerX()
+                val templatePixels = (bounds.top + 20 until bounds.bottom - 20).count { y ->
+                    android.graphics.Color.red(screen.getPixel(x, y)) in 60..210
+                }
+                assertTrue("The ruled template must reach the actual screen", templatePixels > 10)
+            }
+        } finally { screen.recycle() }
+    }
+
     @Test fun writerPenuKeepsExactWidthsAndCanonicalInkAcrossRecreation()=runBlocking<Unit> {
         val id="writer-penu-${UUID.randomUUID()}"
         val main=Handler(Looper.getMainLooper())
@@ -395,6 +428,7 @@ class WriterHostQualificationTest {
                 val draw=writer.findViewById<DrawView>(R.id.draw_view)
                 NotebookAspectPolicy.geometryFor(draw.width,draw.height)
             }
+            assertVisiblePaper(writer)
             val measured=CompletableDeferred<EditorPageSnapshot>();store.loadEditorPage {measured.complete(it)}
             val measuredNotebook=withTimeout(5000) {measured.await()}.notebook!!
             assertEquals(creatorGeometry.width,measuredNotebook.pageWidth)
@@ -418,6 +452,7 @@ class WriterHostQualificationTest {
             waitUntil {resumed()?.let {it is WriterHostQualificationActivity && it!==writer}==true}
             writer=writerReady()
             assertEquals(listOf(saved),ink());assertEquals(identity,store.readerIdentity());assertEquals(1,opens.get())
+            assertVisiblePaper(writer)
             withContext(Dispatchers.Main) {
                 assertSame(store,field(writer,"store"));assertNull(field(writer,"syncController"))
                 writer.findViewById<View>(R.id.btn_notebooks).performClick()
@@ -433,6 +468,9 @@ class WriterHostQualificationTest {
             assertEquals(identity,store.readerIdentity());assertEquals(before,readerRows())
             // The native Create draft authors nothing until explicitly accepted.
             val existingIds=store.syncNotebookIds()
+            val settingsSaved=CompletableDeferred<Unit>()
+            store.updateSettings({it.copy(defaultTemplate=com.aragonite.alexandria.core.format.PageTemplate.RULED,defaultPitchMm=7)}) {settingsSaved.complete(Unit)}
+            withTimeout(5000) {settingsSaved.await()}
             ComposeChromeTest.click("newSharedNotebook")
             clickLabel(context.getString(android.R.string.cancel))
             waitUntil("Cancel Dismissed") {withContext(Dispatchers.Main) {reader.hasWindowFocus()}}
@@ -457,6 +495,7 @@ class WriterHostQualificationTest {
             clickLabel(context.getString(R.string.shared_writer_create))
             writer=writerReady()
             val createdId=store.syncCurrentNotebookId()
+            assertVisiblePaper(writer,expectTemplate=true)
             assertFalse(existingIds.contains(createdId))
             val created=CompletableDeferred<EditorPageSnapshot>();store.loadEditorPage {created.complete(it)}
             val newNotebook=withTimeout(5000) {created.await()}.notebook!!
@@ -467,6 +506,7 @@ class WriterHostQualificationTest {
             waitUntil {resumed()?.let {it is WriterHostQualificationActivity && it!==writer}==true}
             writer=writerReady()
             assertEquals(createdId,store.syncCurrentNotebookId())
+            assertVisiblePaper(writer,expectTemplate=true)
             assertEquals(existingIds.size+1,store.syncNotebookIds().size)
             assertEquals(before,readerRows());assertEquals(1,opens.get())
             withContext(Dispatchers.Main) {writer.findViewById<View>(R.id.btn_notebooks).performClick()}

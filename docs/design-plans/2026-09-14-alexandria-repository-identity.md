@@ -90,11 +90,30 @@ the production ForestNote database retains SHA-256
 The initial fork is pushed as `9e4a94a`. Its first CI run correctly rejected a stale
 Rhizome checkout copied from the inherited release workflow. `17b3fc1` fixes the workflow
 to read `gradle/rhizome-integration-revision.txt` directly, removing the duplicate pin.
-The corrected run is `34877902163`; completion is recorded after it finishes.
+The corrected run `34877902163` passed.
 Qualification APK SHA-256:
 `acf9e86c103c1e401404b67ca7f55b8a113f3cfe909639cb4035d138ce98c912`;
 test APK SHA-256:
 `2eef2138a89bea81a5e5537253a687bb55d664d50ea3d55c9cc124a2a0cd351e`.
+
+### Writer Paper Visibility Follow-Up
+
+The first user-created ruled notebook exposed a screen-composition gap: the canonical
+page bitmap was white, but the screenshot canvas was entirely black. The Boox input
+SurfaceView could register a transparent window region while DrawView was hidden for
+loading; merely revealing/invalidation did not refresh that region. The common editor
+reveal path now requests transparent-region recomputation after making DrawView visible.
+No page, geometry, ink-backend ownership or storage changes were needed.
+
+The real-device creation test now checks both the canonical bitmap and actual screenshot
+paper pixels, plus visible ruled lines after keyboard-driven creation and recreation.
+It failed before the fix (0/3,087 sampled screen pixels were light), then passed after it.
+All nine Writer host/toolbar/text-menu device tests pass (`paper-after.log`, 34.577 seconds),
+and the app JVM suite passes. The user's interactive database was byte-identical across
+the isolated tests. Updated installed qualification APK SHA-256:
+`fb7937c31d448d69b137901f1f77fd49a6d5edeea8efa6f37205a06a1d2ccaf4`.
+The user's existing Test Note was reopened and `paper-fixed.png` visually confirms
+white paper and ruled lines in the actual device framebuffer.
 
 ## Continue
 
