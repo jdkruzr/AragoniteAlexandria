@@ -49,6 +49,26 @@ button/panel/input colors and disabled/pressed/selected states. Device evidence:
 `/home/jtd/.cache/alexandria-fork-ZsLEgL/button-fill-native.log`; the interactive
 library retains the same hash after the preview install and tests.
 
+### Section-transition refresh follow-up
+
+The user reported Sync-entry ghosting and a lighter apparent button shade than Settings
+entry. Both pages use the same `#F2F2F2` resource, but only the Activity-entry path was
+requesting Boox's display-wide GC refresh. Section navigation now invalidates any old
+pending destination request and schedules the same after-draw cleanup for its new frame.
+Sync waits for the initial private-state load to populate its controls (or fail visibly),
+without waiting for an already-running enrollment. Initial readiness is signaled once;
+ordinary status updates and subsequent saves do not repeatedly refresh the panel.
+Closed/stale forms cannot refresh a later section. Pause, focus loss and destruction
+retain the existing eligibility/cancellation guards. The gray value is unchanged.
+
+The follow-up passes 503 app JVM tests and 12 native tests, including one refresh per
+section, rapid navigation coalescing, delayed/failed initial load and closed-form
+suppression. `sync-section-refresh-native.log` records the device pass. The interactive
+library retains the same hash. Physical ghosting/shade consistency awaits user feedback.
+Final device screenshots `section-refresh-home.png` and `section-refresh-sync.png`
+both contain button-interior RGBA `(242,242,242,255)` (Home's Sync and Sync's Connect
+Device respectively). This confirms identical rendered fill, not physical-panel shade.
+
 ## Same-owner lifetime
 
 `NotebookStore` owns one Settings controller alongside its existing mixed coordinator.

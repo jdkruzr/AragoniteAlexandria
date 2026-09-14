@@ -20,6 +20,36 @@ class SharedSyncSettingsQualificationTest {
         override fun putString(key:String,value:String):Unit=error("durable")
         override fun remove(key:String)=error("no reset")
     }
+    @Test fun initialContentReadyWaitsForPrivateLoadOnlyOnceAndNeverAfterClose()=runBlocking<Unit> {
+        for(mode in listOf("ready","failed","closed")) {
+            val backend=Backend();val vault=ReplicaCredentialsStore(backend)
+            if(mode!="failed") vault.claimLocal("library","replica")
+            val gate=CompletableDeferred<Unit>()
+            val identity:suspend ()->Pair<String,String> = {gate.await();"library" to "replica"}
+            val model=SharedSyncSettingsController(identity,vault,ReplicaEnrollmentCoordinator(identity,vault,
+                EnrollmentTransport {_,_,_->error("No network on initial load")}),{_,_->})
+            var calls=0
+            val editor=withContext(Dispatchers.Main) {SharedSyncSettingsEditor(InstrumentationRegistry.getInstrumentation().targetContext,model,
+                onInitialContentReady={calls++})}
+            try {
+                withContext(Dispatchers.Main) {assertFalse(editor.initialContentReady);assertEquals(0,calls)}
+                if(mode=="closed") withContext(Dispatchers.Main) {editor.close()}
+                gate.complete(Unit)
+                withTimeout(15000) {while(model.state.value.busy) delay(30)}
+                if(mode!="closed") {
+                    withTimeout(15000) {while(!withContext(Dispatchers.Main) {editor.initialContentReady}) delay(30)}
+                    withContext(Dispatchers.Main) {assertEquals(1,calls)}
+                    if(mode=="ready") {
+                        assertTrue(model.save(ReplicaSyncPolicy(false,30)))
+                        withTimeout(15000) {while(model.state.value.busy) delay(30)}
+                    }
+                }
+                delay(100)
+                withContext(Dispatchers.Main) {assertEquals(if(mode=="closed") 0 else 1,calls)}
+            } finally {withContext(Dispatchers.Main) {editor.close()};model.close()}
+        }
+    }
+
     @Test fun nativeDraftConnectRotationAndSeparateEnableNeverSavePassword()=runBlocking<Unit> {
         val backend=Backend();val vault=ReplicaCredentialsStore(backend)
         vault.claimLocal("form-library","form-replica")

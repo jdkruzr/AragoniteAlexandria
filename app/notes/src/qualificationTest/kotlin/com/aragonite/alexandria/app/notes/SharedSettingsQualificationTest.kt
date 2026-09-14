@@ -35,6 +35,29 @@ class SharedSettingsQualificationTest {
         assertEquals("One Settings destination refresh, not one per redraw",1,activity.completedFrameRefreshes)
     }
 
+    @Test fun internalSectionNavigationRefreshesOncePerDestinationNotPerStatusUpdate()=runBlocking<Unit> {
+        val store=owner();var scenario:ActivityScenario<SettingsQualificationActivity>?=null
+        try {
+            ReaderHostQualificationSession.store=store
+            scenario=ActivityScenario.launch(SettingsQualificationActivity::class.java)
+            assertOneSettingsRefresh()
+            val activity=SharedSettingsTestUi.activity();val page=SharedSettingsTestUi.page()
+            var expected=1
+            for(section in listOf(SharedSettingsView.Section.SYNC,SharedSettingsView.Section.HOME,SharedSettingsView.Section.SYNC)) {
+                withContext(Dispatchers.Main) {page.show(section)}
+                expected++
+                waitUntil {withContext(Dispatchers.Main) {activity.completedFrameRefreshes>=expected}}
+                withContext(Dispatchers.Main) {repeat(4) {page.invalidate()}}
+                delay(300);assertEquals(expected,activity.completedFrameRefreshes)
+            }
+            // Several changes in one UI turn must refresh only the final submitted section.
+            withContext(Dispatchers.Main) {page.show(SharedSettingsView.Section.HOME);page.show(SharedSettingsView.Section.SYNC)}
+            expected++
+            waitUntil {withContext(Dispatchers.Main) {activity.completedFrameRefreshes>=expected}}
+            delay(300);assertEquals(expected,activity.completedFrameRefreshes)
+        } finally {scenario?.close();ReaderHostQualificationSession.store=null;store.shutdown()}
+    }
+
     @Test fun afterDrawRefreshCoalescesAndCancelsWhenDestinationLosesOwnership()=runBlocking<Unit> {
         val store=owner();var scenario:ActivityScenario<SettingsQualificationActivity>?=null
         val refresh=AfterDrawRefresh()

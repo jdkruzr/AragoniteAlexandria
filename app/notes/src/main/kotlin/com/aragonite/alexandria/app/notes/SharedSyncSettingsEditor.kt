@@ -9,7 +9,7 @@ import com.aragonite.alexandria.app.notes.enrollment.*
 import kotlinx.coroutines.*
 
 internal class SharedSyncSettingsEditor(context:Context,private val controller:SharedSyncSettingsController,
-    saved:Bundle?=null):LinearLayout(context) {
+    saved:Bundle?=null,private val onInitialContentReady:()->Unit={}):LinearLayout(context) {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val gap=resources.getDimensionPixelSize(R.dimen.library_surface_gap)
     private fun LinearLayout.label(id:Int)=TextView(context).apply {setText(id);EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}.also {
@@ -32,6 +32,7 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
     private val save:Button
     private var loaded=false
     private var wasBusy=false
+    var initialContentReady=false;private set
     init {
         orientation=VERTICAL;tag="syncSetupEditor"
         val connection=SettingsSection(context,R.string.sync_section_connection,"syncConnectionSection").also {addView(it)}.content
@@ -74,6 +75,11 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
             enabled.isEnabled=active && (state.result==EnrollmentResult.CONFIRMED || state.policy.enabled)
             minutes.isEnabled=active;save.isEnabled=active
             status.setText(if(state.busy) R.string.sync_setup_busy else message(state.result))
+            // Initial private-state loading can finish after the first View frame. Notify once,
+            // after controls are populated; enrollment/status changes are not page transitions.
+            if(!initialContentReady && (state.available || !state.busy)) {
+                initialContentReady=true;onInitialContentReady()
+            }
         }}
     }
     fun snapshot()=Bundle().apply {

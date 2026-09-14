@@ -31,12 +31,16 @@ class SettingsQualificationActivity:Activity() {
                 .putExtra(ReaderHostQualificationActivity.RETURN_TO_SETUP,true)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
-        }) else null,saved?.getBundle("settings"))
+        }) else null,saved?.getBundle("settings"),onSectionReady={
+            // Invalidate any old section's pending draw; refresh only the new destination.
+            frameRefresh.cancel();refreshAfterDraw()
+        })
         setContentView(page)
     }
     private fun refreshAfterDraw() {
+        if(!resumed) return
         val view=findViewById<android.view.View>(android.R.id.content)
-        frameRefresh.request(view,{resumed && hasWindowFocus() && !isFinishing && !isDestroyed}) {
+        frameRefresh.request(view,{resumed && page?.contentReady!=false && hasWindowFocus() && !isFinishing && !isDestroyed}) {
             backend?.refreshUiFrame(it)
             completedFrameRefreshes++
         }

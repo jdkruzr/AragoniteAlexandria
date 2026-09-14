@@ -9,7 +9,8 @@ import kotlinx.coroutines.*
 
 /** OG Settings' opaque header/scrolling-page pattern, with same-owner service capabilities. */
 internal class SharedSettingsView(context:Context,private val store:NotebookStore,private val books:ReaderLibraryAccess,
-    private val onClose:()->Unit,private val onRecovery:(()->Unit)?,saved:Bundle?=null):LinearLayout(context) {
+    private val onClose:()->Unit,private val onRecovery:(()->Unit)?,saved:Bundle?=null,
+    private val onSectionReady:()->Unit={}):LinearLayout(context) {
     enum class Section(val title:Int) {
         HOME(R.string.settings_title),DEFAULTS(R.string.settings_notebook_defaults),SYNC(R.string.sync_setup_page_title),RECOGNITION(R.string.recognition_settings_title),
         LANGUAGES(R.string.handwriting_language_title),STARTUP(R.string.settings_startup),DATA(R.string.settings_data_title),
@@ -22,6 +23,10 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
     private var defaults:NotebookDefaultsEditor?=null
     private var languages:HandwritingLanguageEditor?=null
     private var syncEditor:SharedSyncSettingsEditor?=null
+    private var buildingSection=false
+    private var sectionGeneration=0L
+    internal val contentReady get()=!buildingSection && (section!=Section.SYNC || syncEditor?.initialContentReady!=false)
+    private fun sectionReady() {if(contentReady) onSectionReady()}
     private val handwriting=HandwritingPreferences.shared(context)
     private val body=LinearLayout(context).apply {orientation=VERTICAL;setPadding(gap,gap,gap,gap)}
     private val scroll=ScrollView(context).apply {addView(body);isFillViewport=true}
@@ -49,6 +54,8 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
     }
     fun show(next:Section,savedDefaults:Bundle?=null) {
         if(defaults?.saving==true || languages?.saving==true) return
+        buildingSection=true
+        val generation=++sectionGeneration
         job?.cancel();job=null;defaults?.close();defaults=null;languages?.close();languages=null;syncEditor?.close();syncEditor=null;body.removeAllViews();scroll.scrollTo(0,0)
         section=next;heading.setText(next.title)
         findViewById<Button>(R.id.btn_settings_back).isEnabled=true
@@ -71,7 +78,9 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
             }
             Section.SYNC -> {
                 store.sharedSyncSettings(context)?.let {controller ->
-                    syncEditor=SharedSyncSettingsEditor(context,controller,savedDefaults).also {body.addView(it)}
+                    syncEditor=SharedSyncSettingsEditor(context,controller,savedDefaults,{
+                        if(sectionGeneration==generation) sectionReady()
+                    }).also {body.addView(it)}
                 } ?: label(R.string.sync_setup_unavailable)
                 val group=SettingsSection(context,R.string.sync_section_status,"syncStatusSection").also {body.addView(it)}.content
                 val message=label(R.string.shared_sync_unconfigured,"sharedSyncStatus",group)
@@ -118,6 +127,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         }
         val plannedParent=if(next==Section.SYNC) SettingsSection(context,R.string.sync_section_planned,"syncPlannedSection").also {body.addView(it)}.content else body
         for(item in SharedSettingsInventory.items.filter {it.section==next}) planned(item,plannedParent)
+        buildingSection=false;sectionReady()
     }
     private fun planned(item:SharedSettingsInventory.Item,parent:LinearLayout=body) {
         val card=LinearLayout(context).apply {
@@ -132,5 +142,5 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         parent.addView(card,LayoutParams(-1,-2).apply {topMargin=gap})
     }
     fun snapshot()=Bundle().apply {putString("section",section.name);defaults?.let {putBundle("defaults",it.snapshot())};languages?.let {putBundle("language",it.snapshot())};syncEditor?.let {putBundle("sync",it.snapshot())}}
-    fun close() {defaults?.close();languages?.close();syncEditor?.close();scope.cancel()}
+    fun close() {sectionGeneration++;defaults?.close();languages?.close();syncEditor?.close();scope.cancel()}
 }
