@@ -23,6 +23,7 @@ class PagesView {
         val onNewPage: () -> Unit,
         val onDeleteCurrent: (String) -> Unit,
         val onViewportLock: (Boolean) -> Unit,
+        val onContentReady: () -> Unit = {},
     )
 
     private var root: View? = null
@@ -39,9 +40,12 @@ class PagesView {
     private var activePageId = ""
 
     val isShowing get() = root != null
+    internal var contentReady = false
+        private set
 
     fun show(host: ViewGroup, store: NotebookStore, viewportLocked: Boolean, callbacks: Callbacks) {
         if (isShowing) return
+        contentReady = false
         this.host = host; this.store = store; this.callbacks = callbacks; this.viewportLocked = viewportLocked
         val ctx = host.context
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE); isClickable = true; isFocusable = true }
@@ -75,7 +79,11 @@ class PagesView {
                 store.loadSettings { settings ->
                     if (this.root !== root) return@loadSettings
                     bind(pages, active, notebooks.firstOrNull { it.id == activeNotebookId }, settings)
-                    grid.post { grid.scrollToPosition(PageBrowserLogic.activePosition(pages.map { it.id }, active)) }
+                    grid.post {
+                        if (this.root !== root) return@post
+                        grid.scrollToPosition(PageBrowserLogic.activePosition(pages.map { it.id }, active))
+                        if (!contentReady) { contentReady = true; callbacks?.onContentReady?.invoke() }
+                    }
                 }
             }
         }

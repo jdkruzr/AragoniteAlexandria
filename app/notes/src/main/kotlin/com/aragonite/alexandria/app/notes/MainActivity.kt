@@ -10,7 +10,6 @@ import android.os.Bundle
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.widget.CheckBox
 import android.widget.EditText
@@ -128,8 +127,9 @@ open class MainActivity : Activity() {
     private val editHistory = EditHistory()
     private var isEInk = false
 
-    /** Coalesces overlay GC requests until the replacement UI has actually drawn once. */
-    private var uiFrameRefreshPending = false
+    private val uiFrameRefresh = AfterDrawRefresh()
+    internal var completedUiTransitionRefreshes = 0
+        private set
 
     // In-process clipboard for lasso Cut/Copy/Paste (held across A7 selection + A8 paste).
     private val clipboard = InProcessClipboard()
@@ -1939,49 +1939,24 @@ open class MainActivity : Activity() {
         }
     }
 
-    private fun refreshUiTransition(post: Boolean = true) {
+    private fun refreshUiTransition() {
         if (!isEInk || !attachedWriterMayPaint()) return
         val host = findViewById<View>(android.R.id.content)
-        if (!post) {
-            backend.refreshUiFrame(host)
-            return
+        // A newer overlay replaces even an already-submitted destination. The shared barrier
+        // owns commit timing and cancellation; ink reconciliation must never paint over this UI.
+        uiFrameRefresh.cancel()
+        uiFrameRefresh.request(host, {
+            writerForeground && hasWindowFocus() && !isFinishing && !isDestroyed &&
+                attachedWriterMayPaint() && anyEditorObscuringOverlayShowing() &&
+                (!pagesView.isShowing || pagesView.contentReady)
+        }) {
+            backend.refreshUiFrame(it)
+            completedUiTransitionRefreshes++
         }
-
-        // `View.post` only means "later on the UI queue"; it does NOT mean the replacement View
-        // hierarchy has completed a frame. On fast Android 15 Boox firmware the posted GC could run
-        // before Library/Settings drew, beautifully refreshing the old notebook and then letting the
-        // new white UI arrive in a low-flash waveform with the ruled page still ghosted underneath.
-        // Arm one refresh after the next real draw instead. Multiple overlay updates before that frame
-        // share the same GC pass.
-        if (uiFrameRefreshPending) {
-            host.invalidate()
-            return
-        }
-        uiFrameRefreshPending = true
-        val observer = host.viewTreeObserver
-        val listener = object : ViewTreeObserver.OnDrawListener {
-            private var fired = false
-
-            override fun onDraw() {
-                // One traversal can report more than one draw before the posted removal runs.
-                if (fired) return
-                fired = true
-                // Removing an OnDrawListener from inside onDraw is forbidden. Post the removal and GC;
-                // at that point this frame has been submitted and refreshUiFrame targets the visible UI,
-                // not the editor bitmap that preceded it.
-                host.post {
-                    val liveObserver = if (observer.isAlive) observer else host.viewTreeObserver
-                    if (liveObserver.isAlive) liveObserver.removeOnDrawListener(this)
-                    uiFrameRefreshPending = false
-                    if (attachedWriterMayPaint()) backend.refreshUiFrame(host)
-                }
-            }
-        }
-        observer.addOnDrawListener(listener)
-        host.invalidate()
     }
 
     private fun refreshEditorTransition(post: Boolean = false) {
+        uiFrameRefresh.cancel()
         if (!isEInk || !attachedWriterMayPaint()) return
         val refresh = {
             if (attachedWriterMayPaint()) {
@@ -1994,7 +1969,7 @@ open class MainActivity : Activity() {
 
     private fun refreshVisibleTransition(post: Boolean = true) {
         if (anyEditorObscuringOverlayShowing()) {
-            refreshUiTransition(post)
+            refreshUiTransition()
         } else {
             refreshEditorTransition(post)
         }
@@ -2449,8 +2424,9 @@ open class MainActivity : Activity() {
             onNewPage = { store.createPage { id -> closePagesBrowser(reloadActive = false); goToPage(id) } },
             onDeleteCurrent = { id -> confirmDeleteCurrentPageFromBrowser(id) },
             onViewportLock = { setViewportLocked(it) },
+            onContentReady = { refreshUiTransition() },
         ))
-        refreshUiTransition()
+        // Pages requests its transition refresh once its initial rows and scroll target are ready.
     }
 
     private fun closePagesBrowser(reloadActive: Boolean) {
@@ -2517,6 +2493,7 @@ open class MainActivity : Activity() {
     private fun zoomPercent(zoom: Float): String = "${(zoom * 100f).toInt()}%"
 
     override fun onPause() {
+        uiFrameRefresh.cancel()
         super.onPause()
         writerForeground = false
         if (!::store.isInitialized) return
@@ -2539,7 +2516,7 @@ open class MainActivity : Activity() {
             caldavDrainer.pause()
         }
         if (isEInk) {
-            refreshUiTransition(post = false)
+            // The arriving destination owns cleanup; never flash the departing Writer here.
             // Release WritingBufferQueue so other apps (WiNote etc.) can use it
             backend.release()
         }
@@ -2569,6 +2546,7 @@ open class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) uiFrameRefresh.cancel()
         if (!::backend.isInitialized) return
         val regained = hasFocus && !wasFocused
         wasFocused = hasFocus
@@ -2719,6 +2697,7 @@ open class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        uiFrameRefresh.cancel()
         editorLoadToken++
         if (::drawView.isInitialized) drawView.removeCallbacks(captureNotebookAspectRunnable)
         super.onDestroy()

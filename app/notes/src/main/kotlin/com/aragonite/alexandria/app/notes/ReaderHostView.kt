@@ -46,6 +46,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
         private set
     private var cleanup:Job?=null
     private val recoveryRefresh=AfterDrawRefresh()
+    private val documentRefresh=AfterDrawRefresh()
     private var retryButton:android.widget.Button?=null
     private var refreshGeneration=0L
     private var libraryNavigation:CompletableDeferred<Boolean>?=null
@@ -342,16 +343,27 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
         ready.await()
     }
     private fun scheduleRefresh() {
-        if(documentInk!=null || libraryCovered) return
+        if(disposed || !resumed || documentInk!=null || libraryCovered) return
         val generation=++refreshGeneration
+        documentRefresh.cancel()
         web.postVisualStateCallback(generation,object:WebView.VisualStateCallback() {
-            override fun onComplete(requestId:Long) {web.postOnAnimation {if(!disposed && !libraryCovered && documentInk==null && generation==refreshGeneration && hasWindowFocus()) refresh(web)}}
+            override fun onComplete(requestId:Long) {
+                // WebView readiness means the new content can participate in the next draw,
+                // not that Android has submitted it. Keep both barriers, in that order.
+                documentRefresh.request(web,{
+                    !disposed && resumed && !libraryCovered && documentInk==null &&
+                        generation==refreshGeneration && hasWindowFocus()
+                },refresh)
+            }
         })
     }
     fun imported() {if(!disposed) web.evaluateJavascript("window.forestReadImported?.()",null)}
     var libraryCovered=false
         private set
-    fun coverLibrary(covered:Boolean) {libraryCovered=covered;refreshGeneration++;if(covered) recoveryRefresh.cancel() else refreshRecovery()}
+    fun coverLibrary(covered:Boolean) {
+        libraryCovered=covered;refreshGeneration++;documentRefresh.cancel()
+        if(covered) recoveryRefresh.cancel() else refreshRecovery()
+    }
     fun libraryClosed() {coverLibrary(false);if(!disposed) web.evaluateJavascript("window.forestReadLibraryClosed?.()",null)}
     suspend fun openFromLibrary(book:String,annotations:Boolean):Boolean {
         if(disposed) return false
@@ -363,10 +375,15 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
         } finally {libraryNavigation=null}
     }
     fun resume() {resumed=true;if(editorFrameReady) documentInk?.resume();refreshRecovery()}
-    fun pause() {resumed=false;recoveryRefresh.cancel();documentInk?.pause()}
+    fun pause() {resumed=false;refreshGeneration++;documentRefresh.cancel();recoveryRefresh.cancel();documentInk?.pause()}
     override fun onWindowFocusChanged(hasWindowFocus:Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if(hasWindowFocus) refreshRecovery() else recoveryRefresh.cancel()
+        if(hasWindowFocus) {
+            refreshRecovery()
+            if(!rendererUnavailable) scheduleRefresh()
+        } else {
+            refreshGeneration++;documentRefresh.cancel();recoveryRefresh.cancel()
+        }
     }
     private fun refreshRecovery() {
         if(rendererUnavailable) recoveryRefresh.request(this,{resumed && !libraryCovered && hasWindowFocus()},refresh)
@@ -400,6 +417,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     }
     /** Call on main; cleanup joins asynchronously, never closes the supplied database owner. */
     fun dispose():Job {
+        documentRefresh.cancel()
         recoveryRefresh.cancel()
         cleanup?.let {return it}
         disposed=true;refreshGeneration++;documentInk?.release();documentInk?.let(::removeView);documentInk=null;editingToken=null

@@ -145,3 +145,13 @@ Both real-renderer recovery tests also pass (`committed-refresh-recovery.log`).
 These checks prove callback ordering, not physical-panel cleanliness. User confirmation
 of Settings-to-Sync and Sync-to-Settings ghosting remains the visual acceptance gate;
 app-wide Compose/Web button shading has not been rolled out yet.
+
+The user subsequently confirmed this was much better and requested the pattern across
+app transitions. The Writer's older UI refresh implementation and Reader WebView refresh
+path now use the same committed-frame barrier. Pages waits for its initial data; pause,
+focus loss and returning to ink cancel obsolete UI refreshes. See the reusable contract
+in [e-ink transitions](../development/eink-transitions.md). The installed follow-up passes
+503 JVM tests and 14 device tests across Settings/Writer transitions, Reader annotation
+Finish/Cancel, recognition-only updates, renderer recovery and Writer-to-Library return.
+Evidence: `transition-pattern-native.log`, `transition-pattern-reader.log` and
+`transition-pattern-library-return.log` in the same evidence directory.
