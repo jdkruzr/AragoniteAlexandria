@@ -27,6 +27,46 @@ class SharedSettingsQualificationTest {
     private suspend fun settings(store:NotebookStore)=CompletableDeferred<Settings>().also {d->store.loadSettings {d.complete(it)}}.await()
     private suspend fun ink(store:NotebookStore)=CompletableDeferred<List<Stroke>>().also {d->store.load {d.complete(it)}}.await()
 
+    private suspend fun assertOneSettingsRefresh() {
+        val activity=SharedSettingsTestUi.activity()
+        waitUntil {withContext(Dispatchers.Main) {activity.completedFrameRefreshes>0}}
+        withContext(Dispatchers.Main) {activity.findViewById<View>(android.R.id.content).invalidate()}
+        delay(300)
+        assertEquals("One Settings destination refresh, not one per redraw",1,activity.completedFrameRefreshes)
+    }
+
+    @Test fun afterDrawRefreshCoalescesAndCancelsWhenDestinationLosesOwnership()=runBlocking<Unit> {
+        val store=owner();var scenario:ActivityScenario<SettingsQualificationActivity>?=null
+        val refresh=AfterDrawRefresh()
+        try {
+            store.readerIdentity();ReaderHostQualificationSession.store=store
+            scenario=ActivityScenario.launch(SettingsQualificationActivity::class.java)
+            assertOneSettingsRefresh()
+            val page=SharedSettingsTestUi.page()
+            var count=0;var eligible=true
+            suspend fun onUi(action:()->Unit)=withContext(Dispatchers.Main) {action()}
+            onUi {
+                refresh.request(page,{eligible}) {count++}
+                refresh.request(page,{eligible}) {count++}
+            }
+            waitUntil {withContext(Dispatchers.Main) {count>0}}
+            delay(100);assertEquals(1,count)
+            onUi {refresh.request(page,{eligible}) {count++};refresh.cancel()}
+            delay(150);assertEquals(1,count)
+            onUi {refresh.request(page,{eligible}) {count++};eligible=false}
+            delay(150);assertEquals(1,count)
+            onUi {
+                val parent=page.parent as android.view.ViewGroup
+                val probe=View(context);parent.addView(probe,android.view.ViewGroup.LayoutParams(20,20))
+                eligible=true;refresh.request(probe,{eligible}) {count++};parent.removeView(probe)
+            }
+            delay(150);assertEquals(1,count)
+        } finally {
+            withContext(Dispatchers.Main) {refresh.cancel()}
+            scenario?.close();ReaderHostQualificationSession.store=null;store.shutdown()
+        }
+    }
+
     @Test fun everyOriginalSettingsControlHasAConnectedOrPlannedHome() {
         instrumentation.runOnMainSync {
             val legacy=android.view.LayoutInflater.from(android.view.ContextThemeWrapper(context,android.R.style.Theme_Material_Light_NoActionBar))
@@ -129,6 +169,7 @@ class SharedSettingsQualificationTest {
             assertEquals(close.width(),gear.width());assertEquals(close.height(),gear.height())
             ComposeChromeTest.click("sharedSettings")
             val page=SharedSettingsTestUi.page();val activity=SharedSettingsTestUi.activity()
+            assertOneSettingsRefresh()
             withContext(Dispatchers.Main) {
                 assertEquals(activity.findViewById<View>(android.R.id.content).height,page.height)
                 assertEquals(activity.findViewById<View>(android.R.id.content).width,page.width)
@@ -143,7 +184,7 @@ class SharedSettingsQualificationTest {
             waitUntil {js("document.getElementById('appSettings')?.hidden===false")=="true"}
             val host=ReaderHostQualificationSession.view
             js("document.getElementById('appSettings').click()")
-            SharedSettingsTestUi.page();SharedSettingsTestUi.click("settingsBack")
+            SharedSettingsTestUi.page();assertOneSettingsRefresh();SharedSettingsTestUi.click("settingsBack")
             waitUntil {withContext(Dispatchers.Main) {ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).any {it is ReaderHostQualificationActivity}}}
             assertSame(host,ReaderHostQualificationSession.view)
             writer=ActivityScenario.launch(Intent(context,WriterHostQualificationActivity::class.java).putExtra(WriterHostQualificationActivity.NOTEBOOK,notebook))
@@ -151,7 +192,7 @@ class SharedSettingsQualificationTest {
             writer.onActivity {a ->a.findViewById<View>(R.id.cell_more).performClick()}
             waitUntil {instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(context.getString(R.string.settings_title))
                 ?.firstOrNull {it.isClickable}?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true}
-            SharedSettingsTestUi.page();SharedSettingsTestUi.click("settingsSection:SYNC")
+            SharedSettingsTestUi.page();assertOneSettingsRefresh();SharedSettingsTestUi.click("settingsSection:SYNC")
             SharedSettingsTestUi.click("settingsBack");SharedSettingsTestUi.click("settingsBack")
             waitUntil {withContext(Dispatchers.Main) {ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).any {it is WriterHostQualificationActivity}}}
             assertEquals(before,ink(store));assertEquals(identity,store.readerIdentity())

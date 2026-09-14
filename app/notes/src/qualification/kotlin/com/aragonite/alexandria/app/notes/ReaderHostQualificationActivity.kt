@@ -22,7 +22,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     private var leavingForSetup=false
     private var openingSettings=false
     private var libraryView:SharedLibraryView?=null
-    private var cancelLibraryRefresh:(()->Unit)?=null
+    private val libraryRefresh=AfterDrawRefresh()
     private var exports:NotebookExportSession?=null
     private var exportToken:String?=null
     private var exportResult:ActivityResult?=null
@@ -105,40 +105,17 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     /** The destination owns the refresh: never scrub the departing Writer's last frame. */
     private fun refreshLibraryAfterDraw() {
         val view=libraryView ?: return
-        if(!resumed || !hasWindowFocus() || !view.isShown || cancelLibraryRefresh!=null) return
-        val observer=view.viewTreeObserver
-        var cancelled=false
-        val listener=object:android.view.ViewTreeObserver.OnDrawListener {
-            private var fired=false
-            override fun onDraw() {
-                if(fired) return
-                fired=true
-                // Removal is forbidden inside onDraw. The posted callback follows submission of
-                // the Library frame, and is cancelled if another screen takes ownership meanwhile.
-                view.post {
-                    if(cancelled) return@post
-                    cancelLibraryRefresh?.invoke()
-                    if(resumed && hasWindowFocus() && libraryView===view && view.isShown) {
-                        backend?.refreshUiFrame(view)
-                        ReaderHostQualificationSession.libraryRefreshes++
-                    }
-                }
-            }
+        libraryRefresh.request(view,{resumed && hasWindowFocus() && libraryView===view}) {
+            backend?.refreshUiFrame(it)
+            ReaderHostQualificationSession.libraryRefreshes++
         }
-        cancelLibraryRefresh={
-            cancelled=true
-            if(observer.isAlive) observer.removeOnDrawListener(listener)
-            cancelLibraryRefresh=null
-        }
-        observer.addOnDrawListener(listener)
-        view.invalidate()
     }
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if(hasFocus) refreshLibraryAfterDraw() else cancelLibraryRefresh?.invoke()
+        if(hasFocus) refreshLibraryAfterDraw() else libraryRefresh.cancel()
     }
     private fun closeLibrary() {
-        cancelLibraryRefresh?.invoke()
+        libraryRefresh.cancel()
         libraryView?.remember();libraryView?.visibility=android.view.View.GONE;host?.libraryClosed()
     }
     private fun openSettings() {
@@ -240,7 +217,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
         }) else null
         session.picked(token,output)
     }
-    override fun onPause() {resumed=false;cancelLibraryRefresh?.invoke();libraryView?.remember();host?.pause();if(!openingSettings) store?.pauseReaderWork();super.onPause()}
+    override fun onPause() {resumed=false;libraryRefresh.cancel();libraryView?.remember();host?.pause();if(!openingSettings) store?.pauseReaderWork();super.onPause()}
     @Deprecated("Qualification guards the active document edit")
     override fun onBackPressed() {
         if(libraryView?.visibility==android.view.View.VISIBLE) {closeLibrary();return}
@@ -248,7 +225,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
         super.onBackPressed()
     }
     override fun onDestroy() {
-        cancelLibraryRefresh?.invoke()
+        libraryRefresh.cancel()
         libraryView?.close()
         ui.cancel();host?.let {ReaderHostQualificationSession.cleanup=it.dispose()}
         ReaderHostQualificationSession.view=null;backend?.release();super.onDestroy()

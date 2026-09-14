@@ -121,7 +121,7 @@ white paper and ruled lines in the actual device framebuffer.
   and regained window focus. The old show-only posted refresh missed this resume path.
   Requests coalesce and cancel on focus loss, pause, close, or destruction, so an outgoing
   host cannot refresh over its replacement. The device test checks exactly one Library
-  refresh after leaving a ruled notebook; physical ghosting still needs user observation.
+  refresh after leaving a ruled notebook; the user confirmed that this cleared the ghosting.
 - The Notebooks field now says **Search…**, with **All Content / Text / Handwriting**
   in a compact adjacent popup. Scope stays in the current folder; cards/view selection
   remain unchanged. All includes names plus typed and recognized content; the specific
@@ -144,6 +144,29 @@ search UI test covers source selection, stale-query replacement and a 330dp-wide
 `before-exit-refresh.db` and `after-followups.db` are byte-identical, including the user's
 new handwriting. `library-search-final.png` records the installed shelf; the SVG preview
 and native alpha rendering are saved alongside it.
+
+### Settings Entry Refresh Follow-Up
+
+Settings previously had no destination refresh. It now refreshes once after its own frame
+is submitted and it has foreground/window focus, regardless of whether Library, Reader,
+or Writer opened it. Settings uses only the backend UI-refresh operation, never an input
+surface or a new storage owner. Library and Settings share `AfterDrawRefresh`, which
+coalesces requests and cancels on lost ownership, pause, close, destruction or detachment.
+The regression tests exercise all three entry routes, ordinary redraw without repeated
+flashes, coalescing, cancellation and detach. Physical Settings ghosting awaits user check.
+
+The long combined device batch completed its Settings checks, then Chromium terminated
+the app after an unhandled renderer-process kill during memory pressure (its diagnostic
+names OOM/update); this was not a Java refresh exception. Evidence is retained in
+`settings-refresh-renderer-exit.log`. Separate-process reruns avoid the accumulated batch
+state; their results are in `settings-refresh-settings.log`, `settings-refresh-writer.log`,
+and `settings-refresh-search.log`: **6 Settings + 6 Writer + 1 search tests pass**.
+The app JVM suite and qualification builds pass. The user's interactive library is
+byte-identical before/after these tests. Installed qualification APK SHA-256:
+`03aa171cdc28282825897f2b6ddb2b86894ff68704054626f47605cb96e5b76d`.
+
+Track renderer-process-loss recovery as a separate runtime-resilience follow-up: the
+current WebView host should recover or fail closed without taking down the entire app.
 
 ## Continue
 
