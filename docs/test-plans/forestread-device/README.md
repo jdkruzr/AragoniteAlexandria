@@ -592,3 +592,29 @@ Normal FN is unchanged and the setup screen is restored, with no remaining ADB r
 Regression: **416 app + 294 format JVM tests**, **12 host tests**; full headless report
 `/tmp/forestread-stage-2-5SBzpF/report.json` has 190 Kotlin tests, 61 process scenarios, eight
 unchanged originals and 184 matching source hashes. The 47 pending catalog adapters remain pending.
+
+## D75: actual Settings-form enrollment
+
+[Design and verified boundaries](../../design-plans/2026-09-14-alexandria-settings-enrollment.md).
+With current matching Alexandria qualification/network and test APKs already installed:
+
+```
+node docs/test-plans/forestread-device/settings-run.mjs \
+  --ssh u0_a151@192.168.8.198 --ub-repo /home/jtd/ultrabridge
+```
+
+`--serial SERIAL` can replace `--ssh USER@HOST`. SSH uses port 8022 and the existing root
+Android-command session route. This mode requires the tablet's direct HTTPS connection;
+it does not provide a traffic carrier, change DNS/trust settings or install applications.
+Only a fresh disposable Server and test-private library are enrolled. The three phases
+exercise real Connect/Enable/Save controls, bad-password rejection, lost-response retry,
+rotation, disabled-edit retention, app/server restart and revoked-token refusal. The test
+uses the actual encrypted vault and Android default-network callback, with no UiAutomation.
+It is a metadata exchange test, not a book-byte or Wi-Fi reconnect test.
+
+Mini result: **3/3**, `/tmp/forestread-https-eXJFz4/report.json`, all 22 source hashes match.
+The router resolver returned NXDOMAIN; the passing run used user-approved temporary
+Cloudflare Private DNS. Both prior absent DNS keys were restored afterward and verified;
+the existing opportunistic default was never changed. No production Server/library
+activation and no product-code correction. See D75 for artifact hashes and the failed
+original-resolver run, which is explicitly not counted as a pass.
