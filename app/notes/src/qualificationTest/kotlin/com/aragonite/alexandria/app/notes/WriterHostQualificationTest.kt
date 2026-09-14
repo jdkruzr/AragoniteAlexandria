@@ -509,8 +509,15 @@ class WriterHostQualificationTest {
             assertVisiblePaper(writer,expectTemplate=true)
             assertEquals(existingIds.size+1,store.syncNotebookIds().size)
             assertEquals(before,readerRows());assertEquals(1,opens.get())
+            val refreshesBeforeReturn=ReaderHostQualificationSession.libraryRefreshes
             withContext(Dispatchers.Main) {writer.findViewById<View>(R.id.btn_notebooks).performClick()}
             awaitActivity(ReaderHostQualificationActivity::class.java)
+            waitUntil("Library Refresh After Writer Exit") {
+                ReaderHostQualificationSession.libraryRefreshes>refreshesBeforeReturn
+            }
+            delay(500)
+            assertEquals("One destination refresh, not repeated flashes",refreshesBeforeReturn+1,
+                ReaderHostQualificationSession.libraryRefreshes)
         } finally {
             withContext(Dispatchers.Main) {
                 ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<WriterHostQualificationActivity>().forEach {it.finish()}
