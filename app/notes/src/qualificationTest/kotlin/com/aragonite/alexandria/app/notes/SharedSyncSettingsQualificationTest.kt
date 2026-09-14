@@ -43,6 +43,17 @@ class SharedSyncSettingsQualificationTest {
             waitFor {button("syncSetupConnect").isEnabled}
             val before=backend.data.toMap()
             native {
+                val connection=editor!!.findViewWithTag<SettingsSection>("syncConnectionSection")
+                val schedule=editor!!.findViewWithTag<SettingsSection>("syncScheduleSection")
+                assertSame(field("syncSetupServer"),connection.findViewWithTag<View>("syncSetupServer"))
+                assertSame(button("syncSetupConnect"),connection.findViewWithTag<View>("syncSetupConnect"))
+                assertSame(field("syncSetupMinutes"),schedule.findViewWithTag<View>("syncSetupMinutes"))
+                assertSame(button("syncSetupSave"),schedule.findViewWithTag<View>("syncSetupSave"))
+                assertNull(connection.findViewWithTag<View>("syncSetupSave"))
+                assertNull(schedule.findViewWithTag<View>("syncSetupConnect"))
+                assertTrue(connection.getChildAt(0).isAccessibilityHeading)
+                assertTrue(schedule.top>connection.bottom)
+                assertTrue(field("syncSetupServer").right<=connection.content.width)
                 field("syncSetupServer").setText("https://server.example")
                 field("syncSetupAccount").setText("author")
                 field("syncSetupPassword").setText("test-secret-never-save")

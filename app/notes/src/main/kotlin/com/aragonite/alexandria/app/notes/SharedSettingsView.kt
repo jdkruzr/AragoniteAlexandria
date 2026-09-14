@@ -36,12 +36,13 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         val restored=runCatching {Section.valueOf(saved?.getString("section").orEmpty())}.getOrDefault(Section.HOME)
         show(restored,saved?.getBundle(when(restored) {Section.LANGUAGES->"language";Section.SYNC->"sync";else->"defaults"}))
     }
-    private fun action(id:Int,key:String,callback:()->Unit)=Button(context).apply {
+    private fun action(id:Int,key:String,callback:()->Unit)=actionIn(body,id,key,callback)
+    private fun actionIn(parent:LinearLayout,id:Int,key:String,callback:()->Unit)=Button(context).apply {
         setText(id);tag=key;LibrarySurfaceStyle.action(this);setOnClickListener {callback()}
-    }.also {body.addView(it,LayoutParams(-1,-2).apply {bottomMargin=gap})}
-    private fun label(id:Int,key:String?=null)=TextView(context).apply {
+    }.also {parent.addView(it,LayoutParams(-1,-2).apply {bottomMargin=gap})}
+    private fun label(id:Int,key:String?=null,parent:LinearLayout=body)=TextView(context).apply {
         setText(id);tag=key;EinkUiStyle.text(this,R.dimen.eink_ui_body_text);setPadding(0,0,0,gap)
-    }.also {body.addView(it,LayoutParams(-1,-2))}
+    }.also {parent.addView(it,LayoutParams(-1,-2))}
     fun back() {
         if(defaults?.saving==true || languages?.saving==true) return
         if(section==Section.HOME) onClose() else show(if(section==Section.LANGUAGES) Section.RECOGNITION else Section.HOME)
@@ -72,11 +73,12 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                 store.sharedSyncSettings(context)?.let {controller ->
                     syncEditor=SharedSyncSettingsEditor(context,controller,savedDefaults).also {body.addView(it)}
                 } ?: label(R.string.sync_setup_unavailable)
-                val message=label(R.string.shared_sync_unconfigured,"sharedSyncStatus")
-                val retry=action(R.string.shared_sync_retry,"sharedSyncRetry") {store.sharedSyncControls.retry()}.apply {isEnabled=false}
-                onRecovery?.let {action(R.string.shared_sync_recovery,"sharedSyncRecovery",it)}
-                val detail=label(R.string.shared_sync_description)
-                label(R.string.shared_sync_retry_detail)
+                val group=SettingsSection(context,R.string.sync_section_status,"syncStatusSection").also {body.addView(it)}.content
+                val message=label(R.string.shared_sync_unconfigured,"sharedSyncStatus",group)
+                val detail=label(R.string.shared_sync_description,parent=group)
+                label(R.string.shared_sync_retry_detail,parent=group)
+                val retry=actionIn(group,R.string.shared_sync_retry,"sharedSyncRetry") {store.sharedSyncControls.retry()}.apply {isEnabled=false}
+                onRecovery?.let {actionIn(group,R.string.shared_sync_recovery,"sharedSyncRecovery",it)}
                 job=scope.launch {store.sharedSyncControls.status.collect {value ->
                     message.setText(SharedSyncDialog.message(value))
                     retry.isEnabled=SharedSyncAccess.canRetry(value);retry.alpha=if(retry.isEnabled) 1f else .4f
@@ -114,9 +116,10 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
             }
             else -> label(R.string.settings_plan_notice)
         }
-        for(item in SharedSettingsInventory.items.filter {it.section==next}) planned(item)
+        val plannedParent=if(next==Section.SYNC) SettingsSection(context,R.string.sync_section_planned,"syncPlannedSection").also {body.addView(it)}.content else body
+        for(item in SharedSettingsInventory.items.filter {it.section==next}) planned(item,plannedParent)
     }
-    private fun planned(item:SharedSettingsInventory.Item) {
+    private fun planned(item:SharedSettingsInventory.Item,parent:LinearLayout=body) {
         val card=LinearLayout(context).apply {
             orientation=VERTICAL;tag="settingsPlanned:${item.title}";background=LibrarySurfaceStyle.surface(context)
             setPadding(gap,gap,gap,gap)
@@ -126,7 +129,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
             setPadding(0,0,0,gap)
         }.also {card.addView(it)}
         line(item.title,true);line(R.string.settings_not_connected,true);line(item.detail)
-        body.addView(card,LayoutParams(-1,-2).apply {topMargin=gap})
+        parent.addView(card,LayoutParams(-1,-2).apply {topMargin=gap})
     }
     fun snapshot()=Bundle().apply {putString("section",section.name);defaults?.let {putBundle("defaults",it.snapshot())};languages?.let {putBundle("language",it.snapshot())};syncEditor?.let {putBundle("sync",it.snapshot())}}
     fun close() {defaults?.close();languages?.close();syncEditor?.close();scope.cancel()}

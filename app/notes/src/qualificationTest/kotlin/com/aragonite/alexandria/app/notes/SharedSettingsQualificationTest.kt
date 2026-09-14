@@ -122,6 +122,14 @@ class SharedSettingsQualificationTest {
                 scenario.onActivity {activity ->
                     val page=activity.findViewById<View>(android.R.id.content).findViewWithTag<SharedSettingsView>("sharedSettingsPage")
                     page.show(section)
+                    if(section==SharedSettingsView.Section.SYNC) {
+                        val status=page.findViewWithTag<SettingsSection>("syncStatusSection")
+                        assertNotNull(status.findViewWithTag<View>("sharedSyncRetry"))
+                        assertNotNull(status.findViewWithTag<View>("sharedSyncStatus"))
+                        val planned=page.findViewWithTag<SettingsSection>("syncPlannedSection")
+                        assertNull(planned.findViewWithTag<View>("sharedSyncRetry"))
+                        assertNotNull(planned.findViewWithTag<View>("settingsPlanned:${R.string.settings_plan_transfer_title}"))
+                    }
                     for(item in SharedSettingsInventory.items.filter {it.section==section}) {
                         val card=page.findViewWithTag<android.view.ViewGroup>("settingsPlanned:${item.title}")
                         assertFalse(card.isClickable)

@@ -14,6 +14,7 @@
     <dimen name="library_surface_radius">12dp</dimen>
     <dimen name="library_surface_inset">12dp</dimen>
     <dimen name="library_surface_gap">8dp</dimen>
+    <dimen name="settings_section_gap">20dp</dimen>
     <dimen name="library_preview_height">160dp</dimen>
     <dimen name="library_compact_preview_height">100dp</dimen>
     <dimen name="library_compact_inset">8dp</dimen>

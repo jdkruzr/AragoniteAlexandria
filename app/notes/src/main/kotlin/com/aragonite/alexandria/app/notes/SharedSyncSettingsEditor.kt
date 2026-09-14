@@ -12,15 +12,15 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
     saved:Bundle?=null):LinearLayout(context) {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val gap=resources.getDimensionPixelSize(R.dimen.library_surface_gap)
-    private fun label(id:Int)=TextView(context).apply {setText(id);EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}.also {
+    private fun LinearLayout.label(id:Int)=TextView(context).apply {setText(id);EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}.also {
         addView(it,LayoutParams(-1,-2).apply {bottomMargin=gap})}
-    private fun field(id:Int,key:String,type:Int)=EditText(context).apply {
+    private fun LinearLayout.field(id:Int,key:String,type:Int)=EditText(context).apply {
         hint=resources.getString(id);contentDescription=hint;tag=key;inputType=type;isSingleLine=true
         isSaveEnabled=false;EinkUiStyle.text(this,R.dimen.eink_ui_body_text)
         typeface=android.graphics.Typeface.DEFAULT;setHintTextColor(android.graphics.Color.DKGRAY)
         background=LibrarySurfaceStyle.surface(context);setPadding(gap,gap,gap,gap)
     }.also {addView(it,LayoutParams(-1,-2).apply {bottomMargin=gap})}
-    private fun button(id:Int,key:String)=Button(context).apply {setText(id);tag=key;LibrarySurfaceStyle.action(this)}.also {
+    private fun LinearLayout.button(id:Int,key:String)=Button(context).apply {setText(id);tag=key;LibrarySurfaceStyle.action(this)}.also {
         addView(it,LayoutParams(-1,-2).apply {bottomMargin=gap})}
     private val status:TextView
     private val server:EditText
@@ -34,20 +34,22 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
     private var wasBusy=false
     init {
         orientation=VERTICAL;tag="syncSetupEditor"
-        status=label(R.string.settings_loading).apply {tag="syncSetupStatus"}
-        label(R.string.sync_setup_description)
-        server=field(R.string.sync_setup_server,"syncSetupServer",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        account=field(R.string.sync_setup_account,"syncSetupAccount",InputType.TYPE_CLASS_TEXT)
-        password=field(R.string.sync_setup_password,"syncSetupPassword",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
+        val connection=SettingsSection(context,R.string.sync_section_connection,"syncConnectionSection").also {addView(it)}.content
+        val schedule=SettingsSection(context,R.string.sync_section_schedule,"syncScheduleSection").also {addView(it)}.content
+        status=connection.label(R.string.settings_loading).apply {tag="syncSetupStatus"}
+        connection.label(R.string.sync_setup_description)
+        server=connection.field(R.string.sync_setup_server,"syncSetupServer",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        account=connection.field(R.string.sync_setup_account,"syncSetupAccount",InputType.TYPE_CLASS_TEXT)
+        password=connection.field(R.string.sync_setup_password,"syncSetupPassword",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
             importantForAutofill=IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
-        connect=button(R.string.sync_setup_connect,"syncSetupConnect")
-        label(R.string.sync_setup_bound)
-        enabled=CheckBox(context).apply {setText(R.string.sync_setup_enable);tag="syncSetupEnabled";isSaveEnabled=false;EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}.also {addView(it)}
-        label(R.string.sync_setup_minutes)
-        minutes=field(R.string.sync_setup_minutes,"syncSetupMinutes",InputType.TYPE_CLASS_NUMBER)
-        save=button(R.string.sync_setup_save,"syncSetupSave")
-        label(R.string.sync_setup_schedule)
+        connection.label(R.string.sync_setup_bound)
+        connect=connection.button(R.string.sync_setup_connect,"syncSetupConnect")
+        enabled=CheckBox(context).apply {setText(R.string.sync_setup_enable);tag="syncSetupEnabled";isSaveEnabled=false;EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}.also {schedule.addView(it)}
+        schedule.label(R.string.sync_setup_minutes)
+        minutes=schedule.field(R.string.sync_setup_minutes,"syncSetupMinutes",InputType.TYPE_CLASS_NUMBER)
+        schedule.label(R.string.sync_setup_schedule)
+        save=schedule.button(R.string.sync_setup_save,"syncSetupSave")
         server.setText(saved?.getString("server").orEmpty());account.setText(saved?.getString("account").orEmpty())
         connect.setOnClickListener {
             val secret=password.text.toString();password.setText("")

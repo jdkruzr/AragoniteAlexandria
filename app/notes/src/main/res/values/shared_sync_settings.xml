@@ -1,5 +1,9 @@
 <resources>
     <string name="sync_setup_page_title">Sync</string>
+    <string name="sync_section_connection">Device Connection</string>
+    <string name="sync_section_schedule">Automatic Sync</string>
+    <string name="sync_section_status">Status And Recovery</string>
+    <string name="sync_section_planned">Planned Sync Features</string>
     <string name="sync_setup_title">Connect This Device</string>
     <string name="sync_setup_extra_title">Additional Sync Triggers</string>
     <string name="sync_setup_extra">The old Sync On Close option still needs a shared-library policy. Saved edits already wake the shared worker; the interval above checks for remote changes.</string>

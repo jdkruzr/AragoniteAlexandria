@@ -26,6 +26,19 @@ Private-store uncertainty stops the runtime and reports an error rather than app
 permissive defaults. An uncertain disk write requires restart/verification; the UI cannot
 claim the previous enabled preference was successfully changed when it was not.
 
+## Visual grouping follow-up
+
+The Sync page separates **Device Connection**, **Automatic Sync**, **Status And Recovery**,
+and **Planned Sync Features**. A shared presentation-only `SettingsSection` provides rounded
+group borders, bold accessible headings, strong dividers, inset controls and a named
+inter-section spacing value. Each form's submit control ends its own group; status/retry
+and recovery live together, away from enrollment. Layout remains single-column at 330dp.
+No enrollment, consent, scheduling, draft or password-retention behavior changes.
+The follow-up passes all 503 app JVM tests and seven Settings device tests, including
+group membership, accessible headings, spacing and 330dp control containment. Evidence:
+`/home/jtd/.cache/alexandria-fork-ZsLEgL/sync-groups-native.log`. The interactive library
+is byte-identical before and after (`before-sync-groups.db`, `after-sync-groups.db`).
+
 ## Same-owner lifetime
 
 `NotebookStore` owns one Settings controller alongside its existing mixed coordinator.
