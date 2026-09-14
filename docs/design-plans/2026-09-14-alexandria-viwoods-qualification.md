@@ -93,15 +93,44 @@ An explicit Writing Space request of 200 (from 20,000) stopped at 9,326 and repo
 Space Kept Large Enough For Existing Ink. The complete squiggle remained visible.
 Two + Three Lines increments followed by Apply grew the region again and reported
 Writing Space Updated. Evidence: `shrink-minimum.png`, `shrunk.png`,
-`space-minimum-actual.png`, `grown.png`. Physical drawing after this resize is pending.
-Writer tools and Reader/Writer/Library/Settings ghosting remain human checks.
+`space-minimum-actual.png`, `grown.png`. The user then drew quick Pencil 8B loops
+and confirmed continued responsiveness without gaps or disappearing ink
+(`resize-ink.png`). Finish Writing returned to the reader with the Fountain stroke
+and pencil loops retained (`finished.png`).
+
+The real Reader → Library → Settings → Sync → Settings → Library → Reader route
+was exercised without connecting, enabling sync or saving configuration. Sync showed
+Not Connected / local-only and Enable Sync remained unchecked. Screenshots of each
+destination and return are retained as `library-transition.png`, `settings-transition.png`,
+`sync-transition.png`, `settings-return.png`, `library-return.png`, `reader-return.png`.
+The user explicitly confirmed that this Reader/Library/Settings/Sync round trip was
+free of physical ghosting, alongside the Writer tool checks below. This human
+confirmation is separate from the screenshots.
+Reader, Library and Settings return captures match their corresponding pre-round-trip
+captures over the app area (excluding the changing system status bar).
+
+A new disposable notebook, Viwoods Writer Check, was created through the shared Library;
+the user's existing Notebook 1 was left untouched. Its blank writer canvas fills the
+available area without visible letterboxing (`writer-ready.png`). The native Writer
+Penu was exercised separately (`writer-penu.png`): the user confirmed Pencil 8B
+selection, dismissal-only first contact, drawing, whole-stroke erasing and Undo
+restoring the stroke (`writer-undo.png`). This is not inferred from the Reader's pass.
+
+Writer → More Tools → Settings → Back returned to the restored pencil stroke, then
+Writer → Library → Viwoods Writer Check reopened it again. Canvas captures below
+the 115px toolbar are pixel-identical before/after both routes (`writer-settings.png`,
+`writer-settings-return.png`, `writer-library.png`, `writer-reopened.png`). The original
+ForestNote main-file checksum was rechecked and still matches the baseline above.
+Physical Writer transition confirmation is pending. Reopening the Writer selects
+Fountain rather than retaining Pencil 8B; persisted ink still renders as pencil.
+Track active-tool restoration separately from the passed ink/persistence checks.
 Sleep/wake is explicitly deferred in the awake report; the existing sleep runners
 still require UiAutomation, including the manual-unlock variant. Full Compose
 accessibility-tree tests need a different execution strategy on this firmware.
 
-Continue with integrated writing-space and transition checks, then the Writer.
+Finish physical Writer transition confirmation, then resume the larger integration plan.
 Retain the user's physical ink and observations as separate evidence.
-The Reader is editing the saved Fountain stroke. `ink-ready.png` records the
+The Reader has saved the Fountain stroke and post-resize pencil loops. `ink-ready.png` records the
 initial blank state. ENote logs show the Alexandria UID using the vendor rendering path.
 Opening it also logged a 462 ms layout warning; steady-state pen latency is not yet
 measured, and cold attachment cost remains a follow-up if reproduced in the real editor.
