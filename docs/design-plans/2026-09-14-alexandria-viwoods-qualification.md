@@ -78,18 +78,30 @@ After force-stopping only Alexandria and reopening Setup followed by the ink pro
 the same unfinished session and its one stroke returned. Before/after screenshot
 canvases (1440 × 1920 images, excluding the top 152px of chrome) are pixel-identical.
 Evidence: `ink-before-reopen.png`, `ink-after-reopen.png`. The process changed from
-26891 to 27658; no finish/checkmark action was sent. Reopened physical-glass confirmation
-is pending; this pixel comparison does not establish panel ghosting.
+26891 to 27658; no finish/checkmark action was sent. The user then confirmed that the
+reopened drawing looked great in response to the explicit gaps/ghosting check. This
+human observation is separate from the pixel comparison.
 
-Integrated pencil preview, eraser, expanded regions, menu dismissal-only contact and
-Reader/Writer/Library/Settings ghosting remain human checks.
+The same saved squiggle was opened in the integrated Reader annotation editor.
+The user explicitly passed all three physical checks: selecting Pencil 8B and drawing
+outside Penu dismisses the menu without ink; the following contact draws with pencil
+appearance both live and after redraw; crossing that new stroke with Stroke Eraser
+removes it whole, not pixel-by-pixel. The original Fountain stroke remains visible
+(`after-penu.png`). These are integrated Reader checks, not Writer Penu signoff.
+
+An explicit Writing Space request of 200 (from 20,000) stopped at 9,326 and reported
+Space Kept Large Enough For Existing Ink. The complete squiggle remained visible.
+Two + Three Lines increments followed by Apply grew the region again and reported
+Writing Space Updated. Evidence: `shrink-minimum.png`, `shrunk.png`,
+`space-minimum-actual.png`, `grown.png`. Physical drawing after this resize is pending.
+Writer tools and Reader/Writer/Library/Settings ghosting remain human checks.
 Sleep/wake is explicitly deferred in the awake report; the existing sleep runners
 still require UiAutomation, including the manual-unlock variant. Full Compose
 accessibility-tree tests need a different execution strategy on this firmware.
 
-Continue with the separate interactive ink probe, then the integrated Reader/Writer
-surfaces. Retain the user's physical ink and observations as separate evidence.
-The probe remains open with the saved Fountain stroke. `ink-ready.png` records the
+Continue with integrated writing-space and transition checks, then the Writer.
+Retain the user's physical ink and observations as separate evidence.
+The Reader is editing the saved Fountain stroke. `ink-ready.png` records the
 initial blank state. ENote logs show the Alexandria UID using the vendor rendering path.
 Opening it also logged a 462 ms layout warning; steady-state pen latency is not yet
 measured, and cold attachment cost remains a follow-up if reproduced in the real editor.
