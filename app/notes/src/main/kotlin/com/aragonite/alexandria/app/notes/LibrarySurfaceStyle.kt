@@ -12,8 +12,8 @@ import android.widget.EditText
 /** View counterparts of the Compose library controls; presentation only, no store access. */
 internal object LibrarySurfaceStyle {
     fun px(context: Context, dimension: Int) = context.resources.getDimensionPixelSize(dimension)
-    fun surface(context: Context, filled: Boolean = false, outlined: Boolean = true) = GradientDrawable().apply {
-        setColor(if (filled) Color.BLACK else Color.WHITE)
+    fun surface(context: Context, filled: Boolean = false, outlined: Boolean = true, fillColor: Int = Color.WHITE) = GradientDrawable().apply {
+        setColor(if (filled) Color.BLACK else fillColor)
         if (outlined) setStroke(EinkUiStyle.borderPixels(context), Color.BLACK)
         cornerRadius = context.resources.getDimension(R.dimen.library_surface_radius)
     }
@@ -23,15 +23,17 @@ internal object LibrarySurfaceStyle {
         button.isAllCaps = false
         button.letterSpacing = 0f
         EinkUiStyle.text(button, if (compact) R.dimen.library_compact_label_text else R.dimen.eink_ui_label_text, medium = true)
-        val states = arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_focused), intArrayOf())
+        val states = arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_pressed), intArrayOf(android.R.attr.state_focused), intArrayOf())
         button.backgroundTintList = null
         button.stateListAnimator = null
         button.background = StateListDrawable().apply {
-            addState(states[0], surface(context, filled = true, outlined = outlined))
+            addState(states[0], surface(context, filled = primary, outlined = outlined))
             addState(states[1], surface(context, filled = true, outlined = outlined))
-            addState(states[2], surface(context, filled = primary, outlined = outlined))
+            addState(states[2], surface(context, filled = true, outlined = outlined))
+            addState(states[3], surface(context, filled = primary, outlined = outlined,
+                fillColor = context.getColor(R.color.eink_ui_button_fill)))
         }
-        val colors = ColorStateList(states, intArrayOf(Color.WHITE, Color.WHITE, if (primary) Color.WHITE else Color.BLACK))
+        val colors = ColorStateList(states, intArrayOf(if (primary) Color.LTGRAY else Color.DKGRAY, Color.WHITE, Color.WHITE, if (primary) Color.WHITE else Color.BLACK))
         button.setTextColor(colors)
         button.minWidth = 0; button.minimumWidth = 0
         button.minHeight = px(context, R.dimen.eink_ui_control_height); button.minimumHeight = button.minHeight

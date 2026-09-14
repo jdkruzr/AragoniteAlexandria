@@ -39,6 +39,16 @@ group membership, accessible headings, spacing and 330dp control containment. Ev
 `/home/jtd/.cache/alexandria-fork-ZsLEgL/sync-groups-native.log`. The interactive library
 is byte-identical before and after (`before-sync-groups.db`, `after-sync-groups.db`).
 
+The next visual preview gives shared native action buttons a very light `#F2F2F2`
+fill, using `eink_ui_button_fill`. Section panels and inputs remain white; pressed,
+focused and selected actions retain black. Disabled ordinary buttons remain white.
+This is awaiting the user's physical-panel verdict before matching the Compose and
+reader-web button styles; it is not an app-wide rollout claim.
+All 503 app JVM tests and 11 native Settings/Writer tests pass, including exact
+button/panel/input colors and disabled/pressed/selected states. Device evidence:
+`/home/jtd/.cache/alexandria-fork-ZsLEgL/button-fill-native.log`; the interactive
+library retains the same hash after the preview install and tests.
+
 ## Same-owner lifetime
 
 `NotebookStore` owns one Settings controller alongside its existing mixed coordinator.

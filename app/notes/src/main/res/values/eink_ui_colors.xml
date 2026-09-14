@@ -1,0 +1,4 @@
+<resources>
+    <!-- Subtle button affordance only. Category panels, inputs and document canvases stay white. -->
+    <color name="eink_ui_button_fill">#F2F2F2</color>
+</resources>

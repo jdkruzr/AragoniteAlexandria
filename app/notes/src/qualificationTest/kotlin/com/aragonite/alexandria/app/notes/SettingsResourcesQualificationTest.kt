@@ -12,6 +12,33 @@ class SettingsResourcesQualificationTest {
     private val instrumentation=InstrumentationRegistry.getInstrumentation()
     private val context get()=instrumentation.targetContext
 
+    @Test fun buttonsHaveSubtleFillWhilePanelsAndInputsStayWhite() {
+        instrumentation.runOnMainSync {
+            fun pixel(drawable:android.graphics.drawable.Drawable):Int {
+                val bitmap=android.graphics.Bitmap.createBitmap(120,80,android.graphics.Bitmap.Config.ARGB_8888)
+                return try {
+                    drawable.setBounds(0,0,120,80);drawable.draw(android.graphics.Canvas(bitmap));bitmap.getPixel(60,40)
+                } finally {bitmap.recycle()}
+            }
+            val button=android.widget.Button(context)
+            LibrarySurfaceStyle.action(button)
+            button.clearFocus();button.isPressed=false
+            val fill=context.getColor(R.color.eink_ui_button_fill)
+            assertEquals(fill,pixel(button.background));assertEquals(android.graphics.Color.BLACK,button.currentTextColor)
+            assertTrue(android.graphics.Color.red(fill) in 235..249)
+            assertEquals(android.graphics.Color.WHITE,pixel(LibrarySurfaceStyle.surface(context)))
+            val input=android.widget.EditText(context);LibrarySurfaceStyle.input(input)
+            assertEquals(android.graphics.Color.WHITE,pixel(input.background))
+            button.isPressed=true;assertEquals(android.graphics.Color.BLACK,pixel(button.background))
+            assertEquals(android.graphics.Color.WHITE,button.currentTextColor)
+            button.isPressed=false;button.isEnabled=false
+            assertEquals(android.graphics.Color.WHITE,pixel(button.background))
+            assertEquals(android.graphics.Color.DKGRAY,button.currentTextColor)
+            button.isEnabled=true;LibrarySurfaceStyle.action(button,primary=true)
+            assertEquals(android.graphics.Color.BLACK,pixel(button.background))
+        }
+    }
+
     @Test fun settingsLayoutInflatesWithResourceLabels() {
         instrumentation.runOnMainSync {
             val themed=ContextThemeWrapper(context,android.R.style.Theme_Material_Light_NoActionBar)
