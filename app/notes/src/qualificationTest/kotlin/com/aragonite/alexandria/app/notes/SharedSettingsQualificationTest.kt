@@ -90,6 +90,39 @@ class SharedSettingsQualificationTest {
         }
     }
 
+    @Test fun refreshWaitsForHardwareCommitAndCanStillBeCancelledAfterSubmission()=runBlocking<Unit> {
+        val store=owner();var scenario:ActivityScenario<SettingsQualificationActivity>?=null
+        val refresh=AfterDrawRefresh()
+        try {
+            ReaderHostQualificationSession.store=store
+            scenario=ActivityScenario.launch(SettingsQualificationActivity::class.java)
+            assertOneSettingsRefresh()
+            val page=SharedSettingsTestUi.page()
+            val result=CompletableDeferred<Boolean>()
+            var committed=false
+            withContext(Dispatchers.Main) {
+                assertTrue("This test must exercise the actual hardware renderer",page.isHardwareAccelerated)
+                refresh.request(page,{true}) {result.complete(committed)}
+                page.viewTreeObserver.registerFrameCommitCallback {committed=true}
+            }
+            assertTrue("Panel refresh must follow hardware submission, not just onDraw",withTimeout(15000) {result.await()})
+            val cancelledAtCommit=CompletableDeferred<Unit>()
+            var unwantedRefreshes=0
+            withContext(Dispatchers.Main) {
+                refresh.request(page,{true}) {unwantedRefreshes++}
+                page.viewTreeObserver.registerFrameCommitCallback {
+                    refresh.cancel();cancelledAtCommit.complete(Unit)
+                }
+            }
+            withTimeout(15000) {cancelledAtCommit.await()}
+            delay(300)
+            withContext(Dispatchers.Main) {assertEquals("An obsolete committed frame must not flash",0,unwantedRefreshes)}
+        } finally {
+            withContext(Dispatchers.Main) {refresh.cancel()}
+            scenario?.close();ReaderHostQualificationSession.store=null;store.shutdown()
+        }
+    }
+
     @Test fun everyOriginalSettingsControlHasAConnectedOrPlannedHome() {
         instrumentation.runOnMainSync {
             val legacy=android.view.LayoutInflater.from(android.view.ContextThemeWrapper(context,android.R.style.Theme_Material_Light_NoActionBar))

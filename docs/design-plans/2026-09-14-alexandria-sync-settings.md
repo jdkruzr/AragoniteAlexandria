@@ -125,3 +125,23 @@ No live-server enrollment, adoption, production activation, uninstall or data cl
 Expose transfer policy and sync history using their existing owner-bound services.
 Full Settings-to-disposable-server enrollment (including actual route changes), Viwoods
 qualification and backed-up live-server activation remain explicit integration gates.
+
+## Settings transition cleanup follow-up
+
+The light native button fill remains `#F2F2F2`; panels and inputs remain white.
+The user still reported ghosting, including Sync back to Settings, after section-ready
+refreshes were added. Both directions were requesting display-wide GC, but the shared
+`AfterDrawRefresh` helper's `OnDrawListener` plus `View.post` was not a hardware-render
+submission barrier. Hardware windows now wait for `registerFrameCommitCallback`, then
+the following animation frame boundary before calling the existing UI-only refresh.
+Software windows retain an after-draw fallback. Cancellation covers queued commit and
+animation callbacks; no additional pen surface, bitmap push or repeated flash is added.
+
+503 JVM tests and all 13 Settings native tests pass on the Go. The new hardware test
+checks submission ordering and cancellation after submission; existing tests cover one
+request per destination, Sync initial-load readiness, rapid navigation and reader/writer
+returns. Evidence: `committed-refresh-native.log` in the evidence directory above.
+Both real-renderer recovery tests also pass (`committed-refresh-recovery.log`).
+These checks prove callback ordering, not physical-panel cleanliness. User confirmation
+of Settings-to-Sync and Sync-to-Settings ghosting remains the visual acceptance gate;
+app-wide Compose/Web button shading has not been rolled out yet.
