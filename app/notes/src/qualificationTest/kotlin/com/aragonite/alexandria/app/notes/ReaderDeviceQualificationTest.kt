@@ -573,7 +573,12 @@ class ReaderDeviceQualificationTest {
             val before = history(id)
             StorageQualificationSession.store = first
             StorageQualificationSession.closeOnDestroy = true
-            shell("input keyevent 224"); shell("wm dismiss-keyguard")
+            // Handoff exercises owner/Activity teardown, not display control. Require the
+            // host to be awake/unlocked instead of acquiring accessibility just to wake it.
+            check(context.getSystemService(PowerManager::class.java).isInteractive &&
+                !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+                "Handoff requires an awake, unlocked device"
+            }
             activity = ActivityScenario.launch(Intent(context, StorageQualificationActivity::class.java))
             executor.execute { blocked.countDown(); check(release.await(10, TimeUnit.SECONDS)) }
             check(blocked.await(5, TimeUnit.SECONDS))

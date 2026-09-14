@@ -42,6 +42,9 @@ class BookTransfersQualificationTest {
                 activity.setContentView(ScrollView(activity).apply {addView(view,android.view.ViewGroup.LayoutParams((330*resources.displayMetrics.density).toInt(),-2))})
             }
             install();waitFor {view!!.initialContentReady && view!!.width>0}
+            // Optional evidence only; bounds/state assertions below always run. Firmware with
+            // its own UiAutomation service can capture externally through the host's SSH path.
+            if(InstrumentationRegistry.getArguments().getString("captureScreenshots")!="false")
             InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let {bitmap ->
                 try {java.io.File(context.cacheDir,"book-transfers-narrow.png").outputStream().use {bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}}
                 finally {bitmap.recycle()}

@@ -1,5 +1,15 @@
 # D23–D38: disposable Android storage, upgrade and HTTPS qualification
 
+Current Alexandria/Viwoods checkpoint: [D73](../../design-plans/2026-09-14-alexandria-viwoods-qualification.md).
+Historical commands below retain their original `com.forestnote` names. Current builds
+use `com.aragonite.alexandria.qualification[.test]`, native test classes under
+`com.aragonite.alexandria.app.notes`, and shared ink tests under
+`com.aragonite.alexandria.readerlab`; the current Node runner already uses these IDs.
+On firmware that owns UiAutomation, use `--phase-set awake` on an awake/unlocked device.
+This explicitly defers sleep/wake. For `BookTransfersQualificationTest`, optional
+screenshot evidence can be disabled with `-e captureScreenshots false`; no assertions
+are disabled. Do not disable vendor services to turn this into an apparent full pass.
+
 Returns to [D22's hardware handoff](../../design-plans/2026-09-12-forestread-android-foundation.md)
 and [the larger plan, item 3](../../design-plans/2026-09-12-forestread-progress-review.md#recommended-next-order).
 

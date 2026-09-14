@@ -1,0 +1,98 @@
+# D73 — integrated Viwoods qualification
+
+Return hook: [larger integration review](2026-09-12-forestread-progress-review.md),
+following [book transfers](2026-09-14-alexandria-book-transfers.md).
+
+## Device and isolation
+
+AiPaper Mini, Android 13, 1440 × 1920, Google WebView 101.0.4951.74.
+SSH/Termux on port 8022 and root package sessions install the separate
+`com.aragonite.alexandria.qualification` application and matching test package.
+Root is not an application dependency. No firmware service, accessibility setting,
+SELinux policy, original ForestNote installation or Reader Lab installation was changed.
+No production Server enrollment or data migration was performed.
+
+Product APK SHA-256 (unchanged from D72):
+`98e633ac10d56c64abc3cff4e2439ae17e4ff50a3c0bd20d77aa5ec24e60e142`.
+Test APK SHA-256:
+`e0ba4191fb52efc1b4150bbfdf8b84a3eb9d7ce71a342094ef7a3793971b2e8b`.
+Both use the existing qualification debug certificate. Test fixtures use fresh,
+isolated private databases, not the user's original library.
+
+Original `/sdcard/ForestNote/default.forestnote` main-file SHA-256 is unchanged
+before/after this automated pass:
+`9bba1adf3c726923f8d021abaa2e811710ef9210674b5dcb7f64aac0342dbf1c`.
+This is a main-file comparison, not a captured live-WAL backup.
+
+## Firmware automation boundary
+
+The installed firmware's `com.android.server.FocusMonitorService` registers itself
+as a UiAutomation service. Android rejects a second client with
+`UiAutomationService com.android.server.FocusMonitorService@…already registered!`.
+Root-launched instrumentation and `FLAG_DONT_USE_ACCESSIBILITY` both hit this guard.
+Read-only inspection of `/system/framework/services.jar` confirms this monitor also
+handles pen/focus and e-ink behavior. Temporarily unregistering it is a possible
+experiment, not an applied workaround or a basis for normal-firmware signoff.
+
+The handoff test now requires an awake/unlocked host instead of acquiring UiAutomation
+merely to wake it. All ownership, teardown, persistence and timing assertions remain.
+Book-transfer screenshots are optional with `-e captureScreenshots false`; geometry,
+state and retry assertions still run. Default screenshot behavior is unchanged.
+SSH `screencap` remains available for external evidence. Tests requiring an actual
+accessibility tree are deferred, not silently stripped of their assertions.
+
+## Verified automated results
+
+Evidence directory: `/home/jtd/.cache/alexandria-viwoods-S2S9Um/`.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Awake storage/recovery/ownership sequence | 21 phases passed, including restart proofs after intentional crashes | `/tmp/forestread-device-fVNsrZ/report.json` |
+| Shared ink surface, preview and worker checks | 25 tests passed | `native-ink.log` |
+| Integrated annotation edit/cancel/recreation, recognition update and renderer recovery | 4 tests passed | `reader-integration.log` |
+| Native Settings, sync form, transfers, resources, writer toolbar, Text menu and page transitions | 19 tests passed | `settings-writer.log` |
+| Annotation search/navigation, brush tile equivalence, paginated ink readback and recognition permission guard | 4 tests passed | `reader-browser-brushes.log` |
+| Host runner guards | 6 tests passed | `node --test docs/test-plans/forestread-device/run.test.mjs` |
+
+The 19-test batch selects the seven non-accessibility methods in
+`SharedSettingsQualificationTest`, then all tests in `BookTransfersQualificationTest`,
+`SharedSyncSettingsQualificationTest`, `SettingsResourcesQualificationTest`,
+`WriterToolbarQualificationTest`, `WriterTextMenuQualificationTest` and
+`WriterTransitionQualificationTest`, with `captureScreenshots=false`.
+The four reader follow-ups select `annotationBrowserReadsCurrentRecognitionAndNavigatesWithoutAuthoring`,
+`canonicalVisibleTilesMatchSharedSurfaceForEveryBrush`,
+`sharedInkIsPaginatedRenderedAndReopenedWithoutAuthoring` and
+`recognitionRejectsMissingConnectivityPermissionBeforeStartingTheSdk` in
+`ReaderAnnotationRenderingTest`.
+
+These are 52 passing instrumentation tests in addition to the 21 foundation phases.
+Injected input/fake-backend checks do not establish physical digitizer latency or
+glass cleanliness. Recognition fixtures do not establish an actual model download.
+The sync form uses controlled transport results, not a live Server connection.
+
+## Remaining gates and continuation
+
+The user drew one continuous Fountain stroke in Shared Ink Session Check and reported
+that it looked good. The status reached Saved In Shared Library with one stroke.
+After force-stopping only Alexandria and reopening Setup followed by the ink probe,
+the same unfinished session and its one stroke returned. Before/after screenshot
+canvases (1440 × 1920 images, excluding the top 152px of chrome) are pixel-identical.
+Evidence: `ink-before-reopen.png`, `ink-after-reopen.png`. The process changed from
+26891 to 27658; no finish/checkmark action was sent. Reopened physical-glass confirmation
+is pending; this pixel comparison does not establish panel ghosting.
+
+Integrated pencil preview, eraser, expanded regions, menu dismissal-only contact and
+Reader/Writer/Library/Settings ghosting remain human checks.
+Sleep/wake is explicitly deferred in the awake report; the existing sleep runners
+still require UiAutomation, including the manual-unlock variant. Full Compose
+accessibility-tree tests need a different execution strategy on this firmware.
+
+Continue with the separate interactive ink probe, then the integrated Reader/Writer
+surfaces. Retain the user's physical ink and observations as separate evidence.
+The probe remains open with the saved Fountain stroke. `ink-ready.png` records the
+initial blank state. ENote logs show the Alexandria UID using the vendor rendering path.
+Opening it also logged a 462 ms layout warning; steady-state pen latency is not yet
+measured, and cold attachment cost remains a follow-up if reproduced in the real editor.
+After this hardware checkpoint, resume sync history/reconciliation UI, full Settings
+enrollment against a disposable Server and whole-library backup/restore. Live-server
+activation remains a separate backed-up deployment gate.

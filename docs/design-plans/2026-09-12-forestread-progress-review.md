@@ -372,6 +372,10 @@ the headless result does not activate production integration.
    and explicit existing-job retry. It explains the current automatic-transfer policy;
    selective downloads/eviction are not implemented. History/reconciliation UI, real
    Settings-form enrollment and whole-library backup remain next.
+   **D73 Viwoods qualification:** [normal-firmware test boundary](2026-09-14-alexandria-viwoods-qualification.md)
+   records 21 awake foundation phases and 52 instrumentation checks on the Mini's
+   Android 13/WebView 101. Firmware owns the automation slot; physical ink/ghosting,
+   sleep/wake and accessibility-tree tests remain separate gates. No firmware changes.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale
