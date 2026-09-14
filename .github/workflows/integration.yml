@@ -21,10 +21,17 @@ jobs:
           repository: jdkruzr/vw_ink_sdk_unofficial
           ref: v0.2.0
           path: vw_ink_sdk_unofficial
+      - name: Read Verified Rhizome Revision
+        id: rhizome_pin
+        shell: bash
+        run: |
+          revision="$(< AragoniteAlexandria/gradle/rhizome-integration-revision.txt)"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: jdkruzr/rhizome
-          ref: 5b05030aabc6e14f38575a867d9b0cac3b50bc13
+          ref: ${{ steps.rhizome_pin.outputs.revision }}
           path: rhizome
       - uses: actions/setup-java@v4
         with:
