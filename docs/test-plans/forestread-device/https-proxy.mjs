@@ -7,8 +7,9 @@ export const fixtureAdmin='Basic '+Buffer.from('assetlab:assetlab').toString('ba
 export const labAccount='forestread-disposable';
 const equal=(a,b)=>typeof a==='string' && Buffer.byteLength(a)===Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a),Buffer.from(b));
 
-export function createEnrollmentProxy({prefix,password,upstream,suppressFirst=true,mixed=false,assets=false}) {
+export function createEnrollmentProxy({prefix,password,upstream,suppressFirst=true,mixed=false,assets=false,maxOps=2}) {
     if(!/^\/[a-f0-9]{64}$/.test(prefix) || !/^[a-f0-9]{64}$/.test(password)) throw Error('Random test authority required');
+    if(![2,500].includes(maxOps)) throw Error('Explicit fixture row limit required');
     const approval='Basic '+Buffer.from(`${labAccount}:${password}`).toString('base64');
     const evidence={enrollments:[],capabilities:[],rows:[],assets:[],suppressed:0,rejected:0};
     let requests=0;
@@ -41,7 +42,7 @@ export function createEnrollmentProxy({prefix,password,upstream,suppressFirst=tr
             } else if(!rows && body) return end(400);
             if(rows) {
                 try {value=JSON.parse(body);} catch {return end(400);}
-                if(!Array.isArray(value?.ops) || value.ops.length>2) return end(413);
+                if(!Array.isArray(value?.ops) || value.ops.length>maxOps) return end(413);
             }
             const base=upstream();
             if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) throw Error('Loopback fixture required');

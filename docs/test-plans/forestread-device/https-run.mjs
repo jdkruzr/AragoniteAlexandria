@@ -26,7 +26,8 @@ export function options(args) {
     return {[args[0]==='--ssh'?'ssh':'serial']:args[1],ub:resolve(args[3]),route:args[5]??'direct'};
 }
 
-export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,foreground=false,library=false,renderer=false,annotations=false,settings=false}) {
+export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,foreground=false,library=false,renderer=false,annotations=false,settings=false,activation=false}) {
+    assert.ok(!activation || settings,'Activation qualification requires the real Settings form');
     assert.ok(!ssh || (settings && route==='direct'),'SSH is supported by direct Settings-form qualification only');
     assert.ok(!settings || (mixed && !book && !foreground && route==='direct'),'Settings qualification uses direct-network metadata-only phases');
     assert.ok(!book || mixed,'Assets require explicit mixed mode');
@@ -41,7 +42,7 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
     const watchdog=setTimeout(interrupt,10*60_000);
     const report={version:1,status:'running',runId:`tls_${Date.now()}`,invocation:randomUUID(),phases:[],
         tls:'Android default trust to Cloudflare edge; encrypted tunnel; narrow loopback proxy to disposable UB',
-        route,mixed,assets:!!book,foreground,library,renderer,annotations,settings,deviceTransport:ssh?'ssh':'adb',productionActivated:false,started:new Date().toISOString()};
+        route,mixed,assets:!!book||activation,foreground,library,renderer,annotations,settings,activation,deviceTransport:ssh?'ssh':'adb',productionActivated:false,started:new Date().toISOString()};
     const reversePorts=[];
     const redactions=[];
     const command=async(cmd,args,cwd,timeout=60_000)=>{
@@ -121,6 +122,13 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
         report.fnRevision=(await command('git',['rev-parse','HEAD'],root)).trim();
         report.sources={};
         for(const file of ['app/notes/build.gradle.kts','app/notes/src/qualification/AndroidManifest.xml','app/notes/src/qualificationNetwork/AndroidManifest.xml',
+            ...(activation?['docs/test-plans/forestread-device/activation-run.mjs',
+                'app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/ActivationEnrollmentQualificationTest.kt',
+                'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/ImportedRecoveryActivation.kt',
+                'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/QualificationSetupController.kt',
+                'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/ImportedRecoveryView.kt',
+                'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/LibraryRecoveryCoordinator.kt',
+                'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/SharedLibraryBackups.kt']:[]),
             ...(settings?['docs/test-plans/forestread-device/settings-run.mjs',
                 'app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/SettingsEnrollmentQualificationTest.kt',
                 'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/SharedSyncSettingsEditor.kt',
@@ -169,7 +177,8 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
         let host=await fixture();
         const prefix='/'+randomBytes(32).toString('hex');const password=randomBytes(32).toString('hex');
         redactions.push(prefix,password);
-        const proxy=createEnrollmentProxy({prefix,password,upstream:()=>origin,mixed,assets:!!book,suppressFirst:!mixed||settings});
+        const proxy=createEnrollmentProxy({prefix,password,upstream:()=>origin,mixed,assets:!!book||activation,
+            suppressFirst:!activation&&(!mixed||settings),maxOps:activation?500:2});
         const proxyPort=await listen(proxy.server);servers.push(proxy.server);report.proxy=proxy.evidence;
         // A valid-for-IP but untrusted one-day certificate; never installed in Android's trust store.
         await command('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=ForestRead Disposable',
@@ -211,10 +220,10 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
         }
         const registry=async()=>JSON.parse(await command('sqlite3',['-readonly','-json',db,
             'SELECT site_id,token_hash,revoked FROM sync_device_identity ORDER BY site_id']));
-        for(const phase of (settings?['settings-seed','settings-reopen','settings-revoked']:book?[foreground?'foreground-seed':'assets-seed','assets-pull','assets-reopen','assets-revoked']:mixed?['mixed-seed','mixed-pull','mixed-reopen','mixed-revoked']:
+        for(const phase of (activation?['activation-seed','activation-prepare','activation-pull','activation-reopen']:settings?['settings-seed','settings-reopen','settings-revoked']:book?[foreground?'foreground-seed':'assets-seed','assets-pull','assets-reopen','assets-revoked']:mixed?['mixed-seed','mixed-pull','mixed-reopen','mixed-revoked']:
             ['https-refusal','https-seed','https-verify','https-confirmed','https-revoked'])) {
             abort.signal.throwIfAborted();
-            if(phase==='https-verify' || phase==='mixed-pull' || phase==='assets-pull' || phase==='assets-reopen' || phase==='settings-reopen') {
+            if(phase==='activation-pull' || phase==='https-verify' || phase==='mixed-pull' || phase==='assets-pull' || phase==='assets-reopen' || phase==='settings-reopen') {
                 report.committedBeforeRetry=await registry();assert.equal(report.committedBeforeRetry.length,phase==='assets-reopen'?2:1);
                 await host.stop();host=await fixture();assert.deepEqual(await registry(),report.committedBeforeRetry);
                 report.serverRestartPreservedBinding=true;
@@ -228,7 +237,7 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
             }
             await adb(['shell','am','force-stop',target]);
             console.log(`HTTPS device qualification: ${phase}`);
-            const output=await adb(['shell','am','instrument','-w','-r','-e','class',settings?'com.aragonite.alexandria.app.notes.SettingsEnrollmentQualificationTest':'com.aragonite.alexandria.app.notes.ReaderDeviceQualificationTest',
+            const output=await adb(['shell','am','instrument','-w','-r','-e','class',activation?'com.aragonite.alexandria.app.notes.ActivationEnrollmentQualificationTest':settings?'com.aragonite.alexandria.app.notes.SettingsEnrollmentQualificationTest':'com.aragonite.alexandria.app.notes.ReaderDeviceQualificationTest',
                 '-e','runId',report.runId,'-e','invocation',report.invocation,'-e','phase',phase,
                 '-e','httpsServer',publicUrl+prefix,'-e','httpsPassword',password,
                 ...(book?['-e','bookHash',report.book.sha256]:[]),
@@ -240,6 +249,32 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
             await writeFile(join(dir,phase+'.log'),output.replaceAll(password,'<redacted>').replaceAll(prefix,'/<redacted>'),{flag:'wx',mode:0o600});
             const status=passed({code:0,output})?'passed':'failed';report.phases.push({phase,status});
             assert.equal(status,'passed',`${phase} failed; see local evidence`);
+            if(activation) {
+                const ids=Object.fromEntries(['shared','stranded','fresh','book'].map(key=> {
+                    const value=output.match(new RegExp(`activation_${key}=([A-Za-z0-9]+)`))?.[1];
+                    assert.match(value??'',key==='book'?/^[a-f0-9]{64}$/:/^[0-9A-HJKMNP-TV-Z]{26}$/);
+                    return [key,value];
+                }));
+                if(report.activationIds) assert.deepEqual(ids,report.activationIds);else report.activationIds=ids;
+                const ops=JSON.parse(await command('sqlite3',['-readonly','-json',db,
+                    'SELECT seq,site_id,op_seq,table_name,pk,payload FROM sync_ops ORDER BY seq']) || '[]');
+                const strokes=JSON.parse(await command('sqlite3',['-readonly','-json',db,
+                    'SELECT id,lww_site_id FROM fn_stroke ORDER BY id']) || '[]');
+                report.phases.at(-1).operations=ops;report.phases.at(-1).strokes=strokes;
+                assert.ok(!JSON.stringify(ops).includes(ids.stranded),'Archived offline edit reached the server');
+                assert.deepEqual(strokes.map(x=>x.id).sort(),(phase==='activation-reopen'?[ids.shared,ids.fresh]:[ids.shared]).sort());
+                assert.ok(ops.some(x=>x.table_name==='reader_book' && x.pk===ids.book),'Book metadata absent');
+                assert.equal(ops.length,phase==='activation-reopen'?5:4,'Expected every synthetic operation to be accepted');
+                if(['activation-prepare','activation-pull'].includes(phase))
+                    assert.deepEqual(ops,report.phases[0].operations,'Recovery or pull reauthored history');
+                const pid=output.match(/activation_pid=(\d+)/)?.[1];assert.ok(pid);report.phases.at(-1).pid=pid;
+                if(phase==='activation-reopen') {
+                    assert.deepEqual(ops.slice(0,-1),report.phases[0].operations);
+                    assert.equal(ops.at(-1).site_id,proxy.evidence.enrollments.at(-1).site);
+                    assert.equal(ops.at(-1).table_name,'stroke');
+                    assert.equal(ops.at(-1).pk,ids.fresh);
+                }
+            }
             if(book) {
                 const chunks=proxy.evidence.assets.filter(x=>x.kind==='chunk');
                 report.phases.at(-1).uploads=chunks.filter(x=>x.method==='PUT' && x.status===204).map(x=>x.index);
@@ -249,7 +284,21 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
             }
         }
         if(!settings) {assert.equal(untrustedHttpRequests,0,'Untrusted endpoint received HTTP authority');report.untrustedHttpRequests=untrustedHttpRequests;}
-        if(settings) {
+        if(activation) {
+            assert.equal(new Set(report.phases.map(x=>x.pid)).size,4);
+            assert.equal(proxy.evidence.suppressed,0);
+            assert.deepEqual(proxy.evidence.enrollments.map(x=>x.status),[204,204]);
+            assert.equal(new Set(proxy.evidence.enrollments.map(x=>x.site)).size,2);
+            assert.equal(new Set(proxy.evidence.enrollments.map(x=>x.hash)).size,2);
+            assert.ok(proxy.evidence.rows.length>=3);
+            assert.ok(proxy.evidence.rows.every(x=>x.status===200 && x.count<=500));
+            const chunks=proxy.evidence.assets.filter(x=>x.kind==='chunk');
+            assert.ok(chunks.every(x=>x.asset===report.activationIds.book));
+            assert.ok(chunks.some(x=>x.method==='PUT' && x.status===204));
+            assert.ok(chunks.some(x=>x.method==='GET' && x.status===200));
+            report.finalRegistry=await registry();assert.equal(report.finalRegistry.length,2);
+            assert.ok(report.finalRegistry.every(x=>x.revoked===0));
+        } else if(settings) {
             assert.equal(proxy.evidence.suppressed,1);
             assert.deepEqual(proxy.evidence.enrollments.map(x=>x.status),[204,204]);
             assert.equal(new Set(proxy.evidence.enrollments.map(x=>x.site+':'+x.hash)).size,1);

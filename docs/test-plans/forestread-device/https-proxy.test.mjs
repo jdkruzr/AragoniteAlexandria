@@ -68,6 +68,24 @@ test('mixed route is opt-in, bounded and device-token-only; capabilities and row
     } finally {await close(p.server);await close(upstream);}
 });
 
+test('activation mode accepts normal 500-op batches without relaxing body or authority bounds',async()=>{
+    let calls=0;
+    const upstream=http.createServer((req,res)=>{calls++;req.resume();res.writeHead(200);res.end('{}');});
+    const port=await listen(upstream);
+    assert.throws(()=>createEnrollmentProxy({prefix,password,upstream:()=>'',maxOps:501}));
+    const p=createEnrollmentProxy({prefix,password,upstream:()=>`http://127.0.0.1:${port}`,mixed:true,maxOps:500});
+    const url=`http://127.0.0.1:${await listen(p.server)}${prefix}/sync/v1`;
+    const post=(ops,authorization='Bearer fn-device-v1_'+'d'.repeat(64))=>fetch(url,{method:'POST',
+        headers:{Authorization:authorization,'X-Rhizome-Bounded-Rows':'1'},body:JSON.stringify({site_id:enrollment.site_id,ops})});
+    try {
+        assert.equal((await post(Array(500).fill({}))).status,200);
+        assert.equal((await post(Array(501).fill({}))).status,413);
+        assert.equal((await post([{text:'x'.repeat(65536)}])).status,413);
+        assert.equal((await post([],auth)).status,401);
+        assert.equal(calls,1);
+    } finally {await close(p.server);await close(upstream);}
+});
+
 test('network opt-in changes only Internet and connectivity-state permissions; runner requires explicit device and UB repository',async()=>{
     const read=part=>readFile(new URL(`../../../app/notes/src/${part}/AndroidManifest.xml`,import.meta.url),'utf8');
     const offline=await read('qualification');const network=await read('qualificationNetwork');

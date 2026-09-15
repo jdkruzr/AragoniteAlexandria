@@ -407,6 +407,15 @@ the headless result does not activate production integration.
    format tests, six native backup/activation checks and four separate restart phases pass.
    Neither historical content merging nor automatic enrollment is implied. Next: combined
    activation/enrollment/pull qualification, then historical/offline content recovery design.
+   **D78 combined activation qualification:** [real form and server-pull gate](2026-09-14-alexandria-activation-enrollment.md)
+   passes four separate Mini processes, server restart, mixed writer/EPUB pull, new-replica
+   authorship and unchanged archived offline work. All 29 source hashes match; 13 host
+   tests pass. The user authorized temporary Mini DNS switches for these tests; exact
+   prior settings were restored afterward. No application correction or live activation.
+   **D79 recovery design (proposed):** [offline content access and recovered copies](2026-09-14-alexandria-offline-recovery-design.md)
+   separates read-only archive access from an explicit content-copy operation. Editable
+   restoration policy needs a user decision before implementation; old journals and
+   session ownership must never be resumed or relabeled.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale

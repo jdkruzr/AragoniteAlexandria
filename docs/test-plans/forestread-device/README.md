@@ -618,3 +618,17 @@ Cloudflare Private DNS. Both prior absent DNS keys were restored afterward and v
 the existing opportunistic default was never changed. No production Server/library
 activation and no product-code correction. See D75 for artifact hashes and the failed
 original-resolver run, which is explicitly not counted as a pass.
+
+## D78: imported recovery through enrollment and pull
+
+Use `activation-run.mjs` with the same SSH/serial and UB arguments as D75. It exercises
+four separate processes: sync writer ink and an actual tiny EPUB, preserve a later offline
+edit through explicit recovery, enroll/pull into the empty replacement, then reopen and
+author one new stroke. The harness checks server operation history and native tests check
+archive hashes, fresh identity/credentials and byte-verified reading input. Direct device
+DNS is required; the runner never changes network settings. See the
+[D78 plan and verified evidence](../../design-plans/2026-09-14-alexandria-activation-enrollment.md).
+Mini result: **4/4**, `/tmp/forestread-https-mQGEMN/report.json`; all 29 source hashes match.
+The user grants temporary Mini DNS switching for these tests; the exact previous state
+must still be restored afterward. This successful run used Cloudflare Private DNS and
+restored both previously absent keys. No application-code or live-server changes.
