@@ -401,6 +401,12 @@ the headless result does not activate production integration.
    four new Mini native checks pass. Writable recovery is explicitly not connected; next is
    deliberate archive selection and D21's separate fresh-replica recovery path, with historical
    unsynced edits retained. Legacy backup migration and production activation remain gated.
+   **D77 imported recovery activation:** [explicit preparation and selection](2026-09-14-alexandria-imported-backup-activation.md)
+   connects imported-copy review, durable intent, separate current-library preservation,
+   fresh-replica preparation, explicit selection and Sync Settings handoff. 514 app + 309
+   format tests, six native backup/activation checks and four separate restart phases pass.
+   Neither historical content merging nor automatic enrollment is implied. Next: combined
+   activation/enrollment/pull qualification, then historical/offline content recovery design.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale

@@ -121,10 +121,12 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                 label(R.string.library_backup_recovery_detail,parent=recovery)
                 val load=actionIn(recovery,R.string.library_backup_import,"backupImport") {onBackupDocument?.invoke(false)}
                 val inspect=actionIn(recovery,R.string.library_backup_inspect,"backupInspect") {backups?.inspect()}
+                val activate=onRecovery?.let {actionIn(recovery,R.string.import_activation_open,"backupActivate",it)}
                 val status=label(R.string.library_backup_idle,"backupStatus")
                 val summary=label(R.string.library_backup_no_inspection,"backupSummary")
                 backups?.let {controller -> job=scope.launch {controller.state.collect {state ->
                     listOf(save,load,inspect).forEach {it.isEnabled=!state.busy}
+                    activate?.isEnabled=!state.busy
                     findViewById<Button>(R.id.btn_settings_back).isEnabled=!state.busy
                     status.setText(state.message)
                     summary.text=state.inspection?.let {context.getString(R.string.library_backup_summary,

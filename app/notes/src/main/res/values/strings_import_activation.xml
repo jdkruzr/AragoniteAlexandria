@@ -1,0 +1,17 @@
+<resources>
+    <string name="import_activation_title">Recover From An Imported Backup</string>
+    <string name="import_activation_description">Choose a verified recovery copy imported in Settings → Data And Storage. Review its counts before preparing a replacement replica.</string>
+    <string name="import_activation_refresh">Refresh Recovery Copies</string>
+    <string name="import_activation_choose">Choose Recovery Copy</string>
+    <string name="import_activation_copy">%1$s · %2$d KiB · %3$s</string>
+    <string name="import_activation_none">No recovery copy selected.</string>
+    <string name="import_activation_warning">This prepares an EMPTY working library with a fresh device identity. Your current library is archived separately; the chosen backup and its unsynced edits remain read-only. After switching, enroll through Sync Settings and enable sync to retrieve server content. Work absent from the server is preserved, not merged. Keep an off-device backup.</string>
+    <string name="import_activation_consent">I understand: this does not load or merge the backup’s content into the fresh library.</string>
+    <string name="import_activation_prepare">Preserve Current Library And Prepare</string>
+    <string name="import_activation_select">Switch To The Fresh Library</string>
+    <string name="import_activation_pending">Imported-backup recovery is pending. Resume preparation; the old working library will not be reopened automatically.</string>
+    <string name="import_activation_prepared">Both recovery sources are preserved. The new empty replica is ready. Switching is a separate action; no enrollment or sync has started.</string>
+    <string name="import_activation_selected">Fresh replica selected. Open Sync Settings to enroll and retrieve server content. Historical unsynced work remains preserved separately and has not been merged.</string>
+    <string name="import_activation_open">Recover A Library</string>
+    <string name="import_activation_sync">Open Sync Settings</string>
+</resources>

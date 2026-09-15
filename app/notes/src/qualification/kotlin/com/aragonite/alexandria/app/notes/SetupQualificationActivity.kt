@@ -9,14 +9,20 @@ import android.content.Intent
 import com.aragonite.alexandria.app.notes.recovery.*
 import com.aragonite.alexandria.core.reader.LibraryRecoveryPolicy.Reason
 import kotlinx.coroutines.*
+import com.aragonite.alexandria.core.ink.BackendDetector
+import com.aragonite.alexandria.core.ink.InkBackend
 
 /** Debug-package launcher only. The production MainActivity remains disabled here. */
 class SetupQualificationActivity: Activity() {
     private val ui=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private lateinit var view:LibrarySetupView
+    private var backend:InkBackend?=null
+    private var resumed=false
+    private val frameRefresh=AfterDrawRefresh()
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
         check(packageName=="com.aragonite.alexandria.qualification")
+        backend=BackendDetector.detect(this).backend
         val host=SetupQualificationSession.host ?: QualificationSetupController(applicationContext,"interactive").also {SetupQualificationSession.host=it}
         view=LibrarySetupView(this,host)
         state?.getString("reason")?.let {saved->runCatching {view.selectedReason=Reason.valueOf(saved)}}
@@ -24,14 +30,38 @@ class SetupQualificationActivity: Activity() {
             setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,ReaderHostQualificationActivity::class.java))}}
         val ink=Button(this).apply {text="Shared Ink Session Check";isEnabled=false
             setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,ReaderInkQualificationActivity::class.java))}}
+        val imports=ImportedRecoveryView(this,host)
+        val sync=Button(this).apply {
+            setText(R.string.import_activation_sync);tag="setupOpenSync";LibrarySurfaceStyle.action(this);isEnabled=false
+            setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,SettingsQualificationActivity::class.java)
+                .putExtra(SettingsQualificationActivity.OPEN_SYNC,true))}
+        }
         setContentView(LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL;setBackgroundColor(android.graphics.Color.WHITE)
-            addView(reader);addView(ink);addView(ScrollView(this@SetupQualificationActivity).apply {addView(view)})
+            addView(reader);addView(ink);addView(sync);addView(ScrollView(this@SetupQualificationActivity).apply {
+                addView(LinearLayout(this@SetupQualificationActivity).apply {orientation=LinearLayout.VERTICAL;addView(imports);addView(view)})
+            })
         })
-        ui.launch {host.state.collect {view.render(it);reader.isEnabled=it.status in setOf(SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED);ink.isEnabled=reader.isEnabled}}
+        ui.launch {host.state.collect {
+            view.render(it);imports.render(it,host.imports.value)
+            reader.isEnabled=it.status in setOf(SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED);ink.isEnabled=reader.isEnabled;sync.isEnabled=reader.isEnabled
+        }}
+        ui.launch {host.imports.collect {imports.render(host.state.value,it)}}
     }
     override fun onSaveInstanceState(out:Bundle) {out.putString("reason",view.selectedReason.name);super.onSaveInstanceState(out)}
-    override fun onDestroy() {ui.cancel();super.onDestroy()}
+    private fun refreshAfterDraw() {
+        if(!resumed) return
+        val content=findViewById<android.view.View>(android.R.id.content)
+        frameRefresh.request(content,{resumed && hasWindowFocus() && !isFinishing && !isDestroyed &&
+            SetupQualificationSession.host?.state?.value?.busy!=true}) {backend?.refreshUiFrame(it)}
+    }
+    override fun onWindowFocusChanged(hasFocus:Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if(hasFocus) refreshAfterDraw() else frameRefresh.cancel()
+    }
+    override fun onResume() {super.onResume();resumed=true;refreshAfterDraw()}
+    override fun onPause() {resumed=false;frameRefresh.cancel();super.onPause()}
+    override fun onDestroy() {frameRefresh.cancel();backend?.release();ui.cancel();super.onDestroy()}
 }
 
 internal object SetupQualificationSession {

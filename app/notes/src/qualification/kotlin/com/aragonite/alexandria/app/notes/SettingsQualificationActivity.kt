@@ -33,7 +33,7 @@ class SettingsQualificationActivity:Activity() {
                 .putExtra(ReaderHostQualificationActivity.RETURN_TO_SETUP,true)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
-        }) else null,saved?.getBundle("settings"),onSectionReady={
+        }) else null,saved?.getBundle("settings") ?: if(intent.getBooleanExtra(OPEN_SYNC,false)) Bundle().apply {putString("section","SYNC")} else null,onSectionReady={
             // Invalidate any old section's pending draw; refresh only the new destination.
             frameRefresh.cancel();refreshAfterDraw()
         },backups=backups,onBackupDocument={export ->
@@ -75,5 +75,5 @@ class SettingsQualificationActivity:Activity() {
     @Deprecated("Settings owns section back navigation")
     override fun onBackPressed() {page?.back() ?: finish()}
     override fun onDestroy() {frameRefresh.cancel();page?.close();backend?.release();super.onDestroy()}
-    private companion object {const val BACKUP_EXPORT=9101;const val BACKUP_IMPORT=9102}
+    companion object {const val OPEN_SYNC="openSyncSettings";private const val BACKUP_EXPORT=9101;private const val BACKUP_IMPORT=9102}
 }

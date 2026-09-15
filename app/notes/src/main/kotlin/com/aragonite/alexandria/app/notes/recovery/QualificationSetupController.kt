@@ -4,6 +4,7 @@ import android.content.Context
 import com.aragonite.alexandria.app.notes.NotebookStore
 import com.aragonite.alexandria.app.notes.StorageOwnerQueue
 import com.aragonite.alexandria.app.notes.R
+import com.aragonite.alexandria.app.notes.SharedLibraryBackups
 import com.aragonite.alexandria.app.notes.caldav.*
 import com.aragonite.alexandria.core.format.NotebookRepository
 import com.aragonite.alexandria.core.reader.LibraryRecoveryPolicy.Reason
@@ -17,6 +18,9 @@ import java.security.MessageDigest
  * renderer; it cannot cancel a publication or create a competing database owner.
  * No network, automatic enrollment, restore, merge or external-storage access. */
 internal class QualificationSetupController(context: Context, private val workspace: String): LibrarySetupActions {
+    /** Qualification diagnostics only; never included in display state or saved settings. */
+    @Volatile internal var lastFailure:Exception?=null
+        private set
     private val app=context.applicationContext
     private val main=android.os.Handler(android.os.Looper.getMainLooper())
     private val owner=StorageOwnerQueue()
@@ -30,6 +34,14 @@ internal class QualificationSetupController(context: Context, private val worksp
     private var pendingReason: Reason?=null
     private var prepared: RecoveryFiles.Prepared?=null
     private var archive: File?=null
+    private var importedRequest:ImportedRecoveryActivation.Request?=null
+    private var reviewedHash:String?=null
+    internal data class Imports(val copies:List<SharedLibraryBackups.Copy> = emptyList(),val chosen:String?=null,
+        val inspection:RecoveryInspection?=null,val pending:Boolean=false)
+    private val imported=MutableStateFlow(Imports())
+    val imports=imported.asStateFlow()
+    private fun backups()=SharedLibraryBackups(File(app.filesDir,"library-backups"))
+    private fun activation()=ImportedRecoveryActivation(backend(),workspace,backups(),service(),selections())
     private val initialId get()="setup-$workspace"
     private fun text(id:Int)=app.getString(id)
     private fun backend()=EncryptedPrefsCredentialsBackend(app)
@@ -39,7 +51,7 @@ internal class QualificationSetupController(context: Context, private val worksp
     init {
         check(app.packageName=="com.aragonite.alexandria.qualification")
         require(workspace.matches(Regex("[A-Za-z0-9_-]{1,40}")))
-        scope.launch {loadSafely()}
+        scope.launch {loadSafely();runCatching {imported.value=imported.value.copy(copies=backups().copies())}}
     }
 
     private suspend fun closeActive() {active?.shutdown();active=null}
@@ -49,7 +61,7 @@ internal class QualificationSetupController(context: Context, private val worksp
     }
     private suspend fun loadSafely() {
         try {load()} catch(_: CancellationException) {throw CancellationException()}
-        catch(_: Exception) {mutable.value=LibrarySetupState(SetupStatus.STOPPED,
+        catch(e: Exception) {lastFailure=e;mutable.value=LibrarySetupState(SetupStatus.STOPPED,
             text(R.string.setup_not_opened),archiveAvailable=archive?.isFile==true)}
     }
 
@@ -65,6 +77,15 @@ internal class QualificationSetupController(context: Context, private val worksp
         source=if(selected==null) app.getDatabasePath("reader-qualification-$initialId.db").canonicalFile
             else service().inspectSelectedFile(selected)
         val file=checkNotNull(source)
+        importedRequest=activation().pending(selected)
+        importedRequest?.let {request ->
+            check(request.current==file.canonicalPath) {"Pending recovery belongs to another current library"}
+            val verified=activation().verify(request)
+            reviewedHash=request.hash
+            imported.value=imported.value.copy(chosen=request.copy,inspection=verified.inspection,pending=true)
+            mutable.value=LibrarySetupState(SetupStatus.PREPARATION_PENDING,text(R.string.import_activation_pending))
+            return
+        }
         if(!file.exists()) {
             check(selected==null)
             mutable.value=LibrarySetupState(SetupStatus.EMPTY,text(R.string.setup_empty))
@@ -119,7 +140,7 @@ internal class QualificationSetupController(context: Context, private val worksp
         mutable.value=before.copy(status=SetupStatus.BUSY,detail=message)
         scope.launch {
             try {body()} catch(_: CancellationException) {throw CancellationException()}
-            catch(_: Exception) {mutable.value=before.copy(status=SetupStatus.STOPPED,
+            catch(e: Exception) {lastFailure=e;mutable.value=before.copy(status=SetupStatus.STOPPED,
                 detail=text(R.string.setup_stopped),archiveAvailable=archive?.isFile==true)}
         }
     }
@@ -135,6 +156,7 @@ internal class QualificationSetupController(context: Context, private val worksp
         load()
     }
     override fun prepare(reason: Reason)=action({it.canPrepare || it.canResume},text(R.string.setup_preparing)) {
+        importedRequest?.let {request -> prepareImported(request);return@action}
         val chosen=pendingReason ?: reason
         val old=active;active=null
         prepared=service().prepare(checkNotNull(source),checkNotNull(attempt),chosen,old)
@@ -145,6 +167,13 @@ internal class QualificationSetupController(context: Context, private val worksp
             prepared!!.identity.libraryId,true)
     }
     override fun useFresh()=action({it.canSwitch},text(R.string.setup_selecting)) {
+        importedRequest?.let {request ->
+            activation().select(request,checkNotNull(prepared))
+            prepared=null;importedRequest=null;imported.value=imported.value.copy(pending=false)
+            load()
+            mutable.value=mutable.value.copy(detail=text(R.string.import_activation_selected))
+            return@action
+        }
         val old=active;active=null
         service().select(selections(),choice,checkNotNull(prepared),old)
         prepared=null;pendingReason=null;archive=null
@@ -158,5 +187,33 @@ internal class QualificationSetupController(context: Context, private val worksp
             result.inspection.books.count {it.complete},result.inspection.books.size)
         mutable.value=before.copy(detail=detail,identity=result.inspection.identity?.libraryId.orEmpty())
       }
+    }
+    fun refreshCopies() {
+        val before=state.value
+        action({!it.busy},text(R.string.setup_inspecting)) {
+            imported.value=imported.value.copy(copies=backups().copies())
+            mutable.value=before
+        }
+    }
+    fun chooseCopy(name:String) {
+        val before=state.value
+        action({importedRequest==null && it.status in setOf(SetupStatus.EMPTY,SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED)},text(R.string.setup_inspecting)) {
+            val verified=backups().inspect(name)
+            reviewedHash=RecoveryFiles.digest(verified.file)
+            imported.value=imported.value.copy(chosen=name,inspection=verified.inspection)
+            mutable.value=before
+        }
+    }
+    fun prepareChosenCopy()=action({imported.value.chosen!=null && importedRequest==null &&
+        it.status in setOf(SetupStatus.EMPTY,SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED)},text(R.string.setup_preparing)) {
+        val request=activation().begin(checkNotNull(source),checkNotNull(imported.value.chosen),choice,checkNotNull(reviewedHash))
+        importedRequest=request
+        imported.value=imported.value.copy(pending=true)
+        prepareImported(request)
+    }
+    private suspend fun prepareImported(request:ImportedRecoveryActivation.Request) {
+        prepared=activation().prepare(request,active)
+        active=null;archive=prepared!!.archive.file
+        mutable.value=LibrarySetupState(SetupStatus.PREPARED,text(R.string.import_activation_prepared),prepared!!.identity.libraryId,true)
     }
 }

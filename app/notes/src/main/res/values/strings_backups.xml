@@ -1,6 +1,6 @@
 <resources>
-    <string name="library_backup_activation_title">Activate Recovered Content</string>
-    <string name="library_backup_activation_detail">Backup export and read-only import are available above. Choosing a recovered library, enrolling a fresh replica, and recovering edits absent from the server still need an explicit recovery workflow. Historical device identities must not become writable again.</string>
+    <string name="library_backup_activation_title">Recover Historical Unsynced Edits</string>
+    <string name="library_backup_activation_detail">Recover A Library prepares a fresh, empty replica and preserves both recovery sources. Sync enrollment retrieves server content. Merging historical edits absent from the server and offline content recovery are not connected yet.</string>
     <string name="library_backup_description">Portable backups include the shared reading and writing database. They are not encrypted; choose a safe destination.</string>
     <string name="library_backup_export_section">Save A Backup</string>
     <string name="library_backup_export">Export Library Backup</string>
@@ -8,7 +8,7 @@
     <string name="library_backup_recovery_section">Verify A Recovery Copy</string>
     <string name="library_backup_import">Import Backup For Recovery</string>
     <string name="library_backup_inspect">Inspect Latest Recovery Copy</string>
-    <string name="library_backup_recovery_detail">Import verifies an Alexandria backup and preserves its database read-only on this tablet. It does not replace your current library, enable sync, or reuse the old device identity. Selecting recovered content and recovering unsynced edits are not connected yet. Keep the original backup; private recovery copies do not survive uninstall.</string>
+    <string name="library_backup_recovery_detail">Import verifies an Alexandria backup and preserves its database read-only on this tablet. It does not replace your current library, enable sync, or reuse the old device identity. Recover A Library opens the explicit fresh-replica workflow. Keep the original backup; private recovery copies do not survive uninstall.</string>
     <string name="library_backup_idle">Choose a destination to export, or a backup to verify.</string>
     <string name="library_backup_working">Checking and copying the library… Please keep Alexandria open.</string>
     <string name="library_backup_exported">Backup written. Keep this file somewhere other than this device.</string>
