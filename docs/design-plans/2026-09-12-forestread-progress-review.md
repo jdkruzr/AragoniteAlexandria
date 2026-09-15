@@ -394,6 +394,13 @@ the headless result does not activate production integration.
    required user-approved temporary Cloudflare Private DNS; the exact prior DNS state
    was restored and verified afterward. All 22 source hashes match; no product-code
    correction or live-server activation. Next: whole-library backup/restore.
+   **D76 backup first slice:** [portable archives and recovery import](2026-09-14-alexandria-library-backups.md)
+   connects whole-library streaming export and verified read-only import to Settings → Data.
+   It excludes private credentials, reports incomplete book bytes, preserves original identity/history
+   for inspection only, and never replaces the current library. 511 app + 309 format tests and
+   four new Mini native checks pass. Writable recovery is explicitly not connected; next is
+   deliberate archive selection and D21's separate fresh-replica recovery path, with historical
+   unsynced edits retained. Legacy backup migration and production activation remain gated.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale

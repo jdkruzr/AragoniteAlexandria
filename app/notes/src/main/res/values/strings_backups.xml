@@ -1,0 +1,20 @@
+<resources>
+    <string name="library_backup_activation_title">Activate Recovered Content</string>
+    <string name="library_backup_activation_detail">Backup export and read-only import are available above. Choosing a recovered library, enrolling a fresh replica, and recovering edits absent from the server still need an explicit recovery workflow. Historical device identities must not become writable again.</string>
+    <string name="library_backup_description">Portable backups include the shared reading and writing database. They are not encrypted; choose a safe destination.</string>
+    <string name="library_backup_export_section">Save A Backup</string>
+    <string name="library_backup_export">Export Library Backup</string>
+    <string name="library_backup_export_detail">Includes notebooks, ink, annotations, recognized text, and book bytes already downloaded. Pending downloads remain incomplete. Device credentials and downloaded recognition models are not included. Keep a copy off this tablet.</string>
+    <string name="library_backup_recovery_section">Verify A Recovery Copy</string>
+    <string name="library_backup_import">Import Backup For Recovery</string>
+    <string name="library_backup_inspect">Inspect Latest Recovery Copy</string>
+    <string name="library_backup_recovery_detail">Import verifies an Alexandria backup and preserves its database read-only on this tablet. It does not replace your current library, enable sync, or reuse the old device identity. Selecting recovered content and recovering unsynced edits are not connected yet. Keep the original backup; private recovery copies do not survive uninstall.</string>
+    <string name="library_backup_idle">Choose a destination to export, or a backup to verify.</string>
+    <string name="library_backup_working">Checking and copying the library… Please keep Alexandria open.</string>
+    <string name="library_backup_exported">Backup written. Keep this file somewhere other than this device.</string>
+    <string name="library_backup_imported">Recovery copy verified and preserved. Your current library is unchanged.</string>
+    <string name="library_backup_inspected">Recovery inspection finished.</string>
+    <string name="library_backup_failed">Backup operation could not finish. Your current library and source backup are unchanged. Check free space, file access, and backup compatibility. A failed export may leave an incomplete destination file; do not use it as a backup.</string>
+    <string name="library_backup_no_inspection">No verified copy shown.</string>
+    <string name="library_backup_summary">%1$d writer strokes · %2$d queued changes · %3$d of %4$d books have complete bytes</string>
+</resources>

@@ -8,7 +8,7 @@ internal object SharedSettingsInventory {
     class Item(val section:SharedSettingsView.Section,val title:Int,val detail:Int,vararg val legacyIds:Int)
     val items=listOf(
         Item(S.STARTUP,R.string.settings_startup,R.string.settings_plan_startup,R.id.rb_start_last,R.id.rb_start_library),
-        Item(S.DATA,R.string.settings_plan_backup_title,R.string.settings_plan_backup,R.id.btn_backup_library,R.id.btn_restore_library),
+        Item(S.DATA,R.string.library_backup_activation_title,R.string.library_backup_activation_detail,R.id.btn_restore_library),
         Item(S.DATA,R.string.settings_plan_import_title,R.string.settings_plan_import),
         Item(S.DATA,R.string.settings_plan_storage_title,R.string.settings_plan_storage),
         Item(S.SYNC,R.string.sync_setup_extra_title,R.string.sync_setup_extra,R.id.check_sync_on_close),
@@ -27,6 +27,6 @@ internal object SharedSettingsInventory {
         Item(S.READING,R.string.settings_plan_navigation_title,R.string.settings_plan_navigation),
         Item(S.ABOUT,R.string.settings_plan_licenses_title,R.string.settings_plan_licenses),
     )
-    val connectedLegacyIds=setOf(R.id.btn_notebook_defaults,R.id.text_app_version,R.id.check_sync_enabled,
+    val connectedLegacyIds=setOf(R.id.btn_backup_library,R.id.btn_notebook_defaults,R.id.text_app_version,R.id.check_sync_enabled,
         R.id.input_sync_url,R.id.input_sync_username,R.id.input_sync_password,R.id.btn_sync_save,R.id.input_sync_interval)
 }

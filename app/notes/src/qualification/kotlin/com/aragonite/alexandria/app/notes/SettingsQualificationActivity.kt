@@ -13,6 +13,7 @@ class SettingsQualificationActivity:Activity() {
     private var store:NotebookStore?=null
     private var backend:InkBackend?=null
     private var resumed=false
+    private var backups:SharedBackupController?=null
     private val frameRefresh=AfterDrawRefresh()
     internal var completedFrameRefreshes=0
         private set
@@ -24,6 +25,7 @@ class SettingsQualificationActivity:Activity() {
         val owner=ReaderHostQualificationSession.store ?: runCatching {SetupQualificationSession.host?.readerStore()}.getOrNull()
         if(owner==null) {setContentView(TextView(this).apply {setText(R.string.shared_settings_unavailable)});return}
         store=owner
+        backups=(lastNonConfigurationInstance as? SharedBackupController) ?: SharedBackupController(applicationContext,owner)
         val books=owner.readerLibraryForQualification(applicationContext.cacheDir)
         page=SharedSettingsView(this,owner,books,{finish()},if(ReaderHostQualificationSession.store==null) ({
             // Clear any borrowed writer first; Reader owns the render-cleanup barrier to setup.
@@ -34,6 +36,12 @@ class SettingsQualificationActivity:Activity() {
         }) else null,saved?.getBundle("settings"),onSectionReady={
             // Invalidate any old section's pending draw; refresh only the new destination.
             frameRefresh.cancel();refreshAfterDraw()
+        },backups=backups,onBackupDocument={export ->
+            val intent=if(export) Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                type="application/zip";putExtra(Intent.EXTRA_TITLE,"Alexandria-${System.currentTimeMillis()}${AlexandriaBackupArchive.EXTENSION}")
+            } else Intent(Intent.ACTION_OPEN_DOCUMENT).apply {type="*/*"}
+            intent.addCategory(Intent.CATEGORY_OPENABLE)
+            startActivityForResult(intent,if(export) BACKUP_EXPORT else BACKUP_IMPORT)
         })
         setContentView(page)
     }
@@ -56,7 +64,16 @@ class SettingsQualificationActivity:Activity() {
         super.onPause()
     }
     override fun onSaveInstanceState(out:Bundle) {page?.let {out.putBundle("settings",it.snapshot())};super.onSaveInstanceState(out)}
+    override fun onRetainNonConfigurationInstance():Any?=backups
+    @Deprecated("SAF result bridge for the Activity-based qualification host")
+    override fun onActivityResult(request:Int,result:Int,data:Intent?) {
+        super.onActivityResult(request,result,data)
+        if(result!=RESULT_OK) return
+        val uri=data?.data ?: return
+        when(request) {BACKUP_EXPORT->backups?.export(uri);BACKUP_IMPORT->backups?.import(uri)}
+    }
     @Deprecated("Settings owns section back navigation")
     override fun onBackPressed() {page?.back() ?: finish()}
     override fun onDestroy() {frameRefresh.cancel();page?.close();backend?.release();super.onDestroy()}
+    private companion object {const val BACKUP_EXPORT=9101;const val BACKUP_IMPORT=9102}
 }

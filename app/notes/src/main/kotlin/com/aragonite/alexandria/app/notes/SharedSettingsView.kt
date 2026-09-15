@@ -10,7 +10,8 @@ import kotlinx.coroutines.*
 /** OG Settings' opaque header/scrolling-page pattern, with same-owner service capabilities. */
 internal class SharedSettingsView(context:Context,private val store:NotebookStore,private val books:ReaderLibraryAccess,
     private val onClose:()->Unit,private val onRecovery:(()->Unit)?,saved:Bundle?=null,
-    private val onSectionReady:()->Unit={}):LinearLayout(context) {
+    private val onSectionReady:()->Unit={},private val backups:SharedBackupController?=null,
+    private val onBackupDocument:((Boolean)->Unit)?=null):LinearLayout(context) {
     enum class Section(val title:Int) {
         HOME(R.string.settings_title),DEFAULTS(R.string.settings_notebook_defaults),SYNC(R.string.sync_setup_page_title),RECOGNITION(R.string.recognition_settings_title),
         LANGUAGES(R.string.handwriting_language_title),TRANSFERS(R.string.book_transfers_title),HISTORY(R.string.sync_history_title),STARTUP(R.string.settings_startup),DATA(R.string.settings_data_title),
@@ -53,11 +54,11 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         setText(id);tag=key;EinkUiStyle.text(this,R.dimen.eink_ui_body_text);setPadding(0,0,0,gap)
     }.also {parent.addView(it,LayoutParams(-1,-2))}
     fun back() {
-        if(defaults?.saving==true || languages?.saving==true) return
+        if(defaults?.saving==true || languages?.saving==true || backups?.state?.value?.busy==true) return
         if(section==Section.HOME) onClose() else show(when(section) {Section.LANGUAGES->Section.RECOGNITION;Section.TRANSFERS,Section.HISTORY->Section.SYNC;else->Section.HOME})
     }
     fun show(next:Section,savedDefaults:Bundle?=null) {
-        if(defaults?.saving==true || languages?.saving==true) return
+        if(defaults?.saving==true || languages?.saving==true || (sectionGeneration>0 && backups?.state?.value?.busy==true)) return
         buildingSection=true
         val generation=++sectionGeneration
         job?.cancel();job=null;defaults?.close();defaults=null;languages?.close();languages=null;syncEditor?.close();syncEditor=null;transfers?.close();transfers=null;history?.close();history=null;body.removeAllViews();scroll.scrollTo(0,0)
@@ -67,11 +68,11 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
             Section.HOME -> {
                 label(R.string.shared_settings_description)
                 label(R.string.settings_available)
-                for(item in listOf(Section.DEFAULTS,Section.RECOGNITION,Section.SYNC)) action(item.title,"settingsSection:$item") {show(item)}
+                for(item in listOf(Section.DEFAULTS,Section.RECOGNITION,Section.SYNC,Section.DATA)) action(item.title,"settingsSection:$item") {show(item)}
                 onRecovery?.let {action(R.string.shared_sync_recovery,"settingsRecovery",it)}
                 label(R.string.settings_integration_checklist)
                 label(R.string.settings_plan_notice)
-                for(item in listOf(Section.STARTUP,Section.DATA,Section.TRANSCRIPTION,Section.CALENDAR,Section.RECYCLE,Section.DEVICE,Section.READING,Section.ABOUT))
+                for(item in listOf(Section.STARTUP,Section.TRANSCRIPTION,Section.CALENDAR,Section.RECYCLE,Section.DEVICE,Section.READING,Section.ABOUT))
                     action(item.title,"settingsSection:$item") {show(item)}
             }
             Section.DEFAULTS -> {
@@ -110,6 +111,26 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                 history=SyncHistoryView(context,store::syncHistorySnapshot) {
                     if(sectionGeneration==generation) sectionReady()
                 }.also {body.addView(it)}
+            }
+            Section.DATA -> {
+                label(R.string.library_backup_description)
+                val export=SettingsSection(context,R.string.library_backup_export_section,"backupExportSection").also {body.addView(it)}.content
+                val save=actionIn(export,R.string.library_backup_export,"backupExport") {onBackupDocument?.invoke(true)}
+                label(R.string.library_backup_export_detail,parent=export)
+                val recovery=SettingsSection(context,R.string.library_backup_recovery_section,"backupRecoverySection").also {body.addView(it)}.content
+                label(R.string.library_backup_recovery_detail,parent=recovery)
+                val load=actionIn(recovery,R.string.library_backup_import,"backupImport") {onBackupDocument?.invoke(false)}
+                val inspect=actionIn(recovery,R.string.library_backup_inspect,"backupInspect") {backups?.inspect()}
+                val status=label(R.string.library_backup_idle,"backupStatus")
+                val summary=label(R.string.library_backup_no_inspection,"backupSummary")
+                backups?.let {controller -> job=scope.launch {controller.state.collect {state ->
+                    listOf(save,load,inspect).forEach {it.isEnabled=!state.busy}
+                    findViewById<Button>(R.id.btn_settings_back).isEnabled=!state.busy
+                    status.setText(state.message)
+                    summary.text=state.inspection?.let {context.getString(R.string.library_backup_summary,
+                        it.strokes,it.pending,it.books.count {book -> book.complete},it.books.size)}
+                        ?: context.getString(R.string.library_backup_no_inspection)
+                }}} ?: listOf(save,load,inspect).forEach {it.isEnabled=false}
             }
             Section.RECOGNITION -> {
                 action(R.string.handwriting_language_change,"recognitionChangeLanguage") {show(Section.LANGUAGES)}
