@@ -3,16 +3,48 @@ package com.aragonite.alexandria.core.reader
 import io.rhizome.core.isAssetDigest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.*
+
+data class ReaderTrashItem(val kind:String,val id:String,val book:String,val title:String?,val changedAt:Long,val version:RowVersion?=null) {
+    val key get()="$kind:$id"
+}
 
 /** Storage primitives only: no navigation, typography application or synthesized OCR author. */
 class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
+    suspend fun trash(after:String="",limit:Int=32):List<ReaderTrashItem> = withContext(s.dispatcher) {
+        require(limit in 1..64)
+        s.db.query("""SELECT kind,id,book,title,changed_at FROM (
+            SELECT 'book' AS kind,b.id AS id,b.id AS book,t.title AS title,l.changed_at AS changed_at
+            FROM reader_book b JOIN reader_book_lifecycle l ON l.id=b.id AND l.deleted=1 LEFT JOIN reader_book_title t ON t.id=b.id
+            UNION ALL SELECT 'annotation',a.id,a.book_id,t.title,l.changed_at
+            FROM reader_annotation a JOIN reader_annotation_lifecycle l ON l.id=a.id AND l.deleted=1 LEFT JOIN reader_book_title t ON t.id=a.book_id
+        ) WHERE kind || ':' || id > ? ORDER BY kind,id LIMIT ?""",listOf(after,limit.toLong())) {
+            ReaderTrashItem(it.getString("kind")!!,it.getString("id")!!,it.getString("book")!!,it.getString("title"),it.getLong("changed_at")!!)
+        }.map {item->item.copy(version=s.row(if(item.kind=="book") LifecycleTarget.BOOK.table else LifecycleTarget.ANNOTATION.table,item.id)?.version)}
+    }
+    suspend fun trashItemDeleted(item:ReaderTrashItem):Boolean=withContext(s.dispatcher) {
+        val target=when(item.kind) {"book"->LifecycleTarget.BOOK;"annotation"->LifecycleTarget.ANNOTATION;else->error("Unknown trash kind")}
+        val row=s.row(target.table,item.id)
+        row?.columns?.get("deleted")==1L && row.columns["changed_at"]==item.changedAt && row.version==item.version
+    }
+    suspend fun restoreTrash(command:String,item:ReaderTrashItem)=s.command(command,"restore_trash",listOf(item.kind,item.id,item.changedAt,
+        item.version?.opTs,item.version?.opSeq,item.version?.siteId)) {
+        val target=when(item.kind) {"book"->LifecycleTarget.BOOK;"annotation"->LifecycleTarget.ANNOTATION;else->error("Unknown trash kind")}
+        val row=s.row(target.table,item.id)
+        check(row?.columns?.get("deleted")==1L && row.columns["changed_at"]==item.changedAt && row.version==item.version) {"Recycle Bin Changed"}
+        if(item.kind=="annotation") {
+            val book=checkNotNull(s.row("reader_annotation",item.id)?.columns?.get("book_id") as? String)
+            check(!s.deleted(LifecycleTarget.BOOK,book)) {"Restore The Book First"}
+        }
+        s.put(target.table,item.id,mapOf("deleted" to 0L,"changed_at" to s.clock()));null
+    }
     private class RecognitionChanged:Exception()
 
     /** Background-derived results must never overwrite a newer input or create redundant
      * authoring after another device already supplied a current ready recognition.
      */
     suspend fun publishRecognitionIfCurrent(command:String,annotation:String,inputHash:String,
-        engine:String,model:String?,language:String?,text:String):Boolean {
+        engine:String,model:String?,language:String?,text:String,replaceExisting:Boolean=false):Boolean {
         require(isAssetDigest(inputHash) && engine.isNotBlank())
         val snapshot=s.projections.snapshot(annotation)
         val projection=withContext(Dispatchers.Default) {snapshot?.let(ReaderProjection::reduce)}
@@ -20,8 +52,8 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
         return try {
             s.command(command,"recognition_current",listOf(annotation,inputHash,engine,model,language,text)) {
                 if(snapshot.versionStamp()!=s.projections.snapshotOnWriter(annotation).versionStamp() ||
-                    s.db.query("SELECT 1 AS present FROM reader_recognition WHERE annotation_id=? AND input_hash=? AND status='ready' LIMIT 1",
-                        listOf(annotation,inputHash)) {true}.isNotEmpty()) throw RecognitionChanged()
+                    (!replaceExisting && s.db.query("SELECT 1 AS present FROM reader_recognition WHERE annotation_id=? AND input_hash=? AND status='ready' LIMIT 1",
+                        listOf(annotation,inputHash)) {true}.isNotEmpty())) throw RecognitionChanged()
                 val producer="client:${s.actor}"
                 s.put("reader_recognition",compositeId(annotation,producer),mapOf("annotation_id" to annotation,
                     "producer_id" to producer,"input_hash" to inputHash,"engine" to engine,"model" to model,
@@ -40,6 +72,13 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
         s.db.query("SELECT value_json FROM reader_local_preferences WHERE id=?", listOf(book ?: "defaults")) {
             VersionedJson(it.getString("value_json")!!)
         }.singleOrNull()
+    }
+    /** Book typography overrides only its saved keys; new global defaults still apply. */
+    suspend fun effectivePreferences(book:String?):VersionedJson?=withContext(s.dispatcher) {
+        val defaults=preferences(null)
+        val specific=if(book==null) null else preferences(book)
+        if(defaults==null) specific else if(specific==null) defaults else VersionedJson(
+            JsonObject(Json.parseToJsonElement(defaults.raw).jsonObject+Json.parseToJsonElement(specific.raw).jsonObject).toString())
     }
 
     suspend fun savePosition(command: String, book: String, locator: VersionedJson) =

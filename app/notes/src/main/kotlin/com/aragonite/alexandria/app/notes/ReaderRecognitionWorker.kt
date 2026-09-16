@@ -34,6 +34,7 @@ internal class ReaderRecognitionWorker(
     private val mutableStatus=MutableStateFlow(ReaderRecognitionStatus(language=engine.language))
     val status:StateFlow<ReaderRecognitionStatus> = mutableStatus.asStateFlow()
     private var closed=false
+    private val replacement=java.util.concurrent.atomic.AtomicBoolean(false)
     private fun report(phase:ReaderRecognitionPhase,retryable:Boolean=false,failures:Int=0) {
         mutableStatus.value=mutableStatus.value.copy(phase=phase,retryable=retryable,failures=failures)
     }
@@ -61,6 +62,7 @@ internal class ReaderRecognitionWorker(
                 retry.receive()
             }
             while(currentCoroutineContext().isActive) {
+                val replace=replacement.getAndSet(false)
                 var failures=0
                 try {
                     val s=storage();var afterBook:String?=null
@@ -78,12 +80,12 @@ internal class ReaderRecognitionWorker(
                                         val a=s.projections.read(id) ?: continue
                                         if(!a.visible || a.status!=ProjectionStatus.READY || a.strokes.isEmpty()) continue
                                         val hash=checkNotNull(a.inputHash)
-                                        if(s.state.matchingRecognition(id,hash,1).isNotEmpty()) continue
+                                        if(!replace && s.state.matchingRecognition(id,hash,1).isNotEmpty()) continue
                                         report(ReaderRecognitionPhase.RECOGNIZING)
                                         val text=withTimeout(60_000) {engine.recognize(a.strokes)}
                                         currentCoroutineContext().ensureActive();awaitWriting()
                                         if(s.state.publishRecognitionIfCurrent(UUID.randomUUID().toString(),id,hash,
-                                                "mlkit-digital-ink",engine.model,engine.language,text)) {
+                                                "mlkit-digital-ink",engine.model,engine.language,text,replaceExisting=replace)) {
                                             mutableStatus.value=mutableStatus.value.copy(revision=mutableStatus.value.revision+1)
                                         }
                                     } catch(e:CancellationException) {currentCoroutineContext().ensureActive();failures++}
@@ -106,6 +108,8 @@ internal class ReaderRecognitionWorker(
     @Synchronized fun pause() {if(!closed) active.value=false}
     fun changed() {wake.trySend(Unit)}
     fun retry() {retry.trySend(Unit);wake.trySend(Unit)}
+    fun replaceRecognitions() {replacement.set(true);retry()}
+    fun cancelRequestedRecognition() {replacement.set(false);pause()}
     suspend fun close() {
         synchronized(this) {closed=true}
         job.cancelAndJoin();scope.cancel();wake.close();retry.close();report(ReaderRecognitionPhase.CLOSED)

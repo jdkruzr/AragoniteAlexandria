@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 internal data class ReaderLibraryPage(val books:List<BookSnapshot>,val next:String?)
 internal data class ReaderIdPage(val ids:List<String>,val next:String?)
+internal data class BookStorageSummary(val total:Int,val offline:Int,val bytes:Long)
 /** A session is bound to this database owner, not merely a browser-supplied identifier. */
 internal class ReaderAnnotationSession internal constructor(
     internal val owner:ReaderLibraryAccess,val id:String,val annotation:String,val book:String,
@@ -37,6 +38,8 @@ internal class PreparedReaderBook internal constructor(
 internal class ReaderLibraryAccess(
     private val storage:suspend ()->ReaderStorage,
     private val cacheDirectory:File,
+    private val readTools:suspend ()->ReaderEditorTools?={null},
+    private val saveTools:suspend (ReaderEditorTools)->Unit={},
 ) {
     private val lifetime=SupervisorJob()
     private val scope=CoroutineScope(lifetime+Dispatchers.Default)
@@ -47,6 +50,8 @@ internal class ReaderLibraryAccess(
     @Volatile var documentEdit:ReaderDocumentEdit?=null
         private set
     @Volatile var editorTools=ReaderEditorTools()
+    suspend fun loadEditorTools() {if(documentEdit==null)readTools()?.let {editorTools=it}}
+    suspend fun saveEditorTools(tools:ReaderEditorTools) {saveTools(tools);editorTools=tools;editorWidths[tools.pen]=tools.width}
     /** Per-brush UI choices survive editor/View changes within this library owner. */
     val editorWidths=java.util.concurrent.ConcurrentHashMap<String,Int>()
     val libraryUi=SharedLibraryState()
@@ -81,6 +86,8 @@ internal class ReaderLibraryAccess(
     fun recognitionChanged() {recognition?.changed()}
     fun recognitionStatus()=recognition?.status
     fun retryRecognition() {recognition?.retry()}
+    fun replaceRecognitions() {recognition?.replaceRecognitions()}
+    fun cancelRequestedRecognition() {recognition?.cancelRequestedRecognition()}
 
     private suspend fun <T> request(block:suspend (ReaderStorage)->T):T {
         if(closing) throw CancellationException("Reader library owner is closing")
@@ -98,6 +105,20 @@ internal class ReaderLibraryAccess(
         checkNotNull(s.books.open(book.id)) // Publication and sync wake already committed together.
     }
     suspend fun imports(after:String="",limit:Int=32):List<ReaderImportStatus> = request {it.imports.list(after,limit)}
+    suspend fun bookAvailable(id:String):Boolean = request {it.books.open(id)?.let {book->!book.deleted && book.contentReady}==true}
+    suspend fun storageSummary():BookStorageSummary = request {s ->
+        var after:String?=null;var total=0;var offline=0;var bytes=0L
+        do {val page=s.books.list(after,64,true)
+            for(book in page) {total++;if(book.contentReady) {offline++;bytes+=book.book.byteLength}}
+            after=page.lastOrNull()?.book?.id
+            currentCoroutineContext().ensureActive()
+        } while(page.size==64)
+        BookStorageSummary(total,offline,bytes)
+    }
+    suspend fun trash(after:String="",limit:Int=32)=request {it.state.trash(after,limit)}
+    suspend fun restoreTrash(item:ReaderTrashItem)=request {s ->
+        s.state.restoreTrash(java.util.UUID.randomUUID().toString(),item)
+    }
     /** Independent of the two active-renderer leases; one streamed cover source at a time. */
     suspend fun coverBytes(book:String):ByteArray? = request {s -> coverGate.withLock {
         require(isAssetDigest(book))
@@ -126,7 +147,7 @@ internal class ReaderLibraryAccess(
         s.state.setPreferences(book,value)
     }
     suspend fun preferences(book:String?):VersionedJson? = request {s ->
-        s.state.preferences(book) ?: if(book!=null) s.state.preferences(null) else null
+        s.state.effectivePreferences(book)
     }
     suspend fun savePosition(command:String,book:String,locator:VersionedJson) = request {it.state.savePosition(command,book,locator)}
 
@@ -200,7 +221,7 @@ internal class ReaderLibraryAccess(
     suspend fun commitSelection(book:String,command:String,anchor:VersionedJson,height:Long,
         existing:String?=null,hash:String?=null):String = request {s -> editGate.withLock {
         require(command.matches(Regex("[a-zA-Z0-9-]{1,80}")))
-        require(height in 0..10_000_000 && (existing!=null || height<=10000))
+        require(height in 0..10_000_000 && (existing!=null || height<=60000))
         val json=Json.parseToJsonElement(anchor.raw).jsonObject
         require(json["version"]?.jsonPrimitive?.intOrNull==1)
         val start=json["start"]?.jsonPrimitive?.longOrNull ?: -1
@@ -295,7 +316,7 @@ internal class ReaderLibraryAccess(
             val snapshot=requireNotNull(s.books.open(book)) {"Book not found"}
             check(!snapshot.deleted) {"Book is in trash"}
             check(snapshot.contentReady) {"Book content is not available locally yet"}
-            val preferences=s.state.preferences(book) ?: s.state.preferences(null)
+            val preferences=s.state.effectivePreferences(book)
             withContext(Dispatchers.IO) {
                 val extension=when(snapshot.book.mediaType) {
                     "application/epub+zip" -> ".epub"

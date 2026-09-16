@@ -1,6 +1,49 @@
 import { test, expect } from '@playwright/test';
 import { zipSync, strToU8 } from 'fflate';
 
+test('failed startup resume returns to Library and still publishes readiness', async ({page}) => {
+  await page.addInitScript(() => {
+    window.ForestRead={postMessage(data) {
+      const r=JSON.parse(data);
+      const result=r.action==='list'?{books:[],resumeBook:'a'.repeat(64)}:false;
+      queueMicrotask(()=>ForestRead.onmessage({data:JSON.stringify(r.action==='open'
+        ? {id:r.id,error:'Unavailable Book'} : {id:r.id,result})}));
+    }};
+  });
+  await page.goto('http://127.0.0.1:4173/readerlab/shared-reader.html');
+  await page.waitForFunction(()=>typeof forestReadOpen==='function');
+  await expect(page.locator('#shelves')).toBeVisible();
+  await expect(page.locator('#status')).toContainText('Stored Data Preserved');
+});
+
+test('saved reading defaults apply on Settings return and annotation height follows line count', async ({page}) => {
+  await page.addInitScript(() => {
+    window.savedPreferences={fontSize:24,annotationLines:6,fontFamily:'sans-serif',darkHighlights:true};
+    window.ForestRead={postMessage(data) {
+      const r=JSON.parse(data);let result=null;
+      if(r.action==='list') result={books:[],resumeBook:'a'.repeat(64)};
+      if(r.action==='open') result={book:r.book,title:'Defaults',token:'lease',url:'/readerlab/fixtures/unpleasant.epub',mediaType:'application/epub+zip',preferences:savedPreferences};
+      if(r.action==='annotations') result={annotations:[],next:null};
+      if(r.action==='preferencesCurrent') result=savedPreferences;
+      queueMicrotask(()=>ForestRead.onmessage({data:JSON.stringify({id:r.id,result})}));
+    }};
+  });
+  await page.goto('http://127.0.0.1:4173/readerlab/shared-reader.html');
+  await page.waitForFunction(()=>typeof forestReadOpen==='function');
+  expect(await page.evaluate(()=>forestReadState().prefs.fontSize)).toBe(24);
+  await page.evaluate(()=>window.savedPreferences={...savedPreferences,fontSize:30});
+  expect(await page.evaluate(()=>forestReadState().prefs.fontSize)).toBe(24);
+  await page.evaluate(()=>forestReadSettingsReturned());
+  await page.waitForFunction(()=>forestReadState().prefs.fontSize===30);
+  const heights=await page.evaluate(async()=>{
+    const {Reader}=await import('/readerlab/reader.js');
+    const host=document.createElement('div');host.style.width='400px';document.body.append(host);
+    const reader=new Reader(host);reader.prefs.annotationLines=3;const short=reader.defaultAnnotationHeight();
+    reader.prefs.annotationLines=6;const tall=reader.defaultAnnotationHeight();host.remove();return {short,tall};
+  });
+  expect(heights.tall).toBe(heights.short*2);
+});
+
 test('shared reader publishes readiness only after delayed Settings capability and initial shelf setup', async ({ page }) => {
   await page.addInitScript(() => {
     window.ForestRead={postMessage(data) {

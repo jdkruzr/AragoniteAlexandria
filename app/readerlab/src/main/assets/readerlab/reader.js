@@ -333,7 +333,7 @@ export class Reader extends EventTarget {
     Object.assign(this.prefs, prefs); await this.reflow(this.location); this.emit('change');
   }
   defaultAnnotationHeight(width = 10000) {
-    return Math.round(3 * this.prefs.fontSize * this.prefs.lineHeight * width / this.host.clientWidth);
+    return Math.min(60000,Math.round(Math.min(20,Math.max(1,Number(this.prefs.annotationLines)||3)) * this.prefs.fontSize * this.prefs.lineHeight * width / this.host.clientWidth));
   }
   async addAnnotation(anchor = this.selection, height) {
     if (!anchor || this.penDown) return;
@@ -454,7 +454,8 @@ export class Reader extends EventTarget {
       }
       const setStyles = styles => { this.renderer.setStyles(styles); if (fallback) fallback.textContent = styles; };
       const { fontSize, lineHeight, letterSpacing, wordSpacing, paragraphSpacing } = this.prefs;
-      setStyles(`html,body{font-size:${fontSize}px!important;line-height:${lineHeight}!important;letter-spacing:${letterSpacing}px!important;word-spacing:${wordSpacing}px!important}p{margin-block:0 ${paragraphSpacing}em!important;orphans:1!important;widows:1!important}mark[data-lab-highlight]{background:#ddd;color:inherit} [data-lab-generated]{font-style:normal!important;font-weight:normal!important;letter-spacing:0!important;word-spacing:0!important;text-indent:0!important;line-height:0!important} [data-lab-generated="note"]{display:block!important;margin:0!important;padding:0!important;border:0!important} [data-lab-generated="slice"]{display:block!important;box-sizing:border-box!important;margin:0!important;padding:0!important;overflow:hidden!important;break-inside:avoid!important;position:relative!important;background:#fafafa!important;outline:1px solid #aaa;outline-offset:-1px;cursor:crosshair} [data-lab-generated="slice"] img{display:block!important;position:absolute!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;pointer-events:none} [data-lab-generated="break"]{font-size:0!important}`);
+      const family=['serif','sans-serif','monospace'].includes(this.prefs.fontFamily) ? this.prefs.fontFamily : null;
+      setStyles(`html,body{${family ? `font-family:${family}!important;` : ''}font-size:${fontSize}px!important;line-height:${lineHeight}!important;letter-spacing:${letterSpacing}px!important;word-spacing:${wordSpacing}px!important}p{margin-block:0 ${paragraphSpacing}em!important;orphans:1!important;widows:1!important}mark[data-lab-highlight]{background:${this.prefs.darkHighlights ? '#bbb' : '#ddd'};color:inherit} [data-lab-generated]{font-style:normal!important;font-weight:normal!important;letter-spacing:0!important;word-spacing:0!important;text-indent:0!important;line-height:0!important} [data-lab-generated="note"]{display:block!important;margin:0!important;padding:0!important;border:0!important} [data-lab-generated="slice"]{display:block!important;box-sizing:border-box!important;margin:0!important;padding:0!important;overflow:hidden!important;break-inside:avoid!important;position:relative!important;background:#fafafa!important;outline:1px solid #aaa;outline-offset:-1px;cursor:crosshair} [data-lab-generated="slice"] img{display:block!important;position:absolute!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;pointer-events:none} [data-lab-generated="break"]{font-size:0!important}`);
       const annotations = this.annotations.filter(a => a.anchor?.section === this.index).sort((a, b) => a.anchor.start - b.anchor.start || a.id.localeCompare(b.id));
       const source = new TextIndex(doc);
       for (const annotation of annotations) {

@@ -1,4 +1,5 @@
 package com.aragonite.alexandria.core.reader
+import kotlinx.serialization.json.*
 
 import io.rhizome.core.*
 import io.rhizome.sqlite.*
@@ -79,6 +80,55 @@ class ReaderStorageTest {
     @get:Rule val temp = TemporaryFolder()
     private val anchor = VersionedJson("""{"version":1,"section":0,"start":0,"end":4,"quote":"text","prefix":"","suffix":""}""")
     private fun ink(id: String = "stroke-uuid") = sampleInk(id)
+
+    @Test fun recycleInventoryIsBoundedAndStaleEntriesCannotAuthorizeRestore()=runBlocking<Unit> {
+        Library(File(temp.root,"trash.db")).use {lib ->
+            val book=lib.book()
+            lib.s.edits.createAnnotation("create","annotation-trash",book.id,"session-trash",anchor,10000,1000)
+            lib.s.setDeleted("trash-annotation",LifecycleTarget.ANNOTATION,"annotation-trash",true)
+            lib.s.setDeleted("trash-book",LifecycleTarget.BOOK,book.id,true)
+            val first=lib.s.state.trash(limit=1).single();assertEquals("annotation",first.kind)
+            assertTrue(lib.s.state.trashItemDeleted(first))
+            val second=lib.s.state.trash(first.key,1).single();assertEquals("book",second.kind)
+            assertTrue(lib.s.state.trash(second.key,1).isEmpty())
+            assertFails {lib.s.state.restoreTrash("blocked-parent",first)}
+            lib.s.state.restoreTrash("restore-parent",second)
+            lib.s.state.restoreTrash("restore",first)
+            assertFalse(lib.s.state.trashItemDeleted(first))
+            assertFails {lib.s.state.restoreTrash("stale-restore",first)}
+            lib.s.setDeleted("delete-again",LifecycleTarget.ANNOTATION,first.id,true)
+            assertFails {lib.s.state.restoreTrash("stale-after-redelete",first)}
+            lib.s.state.restoreTrash("fresh",lib.s.state.trash().single())
+            assertEquals(0,lib.s.state.trash().size)
+            assertEquals(book.byteLength,lib.s.assets.describe(book.id).descriptor.byteLength)
+        }
+    }
+
+    @Test fun readingOverridesRetainNewGlobalDefaults()=runBlocking<Unit> {
+        Library(File(temp.root,"preferences-merge.db")).use {lib ->
+            val book=lib.book()
+            lib.s.state.setPreferences(null,VersionedJson("""{"version":1,"fontSize":22,"fontFamily":"sans-serif","annotationLines":6}"""))
+            lib.s.state.setPreferences(book.id,VersionedJson("""{"version":1,"fontSize":28}"""))
+            val merged=Json.parseToJsonElement(lib.s.state.effectivePreferences(book.id)!!.raw).jsonObject
+            assertEquals(28,merged["fontSize"]!!.jsonPrimitive.int)
+            assertEquals(6,merged["annotationLines"]!!.jsonPrimitive.int)
+            assertEquals("sans-serif",merged["fontFamily"]!!.jsonPrimitive.content)
+        }
+    }
+
+    @Test fun recognitionReplacementIsExplicitAndStillRejectsStaleInk()=runBlocking<Unit> {
+        Library(File(temp.root,"recognition-replace.db")).use {lib ->
+            val book=lib.book()
+            lib.s.edits.createAnnotation("create","annotation-replace",book.id,"session-replace",anchor,10000,1000)
+            lib.s.edits.appendStroke("stroke","session-replace",ink())
+            lib.s.edits.finish("finish","session-replace")
+            val hash=lib.s.projections.read("annotation-replace")!!.inputHash!!
+            assertTrue(lib.s.state.publishRecognitionIfCurrent("first","annotation-replace",hash,"mlkit",null,"en","first"))
+            assertFalse(lib.s.state.publishRecognitionIfCurrent("automatic","annotation-replace",hash,"mlkit",null,"fr","second"))
+            assertTrue(lib.s.state.publishRecognitionIfCurrent("explicit","annotation-replace",hash,"mlkit",null,"fr","second",true))
+            assertFalse(lib.s.state.publishRecognitionIfCurrent("stale","annotation-replace","f".repeat(64),"mlkit",null,"fr","third",true))
+        }
+    }
 
     @Test fun localWakeOnlyFollowsNewCommittedCommands()=runBlocking<Unit> {
         Library(File(temp.root,"notifications.db")).use {lib ->

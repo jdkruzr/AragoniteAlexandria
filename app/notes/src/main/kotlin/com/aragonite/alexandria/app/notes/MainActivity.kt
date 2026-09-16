@@ -240,7 +240,7 @@ open class MainActivity : Activity() {
         // public /sdcard/AragoniteAlexandria (readable by the SSH/Termux loop, same place the crash handler
         // reaches); falls back to app-private storage if that isn't writable. Built FIRST so the
         // secure-creds backend can log init failures and the CalDAV client can trace PUTs.
-        fileLogger = FileLogger(dir = java.io.File("/sdcard/Download"), fallbackDir = java.io.File(filesDir, "logs"))
+        fileLogger = FileLogger(dir = java.io.File("/sdcard/Download"), fallbackDir = java.io.File(filesDir, "logs"),metadataOnly=attachment!=null)
 
         // EncryptedSharedPreferences-backed credential store: holds sync creds (post-migration)
         // and CalDAV creds. The backend never throws; failures degrade to "no creds configured".
@@ -305,7 +305,7 @@ open class MainActivity : Activity() {
         // Offline CalDAV queue. The drainer owns the network side of the outbox;
         // NotebookStore owns the durable side. Resume()/pause()/shutdown() in
         // lifecycle hooks below; drainNow() is wired to the network-available callback.
-        caldavDrainer = CalDavOutboxDrainer(
+        caldavDrainer = if(attachment!=null) store.calendarJobs(this) else CalDavOutboxDrainer(
             outboxStore = store.calDavOutboxStore(),
             client = caldavClient,
             secureCreds = secureCreds,
@@ -1665,6 +1665,7 @@ open class MainActivity : Activity() {
     private fun openLibrary(viaBack: Boolean = false) {
         if (attachment != null) {
             // The parent owns the shared shelf and reader viewport. Never spawn a second shelf.
+            store.loadSettings {if(it.syncOnClose)store.wakeExistingSharedSync()}
             textBoxEditOverlay.commitIfShowing()
             backend.setInputSuspended(true)
             finish()
@@ -2614,6 +2615,7 @@ open class MainActivity : Activity() {
         writerForeground = true
         if (!::store.isInitialized) return
         if (::store.isInitialized) store.resumeReaderWork()
+        if(attachment!=null)store.loadSettings {fileLogger.enabled=it.debugLogging}
         // If the user just granted All-Files-Access, re-open the datastore at /sdcard (via recreate)
         // and skip the rest — this Activity instance is being torn down, so don't spin up sync/drainer
         // work on it (the store is about to shut down).

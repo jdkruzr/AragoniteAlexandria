@@ -462,6 +462,12 @@ the headless result does not activate production integration.
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale
    checks. Start at a suitable shared Settings/Penu checkpoint; no language packs chosen yet.
+   **Settings completion checkpoint, 2026-09-16:** production UB and task databases now have
+   verified online SQLite backups on Neptune and independent local copies. Server code/routes
+   remain unchanged. [Settings implementation and evidence](2026-09-16-settings-completion.md)
+   covers Library-as-home, startup destinations, provider model discovery, local ML Kit jobs,
+   shared CalDAV jobs, recycle recovery/retention, debug logs, storage and reading defaults.
+   Reader permanent purge remains explicitly deferred; originals stay available offline.
 4. Deploy in the agreed order only after those gates: backed-up UB first, verify legacy notes,
    then signed in-place FN builds and cross-device testing. The live service was not inspected here.
 

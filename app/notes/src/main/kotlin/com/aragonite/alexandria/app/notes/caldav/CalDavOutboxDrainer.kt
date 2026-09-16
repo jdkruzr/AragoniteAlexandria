@@ -46,6 +46,7 @@ class CalDavOutboxDrainer(
      * `advanceUntilIdle()` actually advances the in-flight PUTs.
      */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val maySend:suspend ()->Boolean = {true},
 ) {
 
     /** Whether the drainer is actively chewing through the queue right now. */
@@ -117,8 +118,9 @@ class CalDavOutboxDrainer(
         emitStatus(Phase.Draining)
         try {
             while (true) {
+                if(!maySend()) break
                 val row = outboxStore.nextDrainable(now()) ?: break
-                val creds = secureCreds.caldavCreds()
+                val creds = withContext(ioDispatcher) {secureCreds.caldavCreds()}
                 if (creds == null) {
                     log("drain: CalDAV not configured; ${row.id} stays pending")
                     break
@@ -178,10 +180,11 @@ class CalDavOutboxDrainer(
      * (no AlertDialog spam, per the design).
      */
     suspend fun tryImmediately(uid: String, timeoutMs: Long): TryOutcome {
+        if(!maySend())return TryOutcome.Queued
         // No row means the periodic drainer already grabbed it (or it never made it in);
         // either way there's nothing to do here — report Queued so the UI doesn't lie.
         val row = outboxStore.findById(uid) ?: return TryOutcome.Queued
-        val creds = secureCreds.caldavCreds() ?: return TryOutcome.Queued
+        val creds = withContext(ioDispatcher) {secureCreds.caldavCreds()} ?: return TryOutcome.Queued
         val outcome = withTimeoutOrNull(timeoutMs) {
             mutex.withLock {
                 // Re-fetch under the lock — periodic drainer or another tryImmediately may
@@ -195,6 +198,9 @@ class CalDavOutboxDrainer(
             null, is DrainOutcome.RetryLater, is DrainOutcome.DeadLetter -> TryOutcome.Queued
         }
     }
+
+    /** Serialize cancellation with sending; never remove a row while a PUT owns it. */
+    suspend fun cancelQueued(id:String)=mutex.withLock {outboxStore.delete(id)}
 
     // --- status -------------------------------------------------------------------
 

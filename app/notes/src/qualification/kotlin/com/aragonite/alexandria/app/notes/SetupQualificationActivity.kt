@@ -18,9 +18,11 @@ class SetupQualificationActivity: Activity() {
     private lateinit var view:LibrarySetupView
     private var backend:InkBackend?=null
     private var resumed=false
+    private var enteredLibrary=false
     private val frameRefresh=AfterDrawRefresh()
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
+        enteredLibrary=state?.getBoolean("enteredLibrary") ?: false
         check(packageName=="com.aragonite.alexandria.qualification")
         backend=BackendDetector.detect(this).backend
         val host=SetupQualificationSession.host ?: QualificationSetupController(applicationContext,"interactive").also {SetupQualificationSession.host=it}
@@ -57,10 +59,20 @@ class SetupQualificationActivity: Activity() {
             retryUpdate.visibility=if(it.status==SetupStatus.STOPPED && host.restoreSync.hasAdoption) android.view.View.VISIBLE else android.view.View.GONE
             retryUpdate.isEnabled=!it.busy
             reader.isEnabled=it.status in setOf(SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED);ink.isEnabled=reader.isEnabled;sync.isEnabled=reader.isEnabled
+            enterLibraryIfReady()
         }}
         ui.launch {host.imports.collect {imports.render(host.state.value,it)}}
     }
-    override fun onSaveInstanceState(out:Bundle) {out.putString("reason",view.selectedReason.name);super.onSaveInstanceState(out)}
+    private fun enterLibraryIfReady() {
+        val host=SetupQualificationSession.host ?: return
+        val state=host.state.value
+        // Keep deterministic qualification fixtures and stopped/recovery states on Setup.
+        if(!resumed || enteredLibrary || !host.interactive || state.busy ||
+            state.status !in setOf(SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED)) return
+        enteredLibrary=true
+        startActivity(Intent(this,ReaderHostQualificationActivity::class.java))
+    }
+    override fun onSaveInstanceState(out:Bundle) {out.putString("reason",view.selectedReason.name);out.putBoolean("enteredLibrary",enteredLibrary);super.onSaveInstanceState(out)}
     private fun refreshAfterDraw() {
         if(!resumed) return
         val content=findViewById<android.view.View>(android.R.id.content)
@@ -71,7 +83,7 @@ class SetupQualificationActivity: Activity() {
         super.onWindowFocusChanged(hasFocus)
         if(hasFocus) refreshAfterDraw() else frameRefresh.cancel()
     }
-    override fun onResume() {super.onResume();resumed=true;refreshAfterDraw()}
+    override fun onResume() {super.onResume();resumed=true;enterLibraryIfReady();refreshAfterDraw()}
     override fun onPause() {resumed=false;frameRefresh.cancel();super.onPause()}
     override fun onDestroy() {frameRefresh.cancel();backend?.release();ui.cancel();super.onDestroy()}
 }

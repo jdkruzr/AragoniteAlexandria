@@ -33,6 +33,9 @@ enum class TranscriptionProvider { OFF, OPENAI_COMPATIBLE, ANTHROPIC_COMPATIBLE 
  */
 @Serializable
 data class Settings(
+    /** Shared-app launch policy; legacy ForestNote's startView remains readable. */
+    val alexandriaStartView: String = "LIBRARY",
+    val lastReaderBook: String = "",
     /** Local-only bootstrap provenance; not a user preference or a synced page dimension. */
     val unmeasuredBootstrapNotebookId: String? = null,
     /** Global default page template for new pages (per-page override wins). */

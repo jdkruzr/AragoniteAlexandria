@@ -22,7 +22,7 @@ class DeviceOcrScheduler(
     private val langTag: String = DEFAULT_LANG,
     private val language: suspend () -> String = {langTag},
 ) {
-    private val pending = ArrayDeque<String>()
+    private val pending = ArrayDeque<Pair<String,String>>()
     private var running = false
 
     fun enqueueNotebook(notebookId: String) {
@@ -34,7 +34,7 @@ class DeviceOcrScheduler(
                 .onFailure { Log.w(TAG, "failed to list pages needing device OCR", it) }
                 .getOrDefault(emptyList())
             if (pages.isEmpty()) return@launch
-            pending.addAll(pages)
+            pending.addAll(pages.map {notebookId to it})
             drain()
         }
     }
@@ -46,12 +46,14 @@ class DeviceOcrScheduler(
             var wroteAny = false
             try {
                 while (pending.isNotEmpty()) {
-                    val pageId = pending.removeFirst()
+                    val (notebookId,pageId) = pending.removeFirst()
                     val langTag=language()
                     if (!modelManager.isDownloaded(langTag)) continue
                     val strokes = runCatching { store.loadStrokesForPageSync(pageId) }
                         .onFailure { Log.w(TAG, "failed to load page strokes for device OCR", it) }
                         .getOrDefault(emptyList())
+                    val existing = store.loadPageTextFromClientSync(pageId)
+                    if (!mayWriteAutomaticResult(existing?.model)) continue
                     val result = FullPageOcr.recognizePage(strokes, langTag, recognizer)
                     val recognized = result.getOrNull()
                     if (recognized == null) {
@@ -61,10 +63,7 @@ class DeviceOcrScheduler(
                         continue
                     }
                     val text = recognized.text
-                    val existing = store.loadPageTextFromClientSync(pageId)
-                    if (!mayWriteAutomaticResult(existing?.model)) continue
-                    store.savePageTextFromClientSync(pageId, text, modelLabel(langTag))
-                    wroteAny = true
+                    if(langTag==language() && store.saveRecognitionIfUnchanged(notebookId,pageId,strokes,existing,text,modelLabel(langTag))) wroteAny = true
                 }
             } finally {
                 running = false

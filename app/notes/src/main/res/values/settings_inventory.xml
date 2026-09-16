@@ -29,7 +29,7 @@
     <string name="settings_plan_backfill">Reader already recognizes missing saved annotations. Add a unified Reader / Writer queue, first-setup model preparation, whole-library Writer backfill, and explicit re-recognition when language changes. Preserve existing text unless replacement is requested.</string>
     <string name="settings_plan_calendar_title">CalDAV Connection</string>
     <string name="settings_plan_calendar">Collection URL, username, password, explicit Save Credentials, and Test Connection. Keep app-password guidance and encrypted credentials. Reader-to-task links must use stable document anchors.</string>
-    <string name="settings_plan_queue_title">Queued Tasks</string>
+    <string name="settings_plan_queue_title">Queued Jobs</string>
     <string name="settings_plan_queue">Show pending and failed tasks, retry or drain the queue, and cancel or delete individual queued tasks. Wire the shared owner before enabling controls.</string>
     <string name="settings_plan_retention_title">Recycle Bin Retention</string>
     <string name="settings_plan_retention">Auto-empty after a chosen number of days; zero means never. Extend retention and recovery to books and annotations as well as notebooks, respecting sync and asset references.</string>

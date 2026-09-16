@@ -25,7 +25,8 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     private val importBook:()->Unit,private val refresh:(android.view.View)->Unit,
     private val rendered:(String)->Unit={},private val inkBackend:com.aragonite.alexandria.core.ink.InkBackend?=null,
     private val openLibrary:(()->Unit)?=null,private val openSettings:(()->Unit)?=null,
-    private val retryRenderer:((ReaderHostView)->Unit)?=null):FrameLayout(context) {
+    private val retryRenderer:((ReaderHostView)->Unit)?=null,
+    private val startupBook:suspend ()->String?={null}):FrameLayout(context) {
     val web=WebView(context)
     // TouchHelper is bound to a SurfaceView identity. Reuse that same capture surface when
     // moving between annotation slices; only its parent/rectangle and StrokeSink change.
@@ -130,6 +131,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
             "list" -> {
                 val page=library.list(request.optString("after").takeIf {it.isNotEmpty() && it!="null"})
                 JSONObject().put("editing",library.documentEdit?.queue?.session?.book ?: JSONObject.NULL)
+                    .put("resumeBook",startupBook() ?: JSONObject.NULL)
                     .put("next",page.next ?: JSONObject.NULL).put("books",JSONArray(page.books.map {b ->
                     JSONObject().put("id",b.book.id).put("ready",b.contentReady).put("title",title(b))
                 }))
@@ -152,6 +154,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 JSONObject.NULL
             }
             "preferences" -> {check(!editing);library.applyPreferences(request.getString("book"),VersionedJson(request.getJSONObject("value").toString()));JSONObject.NULL}
+            "preferencesCurrent" -> {check(!editing);library.preferences(request.getString("book"))?.let {JSONObject(it.raw)} ?: JSONObject.NULL}
             "adjustHighlight" -> {
                 val book=checkNotNull(books[request.getString("token")]).snapshot.book.id
                 JSONObject(library.adjustHighlight(book,request.getString("annotation"),request.getString("command"),
@@ -168,6 +171,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
             }
             "editBegin" -> {
                 checkNotNull(inkBackend) {"Native editor unavailable"}
+                library.loadEditorTools()
                 val token=request.getString("token");val book=checkNotNull(books[token]).snapshot.book.id
                 val annotation=request.getString("annotation");val hash=request.getString("inputHash")
                 documentInk?.let {existing ->
@@ -221,7 +225,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                     val view=checkNotNull(documentInk)
                     if(!view.setTools(tools)) afterEditorFrame(view) {it.closeMenu()}
                 }
-                library.editorTools=tools;library.editorWidths[pen]=width
+                library.saveEditorTools(tools)
                 JSONObject.NULL
             }
             "editToolsState" -> {
@@ -374,7 +378,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
             withTimeout(60_000) {ready.await()}
         } finally {libraryNavigation=null}
     }
-    fun resume() {resumed=true;if(editorFrameReady) documentInk?.resume();refreshRecovery()}
+    fun resume() {resumed=true;if(editorFrameReady) documentInk?.resume();refreshRecovery();if(!editing)web.evaluateJavascript("window.forestReadSettingsReturned?.()",null)}
     fun pause() {resumed=false;refreshGeneration++;documentRefresh.cancel();recoveryRefresh.cancel();documentInk?.pause()}
     override fun onWindowFocusChanged(hasWindowFocus:Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)

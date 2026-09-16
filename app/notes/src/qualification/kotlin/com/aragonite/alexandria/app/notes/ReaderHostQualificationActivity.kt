@@ -51,6 +51,8 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 ReaderHostQualificationSession.cleanup?.join()
                 val owner=ReaderHostQualificationSession.store ?: checkNotNull(SetupQualificationSession.host).readerStore()
                 store=owner
+                owner.enableDiagnostics(applicationContext)
+                owner.calendarJobs(applicationContext)
                 val cache=withContext(Dispatchers.IO) {applicationContext.cacheDir}
                 val library=owner.readerLibraryForQualification(cache)
                 libraryAccess=library
@@ -58,7 +60,10 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 deliverExportResult()
                 ui.launch {exports!!.state.collect {if(resumed) presentExport(it)}}
                 // Explicit instrumentation owners inject their own deterministic recognition engine.
-                if(ReaderHostQualificationSession.store==null) library.enableRecognition {AndroidReaderRecognitionEngine(applicationContext)}
+                if(ReaderHostQualificationSession.store==null) {
+                    library.enableRecognition {AndroidReaderRecognitionEngine(applicationContext)}
+                    owner.recognitionJobs(applicationContext).start()
+                }
                 backend=BackendDetector.detect(this@ReaderHostQualificationActivity).backend.also {it.setInputSuspended(true)}
                 val shared=ReaderHostQualificationSession.store==null || ReaderHostQualificationSession.sharedLibrary
                 sharedLibraryEnabled=shared
@@ -74,6 +79,16 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                     showLibrary()
                     android.widget.Toast.makeText(this@ReaderHostQualificationActivity,R.string.library_restore_complete,android.widget.Toast.LENGTH_LONG).show()
                 }
+                if(shared && state==null && !intent.getBooleanExtra(RESTORED_LIBRARY,false) && !intent.getBooleanExtra(RETURN_TO_SETUP,false)) {
+                    val settings=owner.syncSettings()
+                    if(settings.alexandriaStartView=="LAST_NOTEBOOK") {
+                        owner.startupNotebook()?.let {id ->
+                            launchingWriter=true
+                            startActivity(Intent(this@ReaderHostQualificationActivity,WriterHostQualificationActivity::class.java)
+                                .putExtra(WriterHostQualificationActivity.NOTEBOOK,id))
+                        }
+                    }
+                }
                 if(resumed) restoreWatcher?.resume()
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {setContentView(TextView(this@ReaderHostQualificationActivity).apply {text="Shared Reader Unavailable. Return To Library Setup."})}
@@ -81,8 +96,14 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     }
     private fun createReaderHost(library:ReaderLibraryAccess)=ReaderHostView(this,library,{pickBook()},
         {backend?.refreshUiFrame(it);ReaderHostQualificationSession.refreshes++},
-        {ReaderHostQualificationSession.rendered=it},backend,
-        if(sharedLibraryEnabled) ({showLibrary()}) else null,{openSettings()},::retryReader)
+        {book -> ReaderHostQualificationSession.rendered=book;ui.launch {store?.changeSettings {it.copy(lastReaderBook=book)}}},backend,
+        if(sharedLibraryEnabled) ({showLibrary()}) else null,{openSettings()},::retryReader, startupBook={
+            if(!sharedLibraryEnabled || intent.getBooleanExtra(RESTORED_LIBRARY,false)) null else {
+                val settings=checkNotNull(store).syncSettings()
+                settings.lastReaderBook.takeIf {settings.alexandriaStartView=="LAST_BOOK" && it.isNotBlank() &&
+                    runCatching {library.bookAvailable(it)}.getOrDefault(false)}
+            }
+        })
 
     private fun retryReader(failed:ReaderHostView) {
         if(host!==failed || retryingRenderer || leavingForSetup) return
@@ -110,6 +131,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     private fun pickBook() {startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {addCategory(Intent.CATEGORY_OPENABLE);type="*/*"},41)}
     private fun showLibrary() {
         if(host?.editing==true) return
+        ui.launch {val owner=store ?: return@launch;if(owner.syncSettings().syncOnClose)owner.wakeExistingSharedSync()}
         host?.coverLibrary(true)
         if(libraryView==null) {
             val owner=checkNotNull(store);val library=owner.readerLibraryForQualification(applicationContext.cacheDir)
@@ -280,9 +302,9 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     override fun onPause() {resumed=false;restoreWatcher?.pause();libraryRefresh.cancel();libraryView?.remember();host?.pause();if(!openingSettings) store?.pauseReaderWork();super.onPause()}
     @Deprecated("Qualification guards the active document edit")
     override fun onBackPressed() {
-        if(libraryView?.visibility==android.view.View.VISIBLE) {closeLibrary();return}
+        if(libraryView?.visibility==android.view.View.VISIBLE) {moveTaskToBack(true);return}
         if(host?.editing==true) {android.widget.Toast.makeText(this,"Finish Or Cancel Writing First",android.widget.Toast.LENGTH_SHORT).show();return}
-        super.onBackPressed()
+        if(sharedLibraryEnabled) showLibrary() else super.onBackPressed()
     }
     override fun onDestroy() {
         restoreWatcher?.close()

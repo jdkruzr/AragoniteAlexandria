@@ -64,8 +64,6 @@ internal class LibraryChromeView(
                 val iconWidth=dimensionResource(R.dimen.shared_header_icon_width)
                 EinkButton("", onSettings, Modifier.padding(end = gap).width(iconWidth).testTag("sharedSettings"),
                     icon = R.drawable.ic_settings, description = stringResource(R.string.settings_title), compact = compact)
-                EinkButton("×", onClose, Modifier.width(iconWidth).testTag("closeSharedLibrary"),
-                    description = stringResource(R.string.shared_library_close), compact = compact)
             }
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = gap)) {
                 val hasActions = canCreate && shelf == SharedLibraryState.Shelf.NOTEBOOKS

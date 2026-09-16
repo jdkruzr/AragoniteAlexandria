@@ -81,6 +81,13 @@ internal class BookCoverLoader(cacheRoot: File, private val source: suspend (Str
     companion object {
         // Cache directory may be shared by successive overlays. Never race publication/pruning.
         private val gate = Mutex()
+        /** Only disposable, published cover files. Never touch book originals or active temp leases. */
+        internal suspend fun clearDiskCache(root:File)=gate.withLock {withContext(Dispatchers.IO) {
+            val directory=File(root,"reader-covers-v1")
+            for(file in directory.listFiles().orEmpty()) {
+                if(file.isFile && file.name.matches(Regex("[0-9a-f]{64}\\.(png|none)")))check(file.delete())
+            }
+        }}
         internal fun decode(bytes: ByteArray): Bitmap? {
             if (bytes.size > com.aragonite.alexandria.core.reader.ReaderCoverExtractor.IMAGE_BUDGET) return null
             val options = BitmapFactory.Options().apply {inJustDecodeBounds = true}

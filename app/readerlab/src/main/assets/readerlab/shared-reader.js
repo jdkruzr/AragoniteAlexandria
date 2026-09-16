@@ -63,7 +63,7 @@ async function shelves(after = null) {
     row.onclick = run(() => open(book.id)); $('bookRows').append(row);
   }
   if (page.next) { const more = text('button', 'Show More'); more.onclick = run(async () => { more.remove(); await shelves(page.next); }); $('bookRows').append(more); }
-  return page.editing;
+  return page.editing || page.resumeBook;
 }
 async function open(book) {
   if (opening || editing || reader.selection || selectionUI.pending) return;
@@ -268,6 +268,11 @@ $('apply').onclick = run(async () => {
   popups.close($('settings')); await reader.setPreferences(prefs); report('Reading Settings Applied');
 });
 $('refresh').onclick = run(async () => { popups.close($('settings')); await rpc('refresh'); });
+window.forestReadSettingsReturned = run(async () => {
+  if(!current || editing || opening || selectionUI.pending || reader.selection) return;
+  const prefs={...defaults,...await rpc('preferencesCurrent',{book:current.book})};
+  if(JSON.stringify(prefs)!==JSON.stringify(reader.prefs)) {await reader.setPreferences(prefs);await refreshReading();}
+});
 // Deliberate, read-only diagnostics for the isolated host's instrumentation.
 window.forestReadState = () => ({ book: reader.bookHash ?? null, text: reader.doc?.body?.textContent?.slice(0, 1000), index: reader.index, opening, editing:editing?.annotation.id ?? null, editAttached:editing?.attached ?? false, navigationLocked:reader.navigationLocked, prefs: reader.prefs, annotations: reader.annotations.map(a => ({ id: a.id, inputHash: a.inputHash, width: a.width, height: a.height, anchor: reader.anchorState(a).status })), inkTiles: reader.doc?.querySelectorAll('[data-shared-ink]').length ?? 0, frameScripts: reader.doc?.defaultView?.frameElement?.getAttribute('sandbox') });
 nativeLibrary=await rpc('libraryConfig')===true;
@@ -278,7 +283,11 @@ if(appSettings?.enabled) {
   $('appSettings').title=appSettings.label;
 }
 const resumeBook=await shelves();
-if(resumeBook) await open(resumeBook);
-else { if(nativeLibrary) await $('library').onclick();else popups.open($('shelves'), { anchor: $('library') });report('Shared Library Ready'); }
+let resumeError;
+if(resumeBook) {try {await open(resumeBook);} catch(error) {resumeError=error;}}
+if(!resumeBook || resumeError) {
+  if(nativeLibrary) await $('library').onclick();else popups.open($('shelves'), { anchor: $('library') });
+  report(resumeError ? 'Previous Book Could Not Be Opened · Stored Data Preserved' : 'Shared Library Ready');
+}
 // Do not advertise readiness while startup can still open a shelf over a requested book.
 window.forestReadOpen = open;

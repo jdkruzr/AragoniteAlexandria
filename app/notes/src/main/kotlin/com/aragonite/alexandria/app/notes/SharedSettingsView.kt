@@ -27,9 +27,10 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
     private var syncEditor:SharedSyncSettingsEditor?=null
     private var transfers:BookTransfersView?=null
     private var history:SyncHistoryView?=null
+    private var form:SettingsForm?=null
     private var buildingSection=false
     private var sectionGeneration=0L
-    internal val contentReady get()=!buildingSection && (section!=Section.SYNC || syncEditor?.initialContentReady!=false) &&
+    internal val contentReady get()=!buildingSection && form?.busy!=true && (section!=Section.SYNC || syncEditor?.initialContentReady!=false) &&
         (section!=Section.TRANSFERS || transfers?.initialContentReady!=false) &&
         (section!=Section.HISTORY || history?.initialContentReady!=false)
     private fun sectionReady() {if(contentReady) onSectionReady()}
@@ -62,19 +63,28 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         if(defaults?.saving==true || languages?.saving==true || (sectionGeneration>0 && backups?.state?.value?.busy==true)) return
         buildingSection=true
         val generation=++sectionGeneration
+        form?.close();form=null
         job?.cancel();job=null;defaults?.close();defaults=null;languages?.close();languages=null;syncEditor?.close();syncEditor=null;transfers?.close();transfers=null;history?.close();history=null;body.removeAllViews();scroll.scrollTo(0,0)
         section=next;heading.setText(next.title)
         findViewById<Button>(R.id.btn_settings_back).isEnabled=true
         when(next) {
             Section.HOME -> {
                 label(R.string.shared_settings_description)
-                label(R.string.settings_available)
-                for(item in listOf(Section.DEFAULTS,Section.RECOGNITION,Section.SYNC,Section.DATA)) action(item.title,"settingsSection:$item") {show(item)}
+                for(item in listOf(Section.STARTUP,Section.DEFAULTS,Section.RECOGNITION,Section.TRANSCRIPTION,Section.SYNC,Section.DATA,Section.CALENDAR,Section.RECYCLE,Section.DEVICE,Section.READING,Section.ABOUT)) action(item.title,"settingsSection:$item") {show(item)}
                 onRecovery?.let {action(R.string.shared_sync_recovery,"settingsRecovery",it)}
-                label(R.string.settings_integration_checklist)
-                label(R.string.settings_plan_notice)
-                for(item in listOf(Section.STARTUP,Section.TRANSCRIPTION,Section.CALENDAR,Section.RECYCLE,Section.DEVICE,Section.READING,Section.ABOUT))
-                    action(item.title,"settingsSection:$item") {show(item)}
+            }
+            Section.STARTUP -> form=StartupSettingsForm(context,store,::sectionReady).also {body.addView(it)}
+            Section.TRANSCRIPTION -> form=TranscriptionSettingsForm(context,store,::sectionReady).also {body.addView(it)}
+            Section.CALENDAR -> form=CalendarSettingsForm(context,store,::sectionReady).also {body.addView(it)}
+            Section.READING -> form=ReadingSettingsForm(context,store,books,::sectionReady).also {body.addView(it)}
+            Section.RECYCLE -> form=RecycleSettingsForm(context,store,books,::sectionReady).also {body.addView(it)}
+            Section.DEVICE -> form=SettingsForm(context,::sectionReady).also {editor ->
+                body.addView(editor)
+                editor.work({store.syncSettings()}) {settings ->
+                    editor.label(R.string.settings_debug_description)
+                    val logs=editor.check(R.string.settings_plan_logs_title,"debugLogs",settings.debugLogging)
+                    editor.action(R.string.settings_save,"debugLogsSave") {val enabled=logs.isChecked;editor.work({store.changeSettings {it.copy(debugLogging=enabled)}})}
+                }
             }
             Section.DEFAULTS -> {
                 defaults=NotebookDefaultsEditor(context,store,{show(Section.HOME)},changed={
@@ -88,6 +98,14 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                         if(sectionGeneration==generation) sectionReady()
                     },restoreSync).also {body.addView(it)}
                 } ?: label(R.string.sync_setup_unavailable)
+                form=SettingsForm(context,::sectionReady).also {editor ->
+                    body.addView(editor)
+                    editor.work({store.syncSettings()}) {settings ->
+                        editor.label(R.string.settings_sync_close_description)
+                        val close=editor.check(R.string.settings_sync_on_close,"syncOnLibrary",settings.syncOnClose)
+                        editor.action(R.string.settings_save,"syncOnLibrarySave") {val value=close.isChecked;editor.work({store.changeSettings {it.copy(syncOnClose=value)}})}
+                    }
+                }
                 val group=SettingsSection(context,R.string.sync_section_status,"syncStatusSection").also {body.addView(it)}.content
                 actionIn(group,R.string.book_transfers_title,"settingsSection:TRANSFERS") {show(Section.TRANSFERS)}
                 actionIn(group,R.string.sync_history_title,"settingsSection:HISTORY") {show(Section.HISTORY)}
@@ -127,6 +145,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                     findViewById<Button>(R.id.btn_settings_back).isEnabled=!state.busy
                     status.text=state.destination?.let {context.getString(state.message,it)} ?: context.getString(state.message)
                 }}} ?: listOf(save,load).forEach {it.isEnabled=false}
+                form=LibraryStorageForm(context,books,::sectionReady).also {body.addView(it)}
             }
             Section.RECOGNITION -> {
                 action(R.string.handwriting_language_change,"recognitionChangeLanguage") {show(Section.LANGUAGES)}
@@ -140,6 +159,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                     language.text=context.getString(R.string.recognition_language,ReaderRecognitionText.language(context,value.language))
                     message.text=ReaderRecognitionText.message(context,value);retry.isEnabled=value.retryable;retry.alpha=if(value.retryable) 1f else .4f
                 }}}
+                form=RecognitionSettingsForm(context,store,books,::sectionReady).also {body.addView(it)}
             }
             Section.LANGUAGES -> {
                 languages=HandwritingLanguageEditor(context,handwriting,{show(Section.RECOGNITION)},changed={
@@ -158,7 +178,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
             }
             else -> label(R.string.settings_plan_notice)
         }
-        val plannedParent=if(next==Section.SYNC) SettingsSection(context,R.string.sync_section_planned,"syncPlannedSection").also {body.addView(it)}.content else body
+        val plannedParent=body
         for(item in SharedSettingsInventory.items.filter {it.section==next}) planned(item,plannedParent)
         buildingSection=false;sectionReady()
     }
@@ -175,5 +195,5 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
         parent.addView(card,LayoutParams(-1,-2).apply {topMargin=gap})
     }
     fun snapshot()=Bundle().apply {putString("section",section.name);defaults?.let {putBundle("defaults",it.snapshot())};languages?.let {putBundle("language",it.snapshot())};syncEditor?.let {putBundle("sync",it.snapshot())};transfers?.let {putBundle("transfers",it.snapshot())}}
-    fun close() {sectionGeneration++;defaults?.close();languages?.close();syncEditor?.close();transfers?.close();history?.close();scope.cancel()}
+    fun close() {sectionGeneration++;form?.close();defaults?.close();languages?.close();syncEditor?.close();transfers?.close();history?.close();scope.cancel()}
 }

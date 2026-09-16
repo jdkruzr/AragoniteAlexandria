@@ -133,6 +133,46 @@ class NotebookStore(
     private var readerCachePath:String?=null
     private val lifecycleLock = Any()
     private var readerForeground = false
+    private val serviceJob=kotlinx.coroutines.SupervisorJob()
+    private val serviceScope=CoroutineScope(serviceJob+Dispatchers.IO)
+    private var sharedCalDav:com.aragonite.alexandria.app.notes.caldav.CalDavOutboxDrainer?=null
+    private var recognitionJobs:SharedRecognitionJobs?=null
+    @Volatile private var diagnostics:FileLogger?=null
+    internal fun enableDiagnostics(context:android.content.Context)=synchronized(lifecycleLock) {
+        if(diagnostics==null && !closing) {
+            val logger=FileLogger(File("/sdcard/Download"),File(context.applicationContext.filesDir,"logs"))
+            diagnostics=logger
+            serviceScope.launch {
+                logger.enabled=syncSettings().debugLogging;logger.log("Library","Owner Opened")
+                sharedSyncControls.status.collect {logger.log("Sync",it.javaClass.simpleName)}
+            }
+        }
+    }
+    internal fun recognitionJobs(context:android.content.Context):SharedRecognitionJobs = synchronized(lifecycleLock) {
+        check(!closing)
+        recognitionJobs ?: SharedRecognitionJobs(context.applicationContext,this,serviceScope).also {recognitionJobs=it}
+    }
+    internal suspend fun recognitionPages(notebook:String,replace:Boolean):List<String> = onDb {
+        if(replace)it.listPagesForNotebook(notebook).map {p->p.id} else it.listPagesWithMissingOrStaleClientText(notebook)
+    }
+    internal suspend fun saveRecognitionIfUnchanged(notebook:String,page:String,strokes:List<Stroke>,previous:RecognizedText?,text:String,model:String):Boolean=onDb {r ->
+        if(r.notebook(notebook)==null || r.listPagesForNotebook(notebook).none {it.id==page} ||
+            r.loadStrokesForPage(page)!=strokes || r.loadPageTextFromClient(page)!=previous) false
+        else {r.upsertPageTextFromClient(page,text,model);true}
+    }
+    internal fun calendarJobs(context:android.content.Context):com.aragonite.alexandria.app.notes.caldav.CalDavOutboxDrainer = synchronized(lifecycleLock) {
+        check(!closing)
+        sharedCalDav ?: com.aragonite.alexandria.app.notes.caldav.CalDavOutboxDrainer(
+            calDavOutboxStore(),com.aragonite.alexandria.app.notes.caldav.OkHttpCalDavClient(
+                okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+                    .callTimeout(30,java.util.concurrent.TimeUnit.SECONDS).build()),
+            secureCredentials ?: SecureCredentialsStore(com.aragonite.alexandria.app.notes.caldav.EncryptedPrefsCredentialsBackend(context.applicationContext)),
+            serviceScope,maySend={ !closing && !isRestoredSnapshot() }
+        ).also {sharedCalDav=it;if(readerForeground)it.resume()}
+    }
+    internal suspend fun calendarQueue()=onDb {it.listCalDavOutbox()}
+    internal suspend fun cancelCalendarJob(id:String) {sharedCalDav?.cancelQueued(id) ?: onDb {it.deleteCalDavOp(id)}}
+    internal suspend fun retryCalendarJob(id:String)=onDb {it.retryCalDavOpFromDeadLetter(id,System.currentTimeMillis())}
     private var closing = false
     internal val isClosingForReplacement get()=synchronized(lifecycleLock) {closing}
     private val closeResult = CompletableFuture<Unit>()
@@ -207,7 +247,14 @@ class NotebookStore(
     internal fun readerLibraryForQualification(cacheDirectory:File):ReaderLibraryAccess = synchronized(lifecycleLock) {
         check(!closing && qualifyReaderStorage) {"Reader storage is gated off or closing"}
         check(readerCachePath==null || readerCachePath==cacheDirectory.absolutePath) {"Reader cache owner changed"}
-        readerLibrary ?: ReaderLibraryAccess({withReader {it}},cacheDirectory).also {
+        readerLibrary ?: ReaderLibraryAccess({withReader {it}},cacheDirectory,readTools={
+            val settings=syncSettings()
+            val pen=runCatching {com.aragonite.alexandria.core.ink.PenVariant.valueOf(settings.writerPenVariant)}.getOrDefault(com.aragonite.alexandria.core.ink.PenVariant.FOUNTAIN)
+            ReaderEditorTools(pen.brushKind.name,(settings.penWidthValues[pen.name] ?: 35).coerceIn(7,250))
+        },saveTools={tools ->
+            val pen=com.aragonite.alexandria.core.ink.PenVariant.entries.first {it.brushKind.name==tools.pen}
+            changeSettings {it.copy(writerPenVariant=pen.name,penWidthValues=it.penWidthValues+(pen.name to tools.width))}
+        }).also {
             readerLibrary=it;readerCachePath=cacheDirectory.absolutePath
         }
     }
@@ -217,11 +264,12 @@ class NotebookStore(
         notebookExport ?: NotebookExportSession(File(cacheDirectory,"notebook-exports"),::exportSnapshots).also {notebookExport=it}
     }
     fun resumeReaderWork() = synchronized(lifecycleLock) {
-        if (!closing) { readerForeground=true; readerRuntime?.resume();readerLibrary?.resumeRecognition();mixedSync?.foregroundChanged(true) }
+        if (!closing) { readerForeground=true; readerRuntime?.resume();readerLibrary?.resumeRecognition();mixedSync?.foregroundChanged(true);sharedCalDav?.resume() }
     }
     fun pauseReaderWork() = synchronized(lifecycleLock) {
         readerForeground=false; readerRuntime?.pause();readerLibrary?.pauseRecognition()
         mixedSync?.foregroundChanged(false)
+        sharedCalDav?.pause()
     }
     /** Observation is inert, including when no mixed coordinator exists yet. */
     private val sharedSyncObservation=SharedSyncAccess()
@@ -1198,6 +1246,19 @@ class NotebookStore(
     /** Read the persisted sync config (server URL + credentials), off-thread. */
     suspend fun syncSettings(): Settings = onDb { it.settings() }
 
+    /** Failure-aware shared settings boundary. Never report an unsaved fallback as success. */
+    internal suspend fun changeSettings(change:(Settings)->Settings):Settings = onDb {it.updateSettings(change)}.also {settings->
+        diagnostics?.let {logger->logger.enabled=settings.debugLogging;serviceScope.launch {logger.log("Settings","Saved")}}
+    }
+    internal suspend fun startupNotebook():String? = onDb {r ->
+        r.currentNotebookId().takeIf {id -> r.listNotebooks().any {it.id==id}}
+    }
+    internal suspend fun binSnapshot():List<BinEntry> = onDb {it.recycleBinEntries()}
+    internal suspend fun changeBin(entry:BinEntry,permanent:Boolean)=onDb {r ->
+        require(r.recycleBinEntries().firstOrNull {it.id==entry.id && it.kind==entry.kind}==entry)
+        if(permanent)r.permanentlyDelete(entry) else r.restoreEntry(entry)
+    }
+
     /**
      * "Anything to push?" probe: counts unacked outbox rows off-thread. Drives the
      * sync-on-close dirty gate in MainActivity — short-circuits the round trip when
@@ -1225,6 +1286,8 @@ class NotebookStore(
         }
         CoroutineScope(Dispatchers.Default).launch {
             try {
+                sharedCalDav?.shutdown()
+                serviceJob.cancel();serviceJob.join()
                 syncSettings?.close()
                 notebookExport?.close()
                 readerLibrary?.close()

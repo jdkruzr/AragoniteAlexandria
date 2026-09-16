@@ -32,6 +32,7 @@ class SettingsQualificationActivity:Activity() {
         val owner=ReaderHostQualificationSession.store ?: runCatching {SetupQualificationSession.host?.readerStore()}.getOrNull()
         if(owner==null) {setContentView(TextView(this).apply {setText(R.string.shared_settings_unavailable)});return}
         store=owner
+        owner.enableDiagnostics(applicationContext)
         backups=(lastNonConfigurationInstance as? SharedBackupController) ?: SharedBackupController(applicationContext,owner)
         val books=owner.readerLibraryForQualification(applicationContext.cacheDir)
         page=SharedSettingsView(this,owner,books,{finish()},null,saved?.getBundle("settings") ?: if(intent.getBooleanExtra(OPEN_SYNC,false)) Bundle().apply {putString("section","SYNC")} else null,onSectionReady={

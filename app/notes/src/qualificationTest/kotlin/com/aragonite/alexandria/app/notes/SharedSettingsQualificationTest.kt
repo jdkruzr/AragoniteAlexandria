@@ -127,7 +127,7 @@ class SharedSettingsQualificationTest {
         instrumentation.runOnMainSync {
             val legacy=android.view.LayoutInflater.from(android.view.ContextThemeWrapper(context,android.R.style.Theme_Material_Light_NoActionBar))
                 .inflate(R.layout.view_settings,null,false)
-            val covered=SharedSettingsInventory.connectedLegacyIds+SharedSettingsInventory.items.flatMap {it.legacyIds.toList()}
+            val covered=SharedSettingsInventory.connectedLegacyIds+SharedSettingsInventory.retiredLegacyIds+SharedSettingsInventory.items.flatMap {it.legacyIds.toList()}
             fun inspect(view:View) {
                 if(view is android.widget.Button || view is android.widget.EditText) {
                     if(view.id!=R.id.btn_settings_back) assertTrue("Missing Settings control: ${context.resources.getResourceEntryName(view.id)}",view.id in covered)
@@ -230,8 +230,7 @@ class SharedSettingsQualificationTest {
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
             reader=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
             val gear=Rect().also {ComposeChromeTest.node("sharedSettings").getBoundsInScreen(it)}
-            val close=Rect().also {ComposeChromeTest.node("closeSharedLibrary").getBoundsInScreen(it)}
-            assertEquals(close.width(),gear.width());assertEquals(close.height(),gear.height())
+            assertTrue(gear.width()>0);assertTrue(gear.height()>0)
             ComposeChromeTest.click("sharedSettings")
             val page=SharedSettingsTestUi.page();val activity=SharedSettingsTestUi.activity()
             assertOneSettingsRefresh()
@@ -242,7 +241,6 @@ class SharedSettingsQualificationTest {
             }
             SharedSettingsTestUi.click("settingsBack")
             ComposeChromeTest.node("sharedSettings")
-            ComposeChromeTest.click("closeSharedLibrary")
             suspend fun js(code:String):String=withContext(Dispatchers.Main) {
                 val result=CompletableDeferred<String>();ReaderHostQualificationSession.view!!.web.evaluateJavascript(code) {result.complete(it)};result.await()
             }

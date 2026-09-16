@@ -182,8 +182,8 @@ class ReaderAnnotationRenderingTest {
             withTimeout(10000) {while(ReaderHostQualificationSession.view?.libraryCovered!=false) delay(30)}
             val bounds=js("JSON.stringify(document.getElementById('reader').getBoundingClientRect())")
             js("document.getElementById('library').click();true");visible("book:$book")
-            assertTrue(ComposeChromeTest.labels("closeSharedLibrary").contains(context.getString(R.string.shared_library_close)))
-            ComposeChromeTest.tap("closeSharedLibrary")
+            native {a->a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.view.View>("book:$book").performClick()}
+            withTimeout(10000) {while(ReaderHostQualificationSession.view?.libraryCovered!=false) delay(30)}
             assertEquals(bounds,js("JSON.stringify(document.getElementById('reader').getBoundingClientRect())"))
             assertEquals("null",js("forestReadState().editing"));assertEquals(before,snapshot())
             // Destructive UI checks use only this explicitly isolated fixture, never the user's book.

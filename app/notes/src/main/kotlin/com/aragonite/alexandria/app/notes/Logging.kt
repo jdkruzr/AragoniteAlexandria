@@ -19,7 +19,7 @@ object LogFormatter {
         timeZone = TimeZone.getTimeZone("UTC")
     }
 
-    fun line(timestampMs: Long, level: Char, tag: String, msg: String): String =
+    @Synchronized fun line(timestampMs: Long, level: Char, tag: String, msg: String): String =
         "${fmt.format(Date(timestampMs))} UTC $level/$tag: $msg"
 }
 
@@ -49,6 +49,7 @@ class FileLogger(
     @Volatile var enabled: Boolean = false,
     private val maxBytes: Long = 512 * 1024,
     private val retentionDays: Int = 7,
+    private val metadataOnly:Boolean=false,
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
     private val lock = Any()
@@ -62,7 +63,7 @@ class FileLogger(
 
     fun log(tag: String, msg: String) {
         if (!enabled) return
-        val line = LogFormatter.line(clock(), 'I', tag, msg)
+        val line = LogFormatter.line(clock(), 'I', tag, if(metadataOnly) "diagnostic event (${msg.length} characters suppressed)" else msg)
         synchronized(lock) {
             if (tryWrite(dir, line)) return
             fallbackDir?.let { tryWrite(it, line) }
