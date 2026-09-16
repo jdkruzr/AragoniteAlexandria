@@ -412,10 +412,22 @@ the headless result does not activate production integration.
    authorship and unchanged archived offline work. All 29 source hashes match; 13 host
    tests pass. The user authorized temporary Mini DNS switches for these tests; exact
    prior settings were restored afterward. No application correction or live activation.
-   **D79 recovery design (proposed):** [offline content access and recovered copies](2026-09-14-alexandria-offline-recovery-design.md)
-   separates read-only archive access from an explicit content-copy operation. Editable
-   restoration policy needs a user decision before implementation; old journals and
-   session ownership must never be resumed or relabeled.
+   **Backup/restore direction changed on 2026-09-16:** the user superseded
+   [D79's recovered-copy proposal](2026-09-14-alexandria-offline-recovery-design.md).
+   Follow [simple whole-database backup and confirmed replacement](2026-09-16-alexandria-simple-backup-restore.md):
+   destination picker and success location; backup picker, destructive Yes/No confirmation,
+   and replacement with actual backup contents. Remove the recovery wizard from this path.
+   Internal validation/owner/sync safety remains necessary; replacement is not implemented yet.
+   **Reader navigation update, 2026-09-16:** Contents now opens one overlay with Contents
+   and Annotations tabs. The latter retains transcription/passages search, filters,
+   recognition updates and annotation navigation; the Library overflow shortcut opens
+   that same tab. Switching tabs preserves filters without reflowing or authoring content.
+   Thirty focused browser regressions and two native Mini tests pass, including narrow-screen,
+   late-response, real transcription search, non-authoring jumps, recognition updates and
+   recreation checks. Qualification APK `3d595c6da6e20862f396cc40b4823766ded7508ed77b9840ce84082c600d9f41`
+   was installed in place; original ForestNote data is unchanged. Logs under `~/.cache/`:
+   `alexandria-navigation-tabs-{regression,mini,final-build}.log`. Physical ghosting still
+   requires observation; screenshots and instrumentation do not establish panel quality.
    **Queued internationalization:** [shared UI resource extraction](2026-09-14-forestread-internationalization.md)
    records the user's request to replace inline chrome strings with a standard resource
    scheme, including the HTML reader boundary, plurals, accessibility and pseudo-locale

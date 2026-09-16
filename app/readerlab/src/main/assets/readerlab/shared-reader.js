@@ -49,7 +49,7 @@ if (window.ForestRead) ForestRead.onmessage = ({ data }) => {
   message.error ? request.reject(Object.assign(new Error(message.error), { code: message.code })) : request.resolve(message.result);
 };
 const popups = createPopupHost({ onChange: () => { reader.highlightMenuOpen = nativeLibraryOpen || !!document.querySelector('dialog[open]'); reflowAfterResize(); void toolsUI?.popupChanged(); } });
-for (const [dialog, closeButton] of [['shelves', 'closeShelves'], ['chapters', 'closeChapters'], ['settings', 'closeSettings']]) popups.register($(dialog), { closeButton: $(closeButton) });
+for (const [dialog, closeButton] of [['shelves', 'closeShelves'], ['settings', 'closeSettings']]) popups.register($(dialog), { closeButton: $(closeButton) });
 setupImageZoom(reader, { native: () => rpc('refresh').catch(() => {}), syncMenuInput: () => {} });
 const text = (tag, value) => { const element = document.createElement(tag); element.textContent = value; return element; };
 async function shelves(after = null) {
@@ -131,11 +131,11 @@ reader.addEventListener('page', ({ detail }) => { $('page').textContent = `${det
 reader.addEventListener('error', ({ detail }) => report(detail.message));
 const selectionUI = setupSharedSelection(reader, $, { rpc, current: () => current, editing: () => editing, beginEdit, report, popups, settled: () => inkSlices.settled() });
 toolsUI = setupEditorTools(reader, $, { rpc, current: () => current, getEdit: () => editing, attachEdit, report, popups });
-setupSharedAnnotationBrowser($, { rpc, current: () => current, popups, report,
+const annotationBrowser = setupSharedAnnotationBrowser($, { rpc, current: () => current, report,
   blocked: () => !!editing || opening || !!reader.selection || selectionUI.pending || annotationNavigation,
   navigate: async id => {
     annotationNavigation = true;
-    popups.close($('annotationBrowser')); reader.highlightMenuOpen = true;
+    popups.close($('chapters')); reader.highlightMenuOpen = true;
     for (const key of ['library', 'contents', 'reading', 'prev', 'next', 'appSettings']) $(key).disabled = true;
     try {
       const saved = await loadAnnotations(rpc, current.token);
@@ -219,23 +219,45 @@ $('retryInk').onclick=run(async()=>{
   await rpc('editRetry',{token:current.token});
   if(editing.ending!=null) await finishEdit(editing.ending);
 });
-$('contents').onclick = run(async () => {
-  if (!reader.book || opening || editing) return;
+let navigationGeneration = 0;
+popups.register($('chapters'), { closeButton: $('closeChapters'), onClose: () => { navigationGeneration++; annotationBrowser.hide(); } });
+async function openNavigation(tab) {
+  if (!reader.book || opening || editing || selectionUI.pending || reader.selection || annotationNavigation) return;
+  const reset = !$('chapters').open, generation = ++navigationGeneration, book = reader.book;
+  annotationBrowser.hide();
+  for(const name of ['contents', 'annotations']) {
+    $(name+'Tab').setAttribute('aria-selected', String(name===tab));
+    $(name+'Tab').tabIndex = name===tab ? 0 : -1;
+  }
+  $('contentsPanel').hidden = tab!=='contents'; $('annotationBrowser').hidden = tab!=='annotations';
+  popups.open($('chapters'), { anchor: $('contents') });
+  if(tab==='annotations') { annotationBrowser.show(reset); return; }
   $('chapterRows').replaceChildren();
   const rows = [];
   function visit(items, depth = 0) { for (const item of items ?? []) { rows.push({ ...item, depth }); visit(item.subitems, depth + 1); } }
-  visit(reader.book.toc);
-  if (!rows.length) reader.book.sections.forEach((_, index) => rows.push({ label: `Chapter ${index + 1}`, target: { index }, depth: 0 }));
+  visit(book.toc);
+  if (!rows.length) book.sections.forEach((_, index) => rows.push({ label: `Chapter ${index + 1}`, target: { index }, depth: 0 }));
   for (const item of rows.slice(0, 1000)) {
     let target = item.target;
-    try { if (!target && item.href != null && !reader.book.isExternal?.(item.href)) target = await reader.book.resolveHref(item.href); } catch { /* Keep malformed entries visible as headings. */ }
+    try { if (!target && item.href != null && !book.isExternal?.(item.href)) target = await book.resolveHref(item.href); } catch { /* Keep malformed entries visible as headings. */ }
+    if(generation!==navigationGeneration || book!==reader.book || !$('chapters').open) return;
     const row = text(target ? 'button' : 'h3', item.label || 'Untitled Section'); row.className = target ? 'contentsEntry' : 'contentsGroup';
     row.style.paddingInlineStart = `${10 + Math.min(item.depth, 5) * 14}px`;
     if (target) row.onclick = run(async () => { popups.close($('chapters')); await reader.navigateResolved(target); });
     $('chapterRows').append(row);
   }
-  popups.open($('chapters'), { anchor: $('contents') });
-});
+}
+$('contents').onclick = run(() => openNavigation('contents'));
+$('browseAnnotations').onclick = run(() => openNavigation('annotations'));
+for(const tab of ['contents', 'annotations']) {
+  $(tab+'Tab').onclick = run(() => openNavigation(tab));
+  $(tab+'Tab').onkeydown = event => {
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key==='Home' ? 'contents' : event.key==='End' ? 'annotations' : tab==='contents' ? 'annotations' : 'contents';
+    $(next+'Tab').focus(); $(next+'Tab').click();
+  };
+}
 const settings = { fontSize: [12, 64], lineHeight: [1, 3], letterSpacing: [0, 5], wordSpacing: [0, 12], paragraphSpacing: [0, 3] };
 $('reading').onclick = () => { if (!current || opening || editing) return; for (const key of Object.keys(settings)) $(key).value = reader.prefs[key]; popups.open($('settings'), { anchor: $('reading') }); };
 $('apply').onclick = run(async () => {

@@ -72,7 +72,7 @@ test('paged search ignores superseded and closed replies, and reports incomplete
   await page.locator('#annotationSearch').fill('new query'); await expect(page.locator('.annotationText')).toHaveText('new query');
   await page.evaluate(() => delayed.shift()()); await expect(page.locator('.annotationText')).toHaveText('new query');
   await page.locator('#annotationSearch').fill('slow'); await page.waitForFunction(() => delayed.length === 1);
-  await page.locator('#closeAnnotationBrowser').click(); await page.evaluate(() => delayed.shift()());
+  await page.locator('#closeChapters').click(); await page.evaluate(() => delayed.shift()());
   await expect(page.locator('#annotationBrowser')).toBeHidden();
   await page.evaluate(() => window.unavailable = true); await browse(page);
   await expect(page.locator('#annotationCount')).toContainText('1 Could Not Be Searched');
@@ -86,7 +86,7 @@ test('bad cursors are retryable and compact annotation controls fit a narrow scr
   await expect(page.locator('#annotationCount')).toContainText('Invalid Page');
   await page.getByRole('button', { name: 'Retry Search', exact: true }).click();
   await expect(page.locator('.annotationEntry')).toHaveCount(1);
-  await expect(page.locator('#closeAnnotationBrowser')).toBeInViewport();
+  await expect(page.locator('#closeChapters')).toBeInViewport();
   await expect(page.locator('#annotationSearchScope')).toBeInViewport();
 });
 
@@ -110,7 +110,7 @@ test('recognition updates preserve search, ignore older status and never reflow 
   await page.evaluate(() => forestReadRecognitionChanged({ message: 'Model Unavailable', revision: 1, retryable: true }));
   await page.locator('#retryRecognition').click();
   expect(await page.evaluate(() => calls.filter(c => c.action === 'recognitionRetry'))).toHaveLength(1);
-  await page.locator('#closeAnnotationBrowser').click();
+  await page.locator('#closeChapters').click();
   const searches = await page.evaluate(() => calls.filter(c => c.action === 'browseAnnotations').length);
   await page.evaluate(() => forestReadRecognitionChanged({ message: 'Up To Date', revision: 2 }));
   await page.waitForTimeout(350);
@@ -138,4 +138,52 @@ test('native Library covers without reflow and reopening the same book preserves
   expect(await page.evaluate(()=>calls.filter(c=>c.action==='open').length)).toBe(opens);
   expect(await page.evaluate(()=>forestReadState().editing)).toBeNull();
   expect(await page.locator('#reader').boundingBox()).toEqual(bounds);
+});
+
+test('Contents and Annotations share one overlay, preserve filters between tabs and discard hidden replies', async ({page}) => {
+  await ready(page,true);
+  const bounds=await page.locator('#reader').boundingBox();
+  await page.locator('#contents').click();
+  await expect(page.getByRole('tab',{name:'Contents',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(page.locator('#chapterRows .contentsEntry')).toHaveCount(1);
+  expect(await page.evaluate(()=>calls.filter(c=>c.action==='browseAnnotations').length)).toBe(0);
+  await page.getByRole('tab',{name:'Annotations',exact:true}).click();
+  await expect(page.locator('.annotationText')).toHaveText('Electric Marmalade');
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await page.locator('#annotationKind').selectOption('notes');
+  await page.locator('#annotationSearchScope').selectOption('handwriting');
+  await page.locator('#annotationSearch').fill('slow');
+  await page.waitForFunction(()=>delayed.length===1);
+  await page.getByRole('tab',{name:'Contents',exact:true}).click();
+  await page.evaluate(()=>delayed.shift()());
+  await expect(page.locator('#annotationBrowser')).toBeHidden();
+  await expect(page.locator('.annotationEntry')).toHaveCount(0);
+  const searches=await page.evaluate(()=>calls.filter(c=>c.action==='browseAnnotations').length);
+  await page.evaluate(()=>forestReadRecognitionChanged({message:'Up To Date',revision:2}));
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(()=>calls.filter(c=>c.action==='browseAnnotations').length)).toBe(searches);
+  await page.locator('#contentsTab').press('ArrowRight');
+  await expect(page.locator('#annotationsTab')).toHaveAttribute('aria-selected','true');
+  await expect(page.locator('#annotationsTab')).toBeFocused();
+  await expect(page.locator('#annotationKind')).toHaveValue('notes');
+  await expect(page.locator('#annotationSearchScope')).toHaveValue('handwriting');
+  await page.locator('#annotationSearch').fill('needle');
+  await expect(page.locator('.annotationText')).toHaveText('needle');
+  expect(await page.locator('#reader').boundingBox()).toEqual(bounds);
+  await page.locator('#annotationsTab').press('Home');
+  await page.locator('#chapterRows .contentsEntry').click();
+  await expect(page.locator('#chapters')).toBeHidden();
+  expect(await page.evaluate(()=>calls.some(c=>['editBegin','selectionCommit','adjustHighlight'].includes(c.action)))).toBe(false);
+});
+
+test('navigation tabs and annotation controls fit a Palma-sized CSS viewport', async ({page}) => {
+  await page.setViewportSize({width:360,height:640});await ready(page,true);
+  await page.locator('#contents').click();await page.locator('#annotationsTab').click();
+  await expect(page.locator('.annotationText')).toHaveText('Electric Marmalade');
+  for(const id of ['contentsTab','annotationsTab','closeChapters','annotationSearch','annotationSearchScope'])
+    await expect(page.locator('#'+id)).toBeInViewport();
+  expect(await page.locator('#chapters').evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
+  await page.screenshot({path:'/home/jtd/.cache/alexandria-navigation-tabs-compact.png'});
+  await page.keyboard.press('Escape');await expect(page.locator('#chapters')).toBeHidden();
+  await expect(page.locator('#contents')).toBeFocused();
 });

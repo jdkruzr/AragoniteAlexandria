@@ -30,6 +30,12 @@ footer{display:flex;align-items:center;gap:12px;height:22px;flex-shrink:0;white-
 dialog{border-radius:var(--menu-corner-radius)}
 .anchoredPopup{position:fixed;margin:0;width:var(--menu-width-standard);max-width:calc(100vw - 2 * var(--popup-screen-margin));padding:0;border:var(--menu-border);border-radius:var(--menu-corner-radius);overflow:auto;overscroll-behavior:contain;background:var(--menu-surface);color:var(--menu-ink)}
 .popupCompact{width:var(--menu-width-compact)}.popupWide{width:var(--menu-width-wide)}
+#chapters[open]{display:flex;flex-direction:column;overflow:hidden}
+.navigationHeading{display:flex;align-items:center;gap:var(--menu-gap);padding:var(--menu-inset);border-bottom:var(--menu-border);flex-shrink:0;background:var(--menu-surface)}
+.navigationTabs{display:flex;flex:1;min-width:0;gap:var(--menu-gap)}
+.navigationTabs [role=tab]{flex:1;min-width:0;padding:var(--menu-gap);font-size:var(--menu-font-choice);font-weight:600;background:var(--menu-section-fill)}
+.navigationTabs [aria-selected=true]{background:var(--menu-ink);color:var(--menu-surface)}
+#contentsPanel,#annotationBrowser{min-height:0;overflow:auto;overscroll-behavior:contain}
 #penOptions{width:var(--menu-width-wide)}
 #controls::backdrop,dialog::backdrop{background:transparent}
 .menuHeading{position:sticky;top:0;background:var(--menu-surface);display:flex;align-items:center;justify-content:space-between;padding:4px 10px;border-bottom:var(--menu-border);z-index:1}

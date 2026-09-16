@@ -1,4 +1,9 @@
-# D79 — Offline recovery access and editable copies (proposed)
+# D79 — Offline recovery access and editable copies (superseded)
+
+**Superseded by explicit user direction on 2026-09-16:** use ordinary whole-database
+backup and confirmed destructive replacement, not recovered copies or a recovery wizard.
+See [the simplified contract](2026-09-16-alexandria-simple-backup-restore.md). The proposal
+below is historical context, not approved work or the next implementation plan.
 
 Return hook: [larger integration review](2026-09-12-forestread-progress-review.md), after
 [D78 recovery/enrollment qualification](2026-09-14-alexandria-activation-enrollment.md).

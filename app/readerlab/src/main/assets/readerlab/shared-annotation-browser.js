@@ -1,12 +1,12 @@
 // A transient view of the native owner's read-only search pages. No browser database.
-export function setupSharedAnnotationBrowser($, { rpc, current, blocked, popups, navigate, report }) {
-  const dialog = $('annotationBrowser');
+export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigate, report }) {
+  const active = () => $('chapters').open && !$('annotationBrowser').hidden;
   let generation = 0, timer, state, recognitionRevision = -1;
   function recognition(value) {
     if (!value || typeof value.message !== 'string' || !Number.isSafeInteger(value.revision) || value.revision < recognitionRevision) return;
     $('recognitionPanel').hidden = false; $('recognitionStatus').textContent = value.message;
     $('retryRecognition').hidden = !value.retryable;
-    if ((recognitionRevision >= 0 || value.revision > 0) && recognitionRevision !== value.revision && dialog.open) {
+    if ((recognitionRevision >= 0 || value.revision > 0) && recognitionRevision !== value.revision && active()) {
       generation++; clearTimeout(timer); timer = setTimeout(search, 250);
     }
     recognitionRevision = value.revision;
@@ -17,7 +17,7 @@ export function setupSharedAnnotationBrowser($, { rpc, current, blocked, popups,
     if (cls) e.className = cls;
     return e;
   };
-  const valid = s => state === s && s.generation === generation && dialog.open && current()?.token === s.token;
+  const valid = s => state === s && s.generation === generation && active() && current()?.token === s.token;
   function count(s, searching = false) {
     $('annotationCount').textContent = `${searching ? 'Searching · ' : ''}${s.matches} Results · ${s.scanned} Checked` +
       (s.unavailable ? ` · ${s.unavailable} Could Not Be Searched` : '');
@@ -85,20 +85,19 @@ export function setupSharedAnnotationBrowser($, { rpc, current, blocked, popups,
   }
   function search() {
     clearTimeout(timer);
-    if (!dialog.open || !current()) return;
+    if (!active() || !current()) return;
     state = { generation: ++generation, token: current().token, after: '', scanned: 0, matches: 0, unavailable: 0, bytes: 0, seen: new Set(),
       filters: { query: $('annotationSearch').value.trim(), kind: $('annotationKind').value, scope: $('annotationSearchScope').value } };
     $('annotationRows').replaceChildren(); void scan(state);
   }
-  popups.register(dialog, { closeButton: $('closeAnnotationBrowser'), onClose: () => { generation++; clearTimeout(timer); } });
-  $('browseAnnotations').onclick = () => {
+  function show(reset = false) {
     if (!current() || blocked()) return;
     $('annotationBook').textContent = current().title;
-    $('annotationSearch').value = ''; $('annotationKind').value = 'all'; $('annotationSearchScope').value = 'all';
-    popups.open(dialog, { anchor: $('library'), trigger: $('browseAnnotations') }); search();
+    if(reset || state?.token !== current().token) { $('annotationSearch').value = ''; $('annotationKind').value = 'all'; $('annotationSearchScope').value = 'all'; }
+    search();
     const token = current().token;
     void rpc('recognitionState', { token }).then(value => { if(current()?.token === token) recognition(value); }).catch(() => {});
-  };
+  }
   $('retryRecognition').onclick = async () => {
     $('retryRecognition').disabled = true;
     try { await rpc('recognitionRetry', { token: current().token }); }
@@ -108,4 +107,5 @@ export function setupSharedAnnotationBrowser($, { rpc, current, blocked, popups,
   $('annotationSearch').oninput = () => { generation++; clearTimeout(timer); timer = setTimeout(search, 180); };
   for (const id of ['annotationKind', 'annotationSearchScope']) $(id).onchange = search;
   $('moreAnnotations').onclick = () => { if (state && valid(state)) { $('annotationRows').querySelectorAll('.listEmpty').forEach(e => e.remove()); void scan(state); } };
+  return { show, hide: () => { generation++; clearTimeout(timer); } };
 }

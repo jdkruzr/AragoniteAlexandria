@@ -87,5 +87,6 @@ node docs/test-plans/forestread-device/activation-run.mjs \
   --ssh u0_a151@192.168.8.198 --ub-repo /home/jtd/ultrabridge
 ```
 
-Return to the larger plan for [historical/offline content recovery design](2026-09-14-alexandria-offline-recovery-design.md).
-Preserved unsynced edits are still not merged into the replacement library.
+This qualification remains evidence for the existing recovery path, but the user superseded
+that product direction on 2026-09-16. Next follow [simple whole-database restore](2026-09-16-alexandria-simple-backup-restore.md),
+not the now-superseded recovered-copy proposal. Replacement semantics are not implemented yet.
