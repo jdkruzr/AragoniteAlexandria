@@ -27,7 +27,9 @@ class RestoreFlowQualificationTest {
         val args=InstrumentationRegistry.getArguments()
         val run=checkNotNull(args.getString("runId")).also{require(it.matches(Regex("tls_[0-9]{13}")))}
         val phase=checkNotNull(args.getString("phase"))
-        val phases=listOf("restore-seed","restore-publish","restore-resume","restore-adopt","restore-reopen")
+        val supersession=args.getString("supersession")=="true"
+        val phases=if(supersession) listOf("restore-seed","restore-publish","restore-resume","restore-again","restore-adopt","restore-superseded","restore-reopen")
+            else listOf("restore-seed","restore-publish","restore-resume","restore-adopt","restore-reopen")
         require(phase in phases)
         val server=checkNotNull(args.getString("httpsServer")).also{require(it.matches(Regex("https://[a-z0-9-]+\\.trycloudflare\\.com/[0-9a-f]{64}")))}
         val password=checkNotNull(args.getString("httpsPassword")).also{require(it.matches(Regex("[0-9a-f]{64}")))}
@@ -37,7 +39,7 @@ class RestoreFlowQualificationTest {
         if(phase==phases.first())check(evidence.all.isEmpty()) else {
             check(value("phase")==phases[phases.indexOf(phase)-1]);check(value("pid")!=Process.myPid().toString())
         }
-        val a="restore-a-$run";val b="restore-b-$run"
+        val a="restore-a-$run";val b="restore-b-$run";val c="restore-c-$run";val d="restore-d-$run"
         val owned=mutableListOf<QualificationSetupController>()
         suspend fun waitFor(check:suspend()->Boolean)=withTimeout(90000){while(!check())delay(40)}
         suspend fun host(name:String):QualificationSetupController {
@@ -61,7 +63,7 @@ class RestoreFlowQualificationTest {
                 }
             }finally{snapshot.delete()}
         }
-        suspend fun approve(h:QualificationSetupController,cancelFirst:Boolean=false) {
+        suspend fun approve(h:QualificationSetupController,cancelFirst:Boolean=false,interrupted:Boolean=true) {
             SetupQualificationSession.host=h
             ActivityScenario.launch(SetupQualificationActivity::class.java).use{scenario->
                 waitFor{withContext(Dispatchers.Main){var ready=false;scenario.onActivity{ready=it.window.decorView.findViewWithTag<Button>("setupOpenSync").isEnabled};ready}}
@@ -81,10 +83,22 @@ class RestoreFlowQualificationTest {
                 if(cancelFirst){val dialog=prompt();withContext(Dispatchers.Main){dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()}
                     check(h.restoreSync.journal.read()==null);check(h.readerStore().isRestoredSnapshot())}
                 val dialog=prompt();withContext(Dispatchers.Main){dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()}
-                waitFor{h.restoreSync.state.value.phase==RestoreSyncPhase.RETRY}
-                check(h.restoreSync.lastFailure?.message=="Fixture checkpoint") {"Publication failed before checkpoint: ${h.restoreSync.lastFailure}"}
+                waitFor{h.restoreSync.state.value.phase==if(interrupted) RestoreSyncPhase.RETRY else RestoreSyncPhase.COMPLETE}
+                if(interrupted) check(h.restoreSync.lastFailure?.message=="Fixture checkpoint") {"Publication failed before checkpoint: ${h.restoreSync.lastFailure}"}
                 SharedSettingsTestUi.close()
             }
+        }
+        suspend fun restored(name:String,id:String):QualificationSetupController {
+            val h=host(name);val store=h.readerStore();ink(store,id)
+            val book=store.readerLibraryForQualification(context.cacheDir).importBook("fixture-book",{LibraryBackupQualificationTest().fixture().inputStream()}).book.id
+            if(name==c) save("latest-book" to book)
+            val root=File(context.cacheDir,"superseded-${UUID.randomUUID()}").apply{check(mkdirs())}
+            try {
+                val backups=SharedLibraryBackups(File(root,"backups"));val zip=File(root,"backup.zip")
+                backups.export(store::writeDatabaseSnapshot){zip.outputStream()}
+                h.queueReplacement(backups.import{zip.inputStream()},store);check(h.restoreQueued(null).await())
+            } finally {root.deleteRecursively()}
+            return h
         }
         try {
             when(phase) {
@@ -146,20 +160,70 @@ class RestoreFlowQualificationTest {
                     save("adopted" to selected.identity.actor)
                     check(selected.identity.actor!=value("old-peer"))
                 }
+                "restore-again"->{
+                    val obsolete=Ulid.generate();val latest=Ulid.generate()
+                    save("obsolete" to obsolete,"latest" to latest)
+                    val blocked=restored(d,obsolete)
+                    blocked.restoreSync.checkpoint={if(it=="publication-uploaded")error("Fixture checkpoint")}
+                    approve(blocked)
+                    save("obsolete-request" to blocked.restoreSync.journal.read()!!.id)
+                    val replacement=restored(c,latest)
+                    approve(replacement,interrupted=false);drained(replacement.readerStore())
+                    check(strokeIds(replacement.readerStore())==listOf(latest))
+                }
                 "restore-adopt"->{
                     val peer=host(b) // Startup sees the private intent BEFORE opening any old owner.
-                    check(peer.readerStore().readerIdentity().second==value("adopted"))
+                    if(supersession) {
+                        check(peer.readerStore().readerIdentity().second!=value("adopted"))
+                        save("adopted" to peer.readerStore().readerIdentity().second)
+                    } else check(peer.readerStore().readerIdentity().second==value("adopted"))
                     check(peer.restoreSync.journal.read()==null)
                     drained(peer.readerStore())
-                    check(strokeIds(peer.readerStore()).toSet()==setOf(value("kept"),value("after")))
+                    check(strokeIds(peer.readerStore()).toSet()==if(supersession) setOf(value("latest")) else setOf(value("kept"),value("after")))
                     val library=peer.readerStore().readerLibraryForQualification(context.cacheDir)
-                    val lease=library.prepareBook(value("book"));library.release(lease)
+                    val lease=library.prepareBook(value(if(supersession) "latest-book" else "book"));library.release(lease)
                     ink(peer.readerStore(),value("fresh"));drained(peer.readerStore())
                 }
+                "restore-superseded"->{
+                    val blocked=host(d)
+                    waitFor{blocked.restoreSync.state.value.phase==RestoreSyncPhase.SUPERSEDED}
+                    check(!blocked.restoreSync.approve(server,"forestread-disposable",password))
+                    check(blocked.restoreSync.journal.read()!!.id==value("obsolete-request"))
+                    SetupQualificationSession.host=blocked
+                    ActivityScenario.launch(SetupQualificationActivity::class.java).use {scenario->
+                        waitFor{withContext(Dispatchers.Main){var ready=false;scenario.onActivity{ready=it.window.decorView.findViewWithTag<Button>("setupOpenSync").isEnabled};ready}}
+                        scenario.onActivity {it.window.decorView.findViewWithTag<Button>("setupOpenSync").performClick()}
+                        val page=SharedSettingsTestUi.page()
+                        waitFor{withContext(Dispatchers.Main){page.findViewWithTag<Button>("restoreSyncLatest").visibility==android.view.View.VISIBLE}}
+                        suspend fun prompt()=withContext(Dispatchers.Main) {
+                            check(!page.findViewWithTag<Button>("syncSetupConnect").isEnabled)
+                            page.findViewWithTag<Button>("restoreSyncLatest").performClick()
+                            checkNotNull(page.findViewWithTag<SharedSyncSettingsEditor>("syncSetupEditor").confirmation).also {
+                                check(it.findViewById<TextView>(android.R.id.message).text.contains(server))
+                            }
+                        }
+                        val cancel=prompt();withContext(Dispatchers.Main){cancel.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()}
+                        check(blocked.restoreSync.journal.read()!!.publish)
+                        check(strokeIds(blocked.readerStore())==listOf(value("obsolete")))
+                        blocked.restoreSync.checkpoint={if(it=="publication-superseded")error("Fixture checkpoint")}
+                        val accept=prompt();withContext(Dispatchers.Main){accept.getButton(AlertDialog.BUTTON_POSITIVE).performClick()}
+                        waitFor{blocked.restoreSync.state.value.phase==RestoreSyncPhase.RETRY}
+                        check(blocked.restoreSync.lastFailure?.message=="Fixture checkpoint")
+                        check(!blocked.restoreSync.journal.read()!!.publish)
+                        SharedSettingsTestUi.close()
+                    }
+                }
                 "restore-reopen"->{
-                    val publisher=host(a);drained(publisher.readerStore())
-                    check(publisher.readerStore().readerIdentity().second==value("publisher"))
-                    check(strokeIds(publisher.readerStore()).toSet()==setOf(value("kept"),value("after"),value("fresh")))
+                    val publisher=host(a)
+                    if(supersession) {
+                        waitFor{publisher.restoreSync.state.value.handoff}
+                        check(publisher.adoptSyncedLibrary(null).await())
+                        val previouslyBlocked=host(d);drained(previouslyBlocked.readerStore())
+                        check(strokeIds(previouslyBlocked.readerStore()).toSet()==setOf(value("latest"),value("fresh")))
+                    }
+                    drained(publisher.readerStore())
+                    if(!supersession) check(publisher.readerStore().readerIdentity().second==value("publisher"))
+                    check(strokeIds(publisher.readerStore()).toSet()==if(supersession) setOf(value("latest"),value("fresh")) else setOf(value("kept"),value("after"),value("fresh")))
                     val peer=host(b);check(peer.readerStore().readerIdentity().second==value("adopted"))
                 }
             }

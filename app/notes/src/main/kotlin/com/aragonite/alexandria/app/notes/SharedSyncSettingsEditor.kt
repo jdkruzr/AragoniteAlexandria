@@ -34,6 +34,7 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
     private val minutes:EditText
     private val save:Button
     private val retryRestore:Button
+    private val latestRestore:Button
     internal var confirmation:AlertDialog?=null;private set
     private var syncState=controller.state.value
     private var restoreState=restoreSync?.state?.value ?: RestoreSyncState()
@@ -54,6 +55,18 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
         connection.label(R.string.sync_setup_bound)
         connect=connection.button(R.string.sync_setup_connect,"syncSetupConnect")
         retryRestore=connection.button(R.string.restore_sync_check,"restoreSyncRetry").apply {visibility=GONE;setOnClickListener {restoreSync?.retry()}}
+        latestRestore=connection.button(R.string.restore_sync_latest,"restoreSyncLatest").apply {
+            visibility=GONE
+            setOnClickListener {
+                val target=restoreState.target ?: return@setOnClickListener
+                confirmation=AlertDialog.Builder(context).setTitle(R.string.restore_sync_latest)
+                    .setMessage(resources.getString(R.string.restore_sync_latest_warning,target.server))
+                    .setNegativeButton(R.string.library_restore_no,null)
+                    .setPositiveButton(R.string.restore_sync_latest) {_,_->restoreSync?.acceptLatest()}
+                    .create().also {dialog->dialog.show()
+                        listOf(AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE).forEach {LibrarySurfaceStyle.action(dialog.getButton(it))}}
+            }
+        }
         enabled=CheckBox(context).apply {setText(R.string.sync_setup_enable);tag="syncSetupEnabled";isSaveEnabled=false;EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}.also {schedule.addView(it)}
         schedule.label(R.string.sync_setup_minutes)
         minutes=schedule.field(R.string.sync_setup_minutes,"syncSetupMinutes",InputType.TYPE_CLASS_NUMBER)
@@ -95,21 +108,24 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
                 loaded=true
             }
             wasBusy=state.busy
-            val active=state.available && !state.busy
-            val restoring=state.result==EnrollmentResult.RESTORED_LOCAL_ONLY && restoreSync!=null
+            val active=state.available && !state.busy && !restoreState.busy && !restoreState.handoff
+            val superseded=restoreState.phase==RestoreSyncPhase.SUPERSEDED
+            val restoring=(state.result==EnrollmentResult.RESTORED_LOCAL_ONLY || superseded) && restoreSync!=null
             connectionDescription.setText(if(restoring) R.string.restore_sync_description else R.string.sync_setup_description)
             if(restoring) restoreState.target?.let {server.setText(it.server);account.setText(it.account)}
-            val restoreActive=restoring && !state.busy && !restoreState.busy && !restoreState.handoff
-            server.isEnabled=(active && state.target==null) || (restoreActive && restoreState.target==null);account.isEnabled=server.isEnabled
-            password.isEnabled=(active && state.result!=EnrollmentResult.CONFIRMED) || restoreActive
+            val restoreActive=restoring && !state.busy && !restoreState.busy && !restoreState.handoff && !superseded
+            server.isEnabled=(!superseded && active && state.target==null) || (restoreActive && restoreState.target==null);account.isEnabled=server.isEnabled
+            password.isEnabled=(!superseded && active && state.result!=EnrollmentResult.CONFIRMED) || restoreActive
             connect.isEnabled=password.isEnabled
             connect.setText(if(restoring) R.string.restore_sync_replace else R.string.sync_setup_connect)
             retryRestore.visibility=if(restoring && restoreState.phase in setOf(RestoreSyncPhase.APPROVAL,RestoreSyncPhase.RETRY)) VISIBLE else GONE
             retryRestore.isEnabled=!restoreState.busy
-            enabled.isEnabled=active && (state.result==EnrollmentResult.CONFIRMED || state.policy.enabled)
-            minutes.isEnabled=active;save.isEnabled=active
+            latestRestore.visibility=if(superseded) VISIBLE else GONE
+            enabled.isEnabled=!superseded && active && (state.result==EnrollmentResult.CONFIRMED || state.policy.enabled)
+            minutes.isEnabled=active && !superseded;save.isEnabled=active && !superseded
             status.setText(when {
                 restoreState.busy->R.string.restore_sync_working
+                superseded->R.string.restore_sync_superseded
                 restoring && restoreState.phase==RestoreSyncPhase.RETRY->R.string.restore_sync_retry_detail
                 restoring && restoreState.phase==RestoreSyncPhase.APPROVAL->R.string.restore_sync_approval
                 state.busy->R.string.sync_setup_busy

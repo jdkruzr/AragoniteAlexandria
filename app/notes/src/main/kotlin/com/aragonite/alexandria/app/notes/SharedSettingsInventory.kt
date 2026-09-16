@@ -8,7 +8,6 @@ internal object SharedSettingsInventory {
     class Item(val section:SharedSettingsView.Section,val title:Int,val detail:Int,vararg val legacyIds:Int)
     val items=listOf(
         Item(S.STARTUP,R.string.settings_startup,R.string.settings_plan_startup,R.id.rb_start_last,R.id.rb_start_library),
-        Item(S.DATA,R.string.settings_plan_import_title,R.string.settings_plan_import),
         Item(S.DATA,R.string.settings_plan_storage_title,R.string.settings_plan_storage),
         Item(S.SYNC,R.string.sync_setup_extra_title,R.string.sync_setup_extra,R.id.check_sync_on_close),
         Item(S.TRANSCRIPTION,R.string.settings_plan_provider_title,R.string.settings_plan_provider,R.id.rb_transcription_off,R.id.rb_transcription_openai,R.id.rb_transcription_anthropic,R.id.input_transcription_base_url,R.id.input_transcription_model,R.id.input_transcription_api_key,R.id.btn_transcription_save,R.id.btn_transcription_test),

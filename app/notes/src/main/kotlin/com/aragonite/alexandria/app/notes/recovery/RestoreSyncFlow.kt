@@ -16,7 +16,7 @@ import java.io.File
 import java.util.Base64
 import java.util.UUID
 
-internal enum class RestoreSyncPhase { NONE, RESTORED, WORKING, APPROVAL, RETRY, HANDOFF, COMPLETE }
+internal enum class RestoreSyncPhase { NONE, RESTORED, WORKING, APPROVAL, RETRY, SUPERSEDED, HANDOFF, COMPLETE }
 internal data class RestoreSyncState(val phase:RestoreSyncPhase=RestoreSyncPhase.NONE,val target:ReplicaCredentialScope?=null) {
     val busy get()=phase==RestoreSyncPhase.WORKING
     val handoff get()=phase==RestoreSyncPhase.HANDOFF
@@ -110,7 +110,7 @@ internal class RestoreSyncFlow(context:Context,workspace:String,
     }
     fun retry() {scope.launch {inspect()}}
     @Synchronized fun approve(server:String,account:String,password:String):Boolean {
-        if(state.value.busy || state.value.handoff) return false
+        if(state.value.busy || state.value.handoff || state.value.phase==RestoreSyncPhase.SUPERSEDED) return false
         val approval=try{EnrollmentApproval(account.trim(),password)}catch(_:Exception){return false}
         val endpoint=try{ReplicaCredentialScope(server.trim().trimEnd('/'),approval.account,"validation","validation").server}catch(_:Exception){return false}
         mutable.value=mutable.value.copy(phase=RestoreSyncPhase.WORKING)
@@ -146,8 +146,10 @@ internal class RestoreSyncFlow(context:Context,workspace:String,
     private suspend fun resumePublisher(r:RestoreSyncJournal.Request,approval:EnrollmentApproval?) {
         val b=requireOwner(r);val k=key(r);val remote=client(r.target,k.token)
         mutable.value=RestoreSyncState(RestoreSyncPhase.WORKING,r.target)
+        try {
         var receipt=remote.receipt(r.id)
         if(receipt==null) {
+            if(supersededPublisher(r,remote.state())) return
             if(approval==null) {mutable.value=RestoreSyncState(RestoreSyncPhase.APPROVAL,r.target);return}
             val zip=RecoveryFiles.child(dir(r.id),"baseline.zip")
             check(LibrarySnapshot.hash(zip)==r.baseline.snapshot)
@@ -167,17 +169,67 @@ internal class RestoreSyncFlow(context:Context,workspace:String,
         hasPending=false
         mutable.value=RestoreSyncState(RestoreSyncPhase.COMPLETE,r.target)
         b.store.sharedSyncSettings(app)?.refresh()
+        } catch(e:AssetException) {
+            if(e.status!=409 || !supersededPublisher(r,remote.state())) throw e
+        }
+    }
+    private fun latest(state:RestoreSyncClient.State)=checkNotNull(state.baseline).also {
+        check(it.generation==state.generation) {"Inconsistent server baseline"}
+    }
+    private suspend fun supersededPublisher(r:RestoreSyncJournal.Request,state:RestoreSyncClient.State):Boolean {
+        if(state.generation==r.baseline.generation) return false
+        latest(state)
+        credentials.saveSyncPolicy(r.target.library,r.target.replica,ReplicaSyncPolicy(enabled=false))
+        requireOwner(r).store.sharedSyncSettings(app)?.refresh()
+        mutable.value=RestoreSyncState(RestoreSyncPhase.SUPERSEDED,r.target)
+        return true
+    }
+    /** Separate destructive confirmation; never converts an old publish approval
+     * into a new upload. Leaving this prompt keeps the local library offline. */
+    @Synchronized fun acceptLatest():Boolean {
+        if(state.value.phase!=RestoreSyncPhase.SUPERSEDED) return false
+        mutable.value=mutable.value.copy(phase=RestoreSyncPhase.WORKING)
+        scope.launch {mutex.withLock {
+            try {
+                val r=checkNotNull(journal.read());check(r.publish);requireOwner(r)
+                val remote=client(r.target,key(r).token).state()
+                check(remote.generation!=r.baseline.generation)
+                val next=r.copy(id=assetDigest(UUID.randomUUID().toString().toByteArray()),publish=false,baseline=latest(remote))
+                // Local restore remains fenced throughout. Consent is persisted
+                // before the atomic intent switch so restart cannot lose it.
+                credentials.saveSyncPolicy(r.target.library,r.target.replica,ReplicaSyncPolicy(enabled=true))
+                journal.supersede(r,next);hasPending=true;hasAdoption=true
+                checkpoint("publication-superseded")
+                mutable.value=RestoreSyncState(RestoreSyncPhase.HANDOFF,next.target)
+            } catch(e:CancellationException){throw e}
+            catch(e:Exception){failed(e)}
+        }}
+        return true
     }
     suspend fun pendingAdoption()=withContext(Dispatchers.IO){journal.read().also {
         hasPending=it!=null;hasAdoption=it?.publish==false
     }?.takeUnless{it.publish}}
-    /** Host drains renderers before calling. The existing recovery owner lease
-     * covers stage/ack/pointer/enable. Retry never substitutes a new baseline. */
-    suspend fun adopt(perform:suspend (RestoreSyncJournal.Request,File,suspend(String,String)->LibrarySnapshot.Baseline)->Unit)=mutex.withLock {
-        val r=checkNotNull(journal.read());check(!r.publish)
-        mutable.value=RestoreSyncState(RestoreSyncPhase.WORKING,r.target)
+    /** Host drains renderers before calling. Each baseline has its own immutable
+     * stage/identity. Supersession atomically pins a new attempt, never retargets
+     * a half-imported database. Bounded retries avoid looping during repeated restores. */
+    suspend fun adopt(supersede:suspend (RestoreSyncJournal.Request,LibrarySnapshot.Baseline)->RestoreSyncJournal.Request,
+        perform:suspend (RestoreSyncJournal.Request,File,suspend(String,String)->LibrarySnapshot.Baseline)->Unit)=mutex.withLock {
+        var r=checkNotNull(journal.read());check(!r.publish)
         try {
+          repeat(3) {
+            mutable.value=RestoreSyncState(RestoreSyncPhase.WORKING,r.target)
             val k=key(r);val remote=client(r.target,k.token)
+            suspend fun advance():Boolean {
+                val state=remote.state()
+                if(state.generation==r.baseline.generation) return false
+                val next=supersede(r,latest(state))
+                check(next.baseline==latest(state))
+                journal.supersede(r,next);r=next
+                checkpoint("adoption-superseded")
+                return true
+            }
+            if(advance()) return@repeat
+            try {
             val directory=dir(r.id)
             val bundle=File(directory,"baseline.zip")
             if(!bundle.exists()) {
@@ -190,6 +242,12 @@ internal class RestoreSyncFlow(context:Context,workspace:String,
             checkpoint("adoption-downloaded")
             perform(r,bundle){actor,hash->remote.adopt(r.baseline,actor,hash)}
             journal.finish(r);hasPending=false;hasAdoption=false;mutable.value=RestoreSyncState(RestoreSyncPhase.COMPLETE,r.target)
+            return@withLock
+            } catch(e:AssetException) {
+                if(e.status!=409 || !advance()) throw e
+            }
+          }
+          error("Shared library changed repeatedly; retry the saved adoption")
         } catch(e:Exception){failed(e);throw e}
     }
 }

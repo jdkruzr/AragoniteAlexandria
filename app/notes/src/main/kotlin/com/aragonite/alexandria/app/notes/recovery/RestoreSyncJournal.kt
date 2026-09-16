@@ -54,4 +54,12 @@ internal class RestoreSyncJournal(private val backend:KeyValueBackend,workspace:
         check(read()==request)
         check(backend.putDurably(key,"null")) {"Replacement completion not saved"}
     }
+    /** Only adoption may follow a newer baseline. Never rewrite publication approval. */
+    fun supersede(previous:Request,next:Request)=synchronized(backend.strictLock) {
+        check(read()==previous)
+        require(!next.publish && next.id!=previous.id)
+        require(next.target.server==previous.target.server && next.target.account==previous.target.account)
+        require(next.baseline.generation!=previous.baseline.generation)
+        check(backend.putDurably(key,next.json().toString())) {"Updated adoption intent not saved"}
+    }
 }

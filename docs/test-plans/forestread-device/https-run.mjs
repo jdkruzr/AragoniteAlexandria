@@ -26,7 +26,8 @@ export function options(args) {
     return {[args[0]==='--ssh'?'ssh':'serial']:args[1],ub:resolve(args[3]),route:args[5]??'direct'};
 }
 
-export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,foreground=false,library=false,renderer=false,annotations=false,settings=false,activation=false,restore=false}) {
+export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,foreground=false,library=false,renderer=false,annotations=false,settings=false,activation=false,restore=false,supersession=false}) {
+    assert.ok(!supersession || restore);
     assert.ok(!restore || (settings && !activation),'Restore requires isolated native Settings phases');
     assert.ok(!activation || settings,'Activation qualification requires the real Settings form');
     assert.ok(!ssh || (settings && route==='direct'),'SSH is supported by direct Settings-form qualification only');
@@ -43,7 +44,7 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
     const watchdog=setTimeout(interrupt,10*60_000);
     const report={version:1,status:'running',runId:`tls_${Date.now()}`,invocation:randomUUID(),phases:[],
         tls:'Android default trust to Cloudflare edge; encrypted tunnel; narrow loopback proxy to disposable UB',
-        route,mixed,assets:!!book||activation||restore,foreground,library,renderer,annotations,settings,activation,restore,deviceTransport:ssh?'ssh':'adb',productionActivated:false,started:new Date().toISOString()};
+        route,mixed,assets:!!book||activation||restore,foreground,library,renderer,annotations,settings,activation,restore,supersession,deviceTransport:ssh?'ssh':'adb',productionActivated:false,started:new Date().toISOString()};
     const reversePorts=[];
     const redactions=[];
     const command=async(cmd,args,cwd,timeout=60_000)=>{
@@ -123,10 +124,13 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
         report.fnRevision=(await command('git',['rev-parse','HEAD'],root)).trim();
         report.sources={};
         for(const file of ['app/notes/build.gradle.kts','app/notes/src/qualification/AndroidManifest.xml','app/notes/src/qualificationNetwork/AndroidManifest.xml',
+            ...(supersession?['docs/test-plans/forestread-device/superseded-run.mjs']:[]),
             ...(restore?['docs/test-plans/forestread-device/restore-run.mjs','docs/test-plans/forestread-device/https-restore.mjs',
                 'docs/test-plans/forestread-device/https-assets.mjs',
                 'app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/RestoreFlowQualificationTest.kt',
                 'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/SharedSettingsView.kt',
+                'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/SharedSettingsInventory.kt',
+                'app/notes/src/main/res/values/settings_inventory.xml',
                 'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/SharedLibraryBackups.kt',
                 'app/notes/src/main/res/values/strings_restore_sync.xml','app/notes/src/main/res/values/strings_backups.xml',
                 ...['PublicationSnapshot','RestoreSyncFlow','RestoreSyncJournal','LibraryRecoveryCoordinator','QualificationSetupController',
@@ -235,7 +239,7 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
         }
         const registry=async()=>JSON.parse(await command('sqlite3',['-readonly','-json',db,
             'SELECT site_id,token_hash,revoked FROM sync_device_identity ORDER BY site_id']));
-        for(const phase of (restore?['restore-seed','restore-publish','restore-resume','restore-adopt','restore-reopen']:activation?['activation-seed','activation-prepare','activation-pull','activation-reopen']:settings?['settings-seed','settings-reopen','settings-revoked']:book?[foreground?'foreground-seed':'assets-seed','assets-pull','assets-reopen','assets-revoked']:mixed?['mixed-seed','mixed-pull','mixed-reopen','mixed-revoked']:
+        for(const phase of (supersession?['restore-seed','restore-publish','restore-resume','restore-again','restore-adopt','restore-superseded','restore-reopen']:restore?['restore-seed','restore-publish','restore-resume','restore-adopt','restore-reopen']:activation?['activation-seed','activation-prepare','activation-pull','activation-reopen']:settings?['settings-seed','settings-reopen','settings-revoked']:book?[foreground?'foreground-seed':'assets-seed','assets-pull','assets-reopen','assets-revoked']:mixed?['mixed-seed','mixed-pull','mixed-reopen','mixed-revoked']:
             ['https-refusal','https-seed','https-verify','https-confirmed','https-revoked'])) {
             abort.signal.throwIfAborted();
             if(phase==='activation-pull' || phase==='https-verify' || phase==='mixed-pull' || phase==='assets-pull' || phase==='assets-reopen' || phase==='settings-reopen') {
@@ -255,6 +259,7 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
             const output=await adb(['shell','am','instrument','-w','-r','-e','class',restore?'com.aragonite.alexandria.app.notes.RestoreFlowQualificationTest':activation?'com.aragonite.alexandria.app.notes.ActivationEnrollmentQualificationTest':settings?'com.aragonite.alexandria.app.notes.SettingsEnrollmentQualificationTest':'com.aragonite.alexandria.app.notes.ReaderDeviceQualificationTest',
                 '-e','runId',report.runId,'-e','invocation',report.invocation,'-e','phase',phase,
                 '-e','httpsServer',publicUrl+prefix,'-e','httpsPassword',password,
+                ...(supersession?['-e','supersession','true']:[]),
                 ...(book?['-e','bookHash',report.book.sha256]:[]),
                 ...(library?['-e','readerLibrary','true']:[]),
                 ...(renderer?['-e','readerRenderer','true']:[]),
@@ -267,7 +272,7 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
             if(restore) {
                 const pid=output.match(/restore_pid=(\d+)/)?.[1];assert.ok(pid);report.phases.at(-1).pid=pid;
                 report.restoreReceipts=JSON.parse((await command('sqlite3',['-readonly','-json',db,'SELECT request_id,generation FROM sync_library_replacement']))||'[]');
-                assert.equal(report.restoreReceipts.length,phase==='restore-seed'?0:1);
+                assert.equal(report.restoreReceipts.length,phase==='restore-seed'?0:supersession&&!['restore-publish','restore-resume'].includes(phase)?2:1);
             }
             if(activation) {
                 const ids=Object.fromEntries(['shared','stranded','fresh','book'].map(key=> {
@@ -305,11 +310,11 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
         }
         if(!settings) {assert.equal(untrustedHttpRequests,0,'Untrusted endpoint received HTTP authority');report.untrustedHttpRequests=untrustedHttpRequests;}
         if(restore) {
-            assert.equal(new Set(report.phases.map(x=>x.pid)).size,5);
-            assert.deepEqual(proxy.evidence.restores.filter(x=>x.route==='publish').map(x=>x.status),[200]);
+            assert.equal(new Set(report.phases.map(x=>x.pid)).size,supersession?7:5);
+            assert.deepEqual(proxy.evidence.restores.filter(x=>x.route==='publish').map(x=>x.status),supersession?[200,200]:[200]);
             assert.ok(proxy.evidence.restores.filter(x=>x.route==='receipt'&&x.status===200).length>=1);
-            assert.deepEqual(proxy.evidence.restores.filter(x=>x.route==='adopt').map(x=>x.status),[200,200]);
-            report.finalRegistry=await registry();assert.equal(report.finalRegistry.length,3);
+            assert.deepEqual(proxy.evidence.restores.filter(x=>x.route==='adopt').map(x=>x.status),supersession?[200,200,200,200]:[200,200]);
+            report.finalRegistry=await registry();assert.equal(report.finalRegistry.length,supersession?8:3);
         } else if(activation) {
             assert.equal(new Set(report.phases.map(x=>x.pid)).size,4);
             assert.equal(proxy.evidence.suppressed,0);

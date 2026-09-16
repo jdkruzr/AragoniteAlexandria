@@ -439,8 +439,14 @@ the headless result does not activate production integration.
    startup/retry adoption through renderer teardown. The real Mini HTTPS test exercises
    five separate processes and two disposable device identities, including canceled
    confirmation, interrupted upload/publication/selection, preserved post-snapshot edits,
-   discarded old online/offline edits, and complete book bytes. Next: superseded-attempt
-   recovery UX and remaining production-host/rollout gates in the linked plan. The live
+   discarded old online/offline edits, and complete book bytes. **Supersession now
+   qualified:** a second restore rolls peers forward even after an interrupted pointer
+   commit; an obsolete publisher's approval is never reused. A separate confirmed
+   Use Latest Shared Library action resumes adoption, while Cancel keeps its offline
+   copy. Seven real Mini HTTPS processes qualify both paths. The redundant Import From
+   ForestNote card is removed; Restore is the single UI entry point. Next:
+   [production-host integration](2026-09-16-alexandria-server-integration.md), beginning
+   with complete writer-worker shutdown, then shared admission/routes and rollout. The live
    Server and interactive tablet library have not been replaced.
    **Reader navigation update, 2026-09-16:** Contents now opens one overlay with Contents
    and Annotations tabs. The latter retains transcription/passages search, filters,

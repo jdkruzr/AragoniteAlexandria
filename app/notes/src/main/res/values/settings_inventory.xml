@@ -11,8 +11,6 @@
     <string name="settings_plan_startup">Choose Library, the last notebook, or the last book. Extend the original Library / Last Notebook preference to remember the Reading or Writing shelf.</string>
     <string name="settings_plan_backup_title">Create And Restore Backup</string>
     <string name="settings_plan_backup">Whole-library backup and restore: notebooks, books, original book bytes, annotations, and settings. The old notebook-only backup is not a complete mixed-library backup. Passwords must remain excluded.</string>
-    <string name="settings_plan_import_title">Import From ForestNote</string>
-    <string name="settings_plan_import">Explicit import from an original ForestNote backup into Alexandria, with a preview, validation, and a recoverable rollback. Never silently replace either library.</string>
     <string name="settings_plan_storage_title">Book Storage And Offline Copies</string>
     <string name="settings_plan_storage">Show storage use, keep books offline, and remove only replaceable local caches. Distinguish removing a local copy from deleting a book everywhere.</string>
     <string name="settings_plan_enrollment_title">Server Connection And Device Enrollment</string>

@@ -45,4 +45,15 @@ class RestoreSyncJournalTest {
         assertFails {request.copy(id="../outside")}
         assertEquals(request.copy(publish=false),RestoreSyncJournal.Request.parse(request.copy(publish=false).json().toString()))
     }
+    @Test fun supersessionIsAtomicAndCannotReauthorizePublication() {
+        val b=Backend();val j=RestoreSyncJournal(b,"fixture");j.begin(request)
+        val next=request.copy(id="d".repeat(64),publish=false,baseline=request.baseline.copy(generation="e".repeat(64)))
+        assertFails {j.supersede(request,next.copy(publish=true))}
+        assertFails {j.supersede(request,next.copy(baseline=request.baseline))}
+        assertFails {j.supersede(request,next.copy(target=next.target.copy(server="https://different.test")))}
+        b.fail=true;assertFails {j.supersede(request,next)};assertEquals(request,j.read())
+        b.fail=false;j.supersede(request,next)
+        assertEquals(next,RestoreSyncJournal(b,"fixture").read())
+        assertFails {j.supersede(request,next)}
+    }
 }

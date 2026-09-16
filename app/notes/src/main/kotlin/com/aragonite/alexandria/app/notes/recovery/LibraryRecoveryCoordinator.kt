@@ -57,6 +57,35 @@ internal class LibraryRecoveryCoordinator(
 
     fun inspectSelectedFile(choice: SelectedLibrary): File = files.selectedFile(choice)
 
+    /** A newer baseline may arrive before or after the previous pointer commit.
+     * Close all old drivers, resolve only those two valid selections, and preserve
+     * consent. Never reopen an unfinished stage or replay its outgoing work. */
+    suspend fun supersedeAdoption(previous:RestoreSyncJournal.Request,baseline:LibrarySnapshot.Baseline,
+        selections:SelectedLibraryStore,active:NotebookStore?):RestoreSyncJournal.Request {
+        require(!previous.publish && baseline.generation!=previous.baseline.generation)
+        var closed=false
+        return exclusive(active,releaseFailure={if(closed)null else it}) {
+            closed=true
+            val selected=selections.read()
+            val source:File
+            val target:ReplicaCredentialScope
+            if(selected==previous.selected) {
+                source=File(previous.source);target=previous.target
+            } else {
+                check(selected!=null && selected.attempt==previous.attempt) {"Another library was selected"}
+                source=files.selectedFile(selected)
+                target=ReplicaCredentialScope(previous.target.server,previous.target.account,
+                    selected.identity.libraryId,selected.identity.actor)
+                check(credentials.read(target)?.enrolled==true) {"Adopted identity not acknowledged"}
+                credentials.saveSyncPolicy(target.library,target.replica,
+                    credentials.syncPolicy(previous.target.library,previous.target.replica))
+            }
+            check(db.identity(source)==ReservedIdentity(target.library,target.replica))
+            RestoreSyncJournal.Request(io.rhizome.core.assetDigest(UUID.randomUUID().toString().toByteArray()),false,
+                source.canonicalPath,selected,target,baseline)
+        }
+    }
+
     /** One confirmed replacement, with actual backup content rather than an empty replica.
      * Publication uses the existing atomic selection pointer. Old files are internal fallback,
      * never merged into the replacement; a failed stage cannot change the selected library.

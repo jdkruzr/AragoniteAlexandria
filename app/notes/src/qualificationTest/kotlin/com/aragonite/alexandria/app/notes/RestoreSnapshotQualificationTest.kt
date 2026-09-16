@@ -52,7 +52,8 @@ class RestoreSnapshotQualificationTest {
             for((index,checkpoint) in listOf("adoption-staged","adoption-acknowledged","adoption-selected","adoption-ready").withIndex()) {
                 val name="adopt-$index-$suffix"
                 val source=context.getDatabasePath("reader-qualification-$name.db").canonicalFile
-                val attempt="adopt-$index-$suffix"
+                val requestId=assetDigest("$index-$suffix".toByteArray())
+                val attempt="adopt-${requestId.take(32)}"
                 val ownedDir=File(context.filesDir,"reader-recovery/$attempt")
                 val owner=StorageOwnerQueue()
                 val store=NotebookStore.createOwned(owner,repoProvider={NotebookRepository.openIsolatedQualification(context,name)},
@@ -89,6 +90,16 @@ class RestoreSnapshotQualificationTest {
                     assertTrue(store.isClosingForReplacement)
                     if(checkpoint in setOf("adoption-staged","adoption-acknowledged")) assertNull(selections.read())
                     else assertNotNull(selections.read())
+                    val previous=RestoreSyncJournal.Request(requestId,false,source.path,null,target,baseline)
+                    val next=LibraryRecoveryCoordinator.forQualification(context,StorageOwnerQueue(),secrets)
+                        .supersedeAdoption(previous,baseline.copy(generation="d".repeat(64)),selections,null)
+                    assertEquals(selections.read(),next.selected)
+                    if(next.selected==null) {assertEquals(source.path,next.source);assertEquals(target,next.target)}
+                    else {
+                        assertEquals(File(ownedDir,"working.forestnote").canonicalPath,next.source)
+                        assertEquals(next.selected!!.identity.actor,next.target.replica)
+                        assertEquals(policy,secrets.replicas.syncPolicy(next.target.library,next.target.replica))
+                    }
                     // A new owner queue models restart after the failed-close fence.
                     val resumed=LibraryRecoveryCoordinator.forQualification(context,StorageOwnerQueue(),secrets).adopt(
                         source,attempt,bundle,baseline,target,selections,null,null,

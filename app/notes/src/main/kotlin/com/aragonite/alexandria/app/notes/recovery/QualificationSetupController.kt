@@ -73,7 +73,10 @@ internal class QualificationSetupController(context: Context, private val worksp
         mutable.value=mutable.value.copy(status=SetupStatus.BUSY,detail=text(R.string.restore_sync_adopting))
         try {
             cleanup?.join()
-            restoreSync.adopt {request,bundle,ack ->
+            restoreSync.adopt(supersede={request,baseline ->
+                val old=active;active=null
+                service().supersedeAdoption(request,baseline,selections(),old)
+            }) {request,bundle,ack ->
                 val secrets=SecureCredentialsStore(backend())
                 val database=AndroidAdoptionDatabase(app,secrets)
                 val old=active;active=null

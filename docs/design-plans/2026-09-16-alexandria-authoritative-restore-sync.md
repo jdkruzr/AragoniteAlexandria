@@ -131,9 +131,18 @@ old owner. The retry button does not mint another actor or replacement operation
 Ambiguous private state, changed selections and uncertain driver close fail closed.
 
 The qualification app now calls these paths. Live production service mounting and
-rollout remain gated. A second authoritative restore superseding an unfinished
-attempt is safely refused, but its app-level recovery UX still needs a focused pass;
-the coordinator must not silently rebase an earlier destructive approval.
+rollout remain gated. A peer with an obsolete adoption now checks the current
+baseline before work and after a generation conflict. Under the owner lease it
+accepts only the original selection or that exact attempt's selected stage, carries
+sync consent over, and atomically journals a new adoption. Old stages/archives are
+retained; no old outbox is replayed. Repeated changes are bounded to three attempts
+per run, with the latest durable intent retained for retry.
+
+A superseded publisher pauses sync instead of reusing its upload approval. Settings
+explains the server change and offers Use Latest Shared Library with a separate,
+server-naming destructive confirmation. Cancel retains the current offline copy.
+Confirm atomically converts the pending publication into adoption; a restart resumes
+that adoption, never another publish. No new server role, password or merge wizard.
 
 ### 4. End-to-end and real-device gates
 
@@ -266,3 +275,39 @@ completion markers.
   Run this class with `-e pickerBack true`, wait for `picker_ready=restore`, then
   send one Back while DocumentsUI is foreground. All data is fixture-private;
   the test closes its activities after assertions, so that final exit is expected.
+
+## Superseded restore continuation
+
+- Real Mini HTTPS run: `/tmp/forestread-https-tBSxUg/report.json`, log
+  `~/.cache/alexandria-superseded-https.log`. Seven separate processes; four isolated
+  workspaces; exactly two publications and four successful adoptions. A second
+  restore supersedes a peer after its old pointer commit and a different publisher
+  after upload. The peer rolls forward with a fresh actor. The old publisher cannot
+  submit again; cancel preserves its ink and pending intent; confirmed adoption
+  survives another restart. Latest book bytes and new peer ink converge, discarded
+  generations do not. All 52 recorded hashes match.
+- Final application APK:
+  `994352e33aba11272ad7890777f18ae163420e1daad1a078301dcf620d384b01`.
+  Test APK: `ab91dd4a27aab468db937eb369cdefa128df6863ca572030b37689797ea81eef`.
+  Installed in place on the Mini. Native snapshot tests now also exercise selection
+  resolution/consent at all four interrupted handoff boundaries; both tests pass.
+  Log: `~/.cache/alexandria-superseded-native.log`.
+- App JVM 520/520, format JVM 309/309; eight proxy tests pass. Build/JVM log:
+  `~/.cache/alexandria-superseded-build.log`; proxy log:
+  `~/.cache/alexandria-superseded-proxy.log`.
+- Ordinary five-process restore regression also passes on the same APKs:
+  `/tmp/forestread-https-QB8pcH/report.json`, log
+  `~/.cache/alexandria-superseded-regression-https.log`. An earlier attempt could not
+  establish its temporary public TLS route, before any device phases; rerun passed.
+  Original Mini Private DNS settings are restored (both absent/`null`). No live
+  server deployment, interactive-library replacement or new image/bin dumps.
+- First HTTPS supersession run reached adoption successfully but its assertion tried
+  opening the displaced book rather than the latest replacement book (generated ZIP
+  timestamps make their asset IDs different). The fixture now records the actual
+  latest book ID. No product change was needed for that failure.
+- User-requested Settings cleanup: the obsolete Import From ForestNote placeholder
+  and its strings are removed. Restore is the one UI entry point; no new importer or
+  backup-format compatibility is claimed by removing a placeholder.
+  Both native Settings inventory/read-only-checklist tests pass on the installed
+  Mini build (`~/.cache/alexandria-superseded-settings-mini.log`).
+- Return to [production-server integration](2026-09-16-alexandria-server-integration.md).

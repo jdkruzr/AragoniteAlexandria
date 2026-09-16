@@ -8,4 +8,7 @@
     <string name="restore_sync_check">Check Replacement Status</string>
     <string name="restore_sync_adopting">The shared library was restored. Updating this device…</string>
     <string name="restore_sync_retry">Retry Library Update</string>
+    <string name="restore_sync_superseded">The shared library was restored again before this replacement finished. Your earlier approval will not be reused. Keep this copy offline, or choose to use the latest shared library.</string>
+    <string name="restore_sync_latest">Use Latest Shared Library</string>
+    <string name="restore_sync_latest_warning">Replace this device’s library with the latest shared library from %1$s and resume sync?\n\nThis discards this device’s current contents from active use, including unsynced edits. They will not be merged or uploaded. An internal safety copy is retained. Cancel keeps your current copy offline.</string>
 </resources>
