@@ -45,13 +45,12 @@ writer mirrors, relay, ACK, cursor or clock changes. Rhizome's optional asset
 and both sides of long-running hash verification. No network/hash loop holds the
 database writer. The default nil hook retains ordinary Rhizome behavior.
 
-This is a **foundation, not a working remote restore**. The generic transaction
-callback is exercised against disposable fixture content. There is no publish
-HTTP endpoint, baseline importer, device adoption endpoint, or Android reconnect
-button yet. Production routes and live databases are unchanged. The existing
-offline restore fence remains enabled in Alexandria.
+The original foundation was qualified against disposable fixture content. The
+candidate publication/adoption API and real snapshot importer are now implemented
+below. Production routes and live databases are unchanged; the Android reconnect
+action is still gated off.
 
-### 2. Stage and validate the authoritative snapshot — next
+### 2. Stage and validate the authoritative snapshot — implemented, candidate only
 
 - Freeze a consistent snapshot of the restored local owner, with the publishing
   actor and its captured operation high-water pinned to that snapshot. Keep
@@ -59,7 +58,7 @@ offline restore fence remains enabled in Alexandria.
 - Authenticate the explicit administrative action; upload bounded/streamed bytes
   into a staging area without touching the live library. Pin the snapshot hash,
   schema, target generation and request ID; resume/retry only that same request.
-- Validate SQLite/schema/content references and available book bytes. A partially
+- Validate registered schema/content references and available book bytes. A partially
   downloaded book remains honestly incomplete. Do not drop a formerly complete book
   merely because it was larger than a request buffer.
 - Prepare server writer/reader materialization and baseline downloads separately
@@ -69,7 +68,25 @@ offline restore fence remains enabled in Alexandria.
   unrelated UB sources, settings, tasks, credentials or other service data. Couple
   that publication and receipt to the generation primitive above.
 
-### 3. Publisher resume and peer adoption
+Implementation: `LibrarySnapshot` streams a private interchange ZIP containing a
+strict manifest, original versioned row envelopes and complete content-addressed
+book bytes. This is **not a change to the user's whole-database backup format**.
+The server never opens uploaded SQLite: it constructs a separate database from
+known DDL and runs the normal reader dependency/domain validation. Missing book
+bytes remain missing. The archive and expanded payload are bounded at 64 GiB;
+individual rows and manifest sizes are bounded before allocation. SHA-256, chunk
+hashes, ZIP CRCs, exact schema and original operation identities are checked.
+
+`internal/libraryrestore` is mounted only by assetlab's explicit
+`--reader-restore-sync` flag, alongside enrollment. Publication requires native
+Basic-admin approval; a device key cannot publish. Old authenticated devices can
+discover/download only the current baseline and acknowledge adoption, without
+regaining ordinary row/asset write access. Reader/search workers are canceled and
+joined before the atomic replacement, then restarted without old in-memory cursors.
+Unrelated UB data and credentials remain intact; unreferenced immutable asset bytes
+are retained for later garbage collection, not presented as library contents.
+
+### 3. Publisher resume and peer adoption — protocol and native handoff implemented
 
 - After confirmed publication, durably bind the publisher to the receipt and only
   acknowledge changes already included in the snapshot. Preserve edits made after
@@ -82,6 +99,28 @@ offline restore fence remains enabled in Alexandria.
 - Older clients stop safely; they cannot bypass the fence by retrying enrollment.
   The UI explains that the shared library was restored and that adoption/update is
   required rather than repeatedly reporting a generic network failure.
+
+The core journal pins the publisher's snapshot/high-water and only removes its
+included outbox entries after the exact receipt. Newer edits remain queued. Import
+uses a fresh actor and the original row provenance, never old outgoing journals.
+`RestoreSyncClient` uses bounded streaming transfers and refuses redirects.
+
+Android's `LibraryRecoveryCoordinator.adopt` now closes the old owner under the
+existing recovery lease, saves an internal safety snapshot, pins the baseline and
+previous selection, imports into an unbootstrapped private stage, and durably saves
+the new key before acknowledgement. Only then does it publish the selected-library
+pointer and remove the replacement's local sync fence. Existing sync consent is
+carried over only after this completes. Retry uses the same reserved actor/key;
+changed requests or competing selections are refused. No displaced ink is merged.
+
+**Still pending:** application-lifetime publication/adoption orchestration, durable
+startup discovery/resumption of those host attempts, the explicit server-naming
+Replace Synced Library confirmation, peer status/retry UI, renderer teardown wiring,
+and an Android-to-HTTPS-server end-to-end pass with actual process kills. The native
+handoff API is not yet called by the interactive app. Restored libraries remain
+editable offline, and the existing Settings sync fence stays enabled. The native
+tests below inject interruptions; they do not establish those remaining UI/startup
+and killed-process guarantees.
 
 ### 4. End-to-end and real-device gates
 
@@ -97,7 +136,7 @@ restart, retry, schema refusal, corruption, incomplete assets and storage failur
 Only then enable the Android action and install an in-place Mini build. Never use
 the user's interactive library or the live server as the destructive test target.
 
-## Current verification
+## Generation-foundation verification
 
 - Go race tests cover publication rollback, changed/lost/superseded replies, two
   competing SQLite connections, stale admission, revocation, migration/restart,
@@ -123,3 +162,42 @@ the user's interactive library or the live server as the destructive test target
 Saved foundation revisions: Rhizome `df45a06`, UltraBridge `b628513`, both on
 `integration/forestread`. These are not production deployment or remote-restore
 completion markers.
+
+## Publication/adoption verification
+
+- Real Kotlin/Go HTTP test publishes writer/reader content and complete book bytes,
+  kills the server after commit but before delivering the publication reply,
+  restarts it, recovers the exact receipt, rejects the old peer's upload, adopts
+  with a fresh actor, and pulls the publisher's post-snapshot edit. Fresh edits
+  then converge normally. Discarded offline ink stays only in the old database.
+- Additional core tests preserve raw ink, versions, asset bytes and post-snapshot
+  outbox entries. Pre-sync writer rows gain provenance only when genuinely absent;
+  existing provenance is not re-authored and preparation cannot enable networking.
+- Go race tests exercise atomic content rollback, malformed/duplicate
+  snapshot rejection, missing/null publication high-water, HTTP authority boundaries,
+  exact adoption retries and worker cancellation/join ordering. Full UB tests pass.
+- Mini: `RestoreSnapshotQualificationTest` passes both native tests. The second
+  interrupts all four local handoff boundaries (staged, acknowledged, selected,
+  ready), retries them using the actual SQLite driver, encrypted vault and selection
+  pointer, checks the new actor/consent, and verifies intended versus displaced ink.
+  All databases/workspaces are new and disposable; no interactive library is replaced.
+- Qualification APK SHA-256:
+  `f46fca675c38de7df13b97884898845640cff1bf2e051d48050716f8f48d2509`.
+  Test APK: `9924a3078ca8b5d37745809da7303725ef8a15349676d9a6bf1ad2f565b58d10`.
+  Installed in place on the Viwoods Mini with the existing matching certificate.
+  Native log: `~/.cache/alexandria-adoption-mini-final.log`; Android build/JVM log:
+  `~/.cache/alexandria-adoption-native-build.log`.
+- Existing simple-restore regression: four native tests pass; its separate
+  argument-driven killed-process phase is intentionally skipped in this invocation.
+  Log: `~/.cache/alexandria-simple-restore-regression-final.log`. App JVM: 514/514;
+  format JVM: 309/309, no skips or failures.
+- Final headless report: `/tmp/forestread-stage-2-pkkdCJ/report.json`; log:
+  `~/.cache/alexandria-restore-handoff-e2e-final.log`. All 290 recorded source hashes
+  match. 194 Kotlin tests across 40 suites, 53 shared-library process scenarios,
+  Go race/vet checks and 13 independent HUFF/CDIC vectors pass. Harness binary:
+  `2a4a8b4813bce79d9720f532c09457512310baac3b3d18600f5261353be5c0dc`.
+  This runner does not itself qualify Android selection/UI; the native evidence
+  above is separate. Server implementation saved as UltraBridge `19febc1` on
+  `integration/forestread`; Rhizome remains at the existing `df45a06` foundation.
+- No production deployment, live library reset, credential export, DNS change,
+  screenshot/image dump, or device uninstall in this slice.

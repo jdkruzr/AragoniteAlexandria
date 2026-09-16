@@ -632,3 +632,19 @@ Mini result: **4/4**, `/tmp/forestread-https-mQGEMN/report.json`; all 29 source 
 The user grants temporary Mini DNS switching for these tests; the exact previous state
 must still be restored afterward. This successful run used Cloudflare Private DNS and
 restored both previously absent keys. No application-code or live-server changes.
+
+## Authoritative restore: native codec and peer handoff
+
+`RestoreSnapshotQualificationTest` uses only new isolated databases/workspaces.
+It qualifies the real Android SQLite snapshot codec and injects interruptions at
+four local adoption boundaries: stage, durable server acknowledgement, selected
+pointer, and ready state. It verifies original ink/asset bytes, the retained safety
+copy, stable fresh identity/key on retry and preserved sync consent. The HTTP
+acknowledgement is a fixture here; actual publication/restart/adoption is covered
+by the separate Kotlin/Go test. Neither test implies interactive startup/UI wiring.
+
+Mini: 2/2 tests pass; existing simple-restore regression adds four passes and one
+intentionally skipped argument-driven process phase. Commands, artifact hashes,
+remaining gates and logs are in the
+[authoritative restore plan](../../design-plans/2026-09-16-alexandria-authoritative-restore-sync.md).
+No interactive library replacement, live server, DNS change or new screen dumps.

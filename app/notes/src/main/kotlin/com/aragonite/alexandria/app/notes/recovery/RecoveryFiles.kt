@@ -130,6 +130,16 @@ internal class RecoveryFiles(private val root: File, private val db: RecoveryDat
         }
     }
 
+    /** Bind an adoption attempt before creating its working database. A retry
+     * cannot silently substitute a different server generation or selection. */
+    fun pinAdoption(dir:File,value:JsonObject) {
+        val file=child(dir,"adoption.json")
+        if(!file.exists()) writeNew(file,value.toString().toByteArray())
+        check(file.length() in 1..16384 && Json.parseToJsonElement(file.readText())==value) {
+            "Adoption request changed; existing files preserved"
+        }
+    }
+
     companion object {
         fun child(dir: File, name: String): File = File(dir,name).also {
             require(it.parentFile == dir && it.canonicalFile == it.absoluteFile)

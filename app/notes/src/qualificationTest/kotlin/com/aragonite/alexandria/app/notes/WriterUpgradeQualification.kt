@@ -21,7 +21,7 @@ internal class WriterUpgradeQualification(private val context:Context,private va
     private fun text(state:JsonObject,key:String)=state.getValue(key).jsonPrimitive.content
     private fun save(state:JsonObject) {check(prefs.edit().putString(id,state.toString()).commit())}
 
-    private class Handle(val db:SQLiteDatabase):SqliteHandle {
+    internal class Handle(val db:SQLiteDatabase):SqliteHandle {
         override fun execute(sql:String,args:List<Any?>) {if(args.isEmpty()) db.execSQL(sql) else db.execSQL(sql,args.toTypedArray())}
         override fun <T> query(sql:String,args:List<Any?>,map:(SqliteRow)->T):List<T> = db.rawQuery(sql,args.map {it?.toString()}.toTypedArray()).use {c -> buildList {
             while(c.moveToNext()) add(map(object:SqliteRow {

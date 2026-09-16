@@ -300,7 +300,7 @@ class NotebookRepository private constructor(
 
         /** Only NEW recovery stages; archives and published working files never use
          * this bootstrap entry point. Production routing remains gated off. */
-        fun openRecoveryStageForQualification(context: Context, file: File): NotebookRepository {
+        fun openRecoveryStageForQualification(context: Context, file: File, bootstrap: Boolean = true): NotebookRepository {
             val app=context.applicationContext
             check(app.packageName=="com.aragonite.alexandria.qualification" &&
                 app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
@@ -309,24 +309,26 @@ class NotebookRepository private constructor(
                 file.name.matches(Regex("working-[0-9a-f-]{36}\\.stage")) && !file.exists()) {
                 "New isolated recovery stage required"
             }
-            return openAndroidDatabase(ExternalStorageContext(app,file.parentFile),file.name,System::currentTimeMillis,true)
+            return openAndroidDatabase(ExternalStorageContext(app,file.parentFile),file.name,System::currentTimeMillis,true,
+                bootstrap=bootstrap)
         }
 
         /** Selection host has already checked the private pointer, manifest and
          * ownership on this writer thread. Never accepts archives or new files. */
-        fun openSelectedRecoveryForQualification(context: Context, file: File): NotebookRepository {
+        fun openSelectedRecoveryForQualification(context: Context, file: File, bootstrap: Boolean = true): NotebookRepository {
             val app=context.applicationContext
             check(app.packageName=="com.aragonite.alexandria.qualification" &&
                 app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
             val root=File(app.filesDir,"reader-recovery").canonicalFile
             check(file.canonicalFile==file.absoluteFile && file.parentFile.parentFile==root &&
                 file.name=="working.forestnote" && file.isFile)
-            return openAndroidDatabase(ExternalStorageContext(app,file.parentFile),file.name,System::currentTimeMillis,true)
+            return openAndroidDatabase(ExternalStorageContext(app,file.parentFile),file.name,System::currentTimeMillis,true,
+                bootstrap=bootstrap)
         }
 
         private fun openAndroidDatabase(dbContext: Context, filename: String, now: () -> Long,
             allowStorageExtension: Boolean, qualifyWriterUpgrade:Boolean = false,
-            upgradeCheckpoint:()->Unit = {}): NotebookRepository {
+            upgradeCheckpoint:()->Unit = {}, bootstrap: Boolean = true): NotebookRepository {
             // Build the SQLDelight Android driver and the RhizomeSync handle over ONE shared
             // SupportSQLiteOpenHelper, so the adapter's `rhizome_*` tables and SQLDelight's data tables
             // live on the same connection (and the same write transaction — see Phase 8 C3).
@@ -340,7 +342,7 @@ class NotebookRepository private constructor(
             return try {
                 val db = NotebookDatabase(driver)
                 val syncHandle = SupportSqliteHandle(helper.writableDatabase)
-                NotebookRepository(driver, db, now, syncHandle, allowStorageExtension).also { it.bootstrap() }
+                NotebookRepository(driver, db, now, syncHandle, allowStorageExtension).also { if(bootstrap) it.bootstrap() }
             } catch (failure: Throwable) {
                 try { driver.close() } catch (closeFailure: Throwable) { failure.addSuppressed(closeFailure) }
                 throw failure

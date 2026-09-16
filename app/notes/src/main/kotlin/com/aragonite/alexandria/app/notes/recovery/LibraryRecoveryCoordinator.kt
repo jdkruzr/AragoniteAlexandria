@@ -5,10 +5,13 @@ import com.aragonite.alexandria.app.notes.NotebookStore
 import com.aragonite.alexandria.app.notes.StorageOwnerQueue
 import com.aragonite.alexandria.app.notes.caldav.ReplicaCredentialsStore
 import com.aragonite.alexandria.app.notes.caldav.ReplicaRegistrationState
+import com.aragonite.alexandria.app.notes.caldav.ReplicaCredentialScope
 import com.aragonite.alexandria.app.notes.caldav.SecureCredentialsStore
 import com.aragonite.alexandria.core.format.NotebookRepository
 import com.aragonite.alexandria.core.format.NotebookRepository.ReservedIdentity
 import com.aragonite.alexandria.core.reader.LibraryRecoveryPolicy.Reason
+import com.aragonite.alexandria.core.reader.LibrarySnapshot
+import kotlinx.serialization.json.*
 import kotlinx.coroutines.*
 import java.io.File
 import java.util.UUID
@@ -77,6 +80,60 @@ internal class LibraryRecoveryCoordinator(
             gate("before-selection")
             selections.select(expected,replacement)
             gate("selected")
+            replacement
+        }
+    }
+
+    /** Candidate peer handoff. The host must persist this attempt and pinned
+     * baseline before starting and re-enter it after process death; it must not
+     * expose a replacement renderer until this method has completed. No fallback
+     * to the old outbox, even when an acknowledgement or pointer commit is lost. */
+    suspend fun adopt(source:File,attempt:String,bundle:File,baseline:LibrarySnapshot.Baseline,
+        oldTarget:ReplicaCredentialScope,selections:SelectedLibraryStore,expected:SelectedLibrary?,
+        active:NotebookStore?,create:(File,ReservedIdentity,File,LibrarySnapshot.Baseline)->Unit,
+        finish:(File,ReservedIdentity,LibrarySnapshot.Baseline)->Unit,
+        acknowledge:suspend (String,String)->LibrarySnapshot.Baseline,
+        gate:(String)->Unit={}):SelectedLibrary = exclusive(active) {
+        check(db.identity(source)==ReservedIdentity(oldTarget.library,oldTarget.replica))
+        check(credentials.read(oldTarget)?.enrolled==true) {"Previous device ownership missing"}
+        files.locked(source,attempt,Reason.HISTORICAL_RESTORE) {request,dir ->
+            val replacement=SelectedLibrary(request.attempt,request.identity)
+            check(selections.read().let {it==expected || it==replacement}) {"Another library was selected"}
+            files.pinAdoption(dir,buildJsonObject {
+                put("version",1);put("generation",baseline.generation);put("snapshot",baseline.snapshot)
+                put("publisher",baseline.publisher);put("high_water",baseline.highWater);put("cursor",baseline.cursor)
+                put("server",oldTarget.server);put("account",oldTarget.account)
+                put("old_library",oldTarget.library);put("old_replica",oldTarget.replica)
+                put("expected",expected?.json() ?: JsonNull)
+            })
+            // Old local edits remain here, never copied into the adopted owner.
+            files.snapshot(request,dir)
+            val target=RecoveryFiles.child(dir,"working.forestnote")
+            if(!target.exists()) {
+                check(selections.read()==expected)
+                val stage=RecoveryFiles.child(dir,"working-${UUID.randomUUID()}.stage")
+                create(stage,request.identity,bundle,baseline)
+                check(db.inspect(stage).let {it.identity==request.identity && it.pending==0L})
+                check(credentials.registration(request.identity.libraryId,request.identity.actor)==ReplicaRegistrationState.LOCAL_ONLY)
+                gate("adoption-staged")
+                files.publishWorking(dir,stage)
+            }
+            check(files.selectedFile(replacement)==target)
+            val targetScope=ReplicaCredentialScope(oldTarget.server,oldTarget.account,request.identity.libraryId,request.identity.actor)
+            val key=credentials.prepareEnrollment(targetScope)
+            // Exact key and actor survive reply loss. A behind-generation key is
+            // allowed ONLY the adoption API, not enrollment or ordinary writes.
+            check(runBlocking {acknowledge(request.identity.actor,key.tokenHash)}==baseline)
+            credentials.markEnrolled(targetScope,key.tokenHash)
+            gate("adoption-acknowledged")
+            if(selections.read()!=replacement) selections.select(expected,replacement)
+            gate("adoption-selected")
+            finish(target,request.identity,baseline)
+            // Carry existing consent only after both the server and local owner
+            // agree. No previously disabled device is silently enabled.
+            credentials.saveSyncPolicy(request.identity.libraryId,request.identity.actor,
+                credentials.syncPolicy(oldTarget.library,oldTarget.replica))
+            gate("adoption-ready")
             replacement
         }
     }

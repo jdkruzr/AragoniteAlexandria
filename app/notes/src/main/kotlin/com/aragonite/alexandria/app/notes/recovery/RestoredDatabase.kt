@@ -22,6 +22,9 @@ internal object RestoredDatabase {
                 // These are transport receipts, not user content. Keep original provenance in
                 // row metadata and reader sessions; new edits use a new local author/counter.
                 db.execSQL("DELETE FROM rhizome_outbox")
+                // A new deliberate restore has a new identity and intent; never
+                // retry a publication/adoption receipt embedded in an older backup.
+                db.execSQL("DROP TABLE IF EXISTS alexandria_restore_sync")
                 db.execSQL("UPDATE rhizome_sync_state SET site_id=NULL,cursor=0,next_op_seq=1 WHERE id=0")
                 db.execSQL("CREATE TABLE IF NOT EXISTS alexandria_restored_snapshot(id INTEGER PRIMARY KEY CHECK(id=0),version INTEGER NOT NULL)")
                 db.execSQL("INSERT OR REPLACE INTO alexandria_restored_snapshot VALUES(0,1)")

@@ -102,6 +102,7 @@ try {
       'cmd/assetlab/restore.go', 'cmd/assetlab/restore_test.go',
       ...['store.go','http.go','store_test.go','recovery.go'].map(name => `internal/syncidentity/${name}`),
       ...['store.go','store_test.go'].map(name => `internal/syncgeneration/${name}`),
+      ...['snapshot.go','service.go','http.go','workers.go','service_test.go','http_test.go'].map(name => `internal/libraryrestore/${name}`),
       'internal/readerlab/restore_generation_test.go', 'third_party/rhizome-server-go/assets/sqlite.go',
       ...['schema.go', 'store.go', 'snapshot.go', 'store_test.go', 'install_host_test.go', 'mixed_migration_test.go', 'work.go', 'worker.go', 'worker_test.go'].map(name => `internal/readerstore/${name}`),
       ...['handler.go', 'handler_test.go', 'enrollment_test.go', 'projection.go'].map(name => `internal/readerlab/${name}`),
@@ -137,6 +138,12 @@ try {
       'core/format/src/test/kotlin/com/aragonite/alexandria/core/format/LegacySyncMigrationTest.kt',
       'core/format/src/test/kotlin/com/aragonite/alexandria/core/format/PreservingDatabaseCallbackTest.kt',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/NotebookStore.kt',
+      'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/LibraryRecoveryCoordinator.kt',
+      'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/RecoveryFiles.kt',
+      'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/RestoredDatabase.kt',
+      'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/AndroidAdoptionDatabase.kt',
+      'app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/RestoreSnapshotQualificationTest.kt',
+      'gradle/rhizome-integration-revision.txt',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/MainActivity.kt',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/WriterAttachment.kt',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/PendingNotebookCreation.kt',
@@ -235,10 +242,10 @@ try {
       ...Array.from({length:19},(_,i)=>`core/format/src/main/sqldelight/com/aragonite/alexandria/core/format/migrations/${i+1}.sqm`),
       ...['ReaderSchema', 'ReaderRecords', 'ReaderStorage', 'ReaderSyncRows', 'ReaderRepository', 'ReaderEditRepository',
         'ReaderStateRepository', 'ReferenceRepository', 'ReaderInk', 'ReaderValidation', 'ReaderProjection',
-        'ReaderProjectionRepository', 'ReaderIngress', 'ReaderDomainRules', 'ReaderIncomingPolicy', 'ReaderImportRepository', 'EpubImportValidator', 'MobiImportValidator', 'HuffCdic'].map(name => `core/reader/src/main/kotlin/com/aragonite/alexandria/core/reader/${name}.kt`),
+        'ReaderProjectionRepository', 'ReaderIngress', 'ReaderDomainRules', 'ReaderIncomingPolicy', 'ReaderImportRepository', 'EpubImportValidator', 'MobiImportValidator', 'HuffCdic', 'LibrarySnapshot', 'RestoreSyncClient'].map(name => `core/reader/src/main/kotlin/com/aragonite/alexandria/core/reader/${name}.kt`),
       'core/ink/src/main/kotlin/com/aragonite/alexandria/core/ink/BrushKind.kt',
       'core/format/src/main/kotlin/com/aragonite/alexandria/core/format/ForestNoteRegistry.kt',
-      ...['ReaderStorageTest', 'ReaderProjectionTest', 'ReaderIngressTest', 'ReaderOfflineTest', 'ReaderResponseCommitTest', 'ReaderImportTest', 'MobiImportTest', 'HuffCdicTest', 'ReaderContractTest', 'ReaderReducerParityTest', 'ReaderHttpInteropTest', 'MixedLibraryMigrationTest', 'SchemaReconciliationTest', 'WriterUpgradeRecoveryTest', 'LegacyHistoryUpgradeTest'].map(name => `core/reader/src/test/kotlin/com/aragonite/alexandria/core/reader/${name}.kt`)]],
+      ...['ReaderStorageTest', 'ReaderProjectionTest', 'ReaderIngressTest', 'ReaderOfflineTest', 'ReaderResponseCommitTest', 'ReaderImportTest', 'MobiImportTest', 'HuffCdicTest', 'ReaderContractTest', 'ReaderReducerParityTest', 'ReaderHttpInteropTest', 'MixedLibraryMigrationTest', 'SchemaReconciliationTest', 'WriterUpgradeRecoveryTest', 'LegacyHistoryUpgradeTest', 'RestorePublicationTest'].map(name => `core/reader/src/test/kotlin/com/aragonite/alexandria/core/reader/${name}.kt`)]],
   ]) for (const path of paths) report.sources[join(root, path)] = sha(await readFile(join(root, path)));
 
   for (const file of ['assets/assets.go', 'assets/http.go', 'assets/sqlite.go', 'bounded/rows.go', 'bounded/http.go',
@@ -265,8 +272,8 @@ try {
 
   await run(fn, 'node', ['docs/test-plans/forestread-stage-1/validate.mjs', '--rhizome', rhizome, '--self-test']);
   await run(join(rhizome, 'server-go'), 'go', ['test', './...']);
-  await run(ub, 'go', ['test', '-race', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './internal/syncgeneration', './internal/readerlab', './cmd/assetlab']);
-  await run(ub, 'go', ['vet', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './internal/syncgeneration', './internal/readercontract', './internal/readerstore', './internal/readerlab', './internal/readersearch', './cmd/assetlab']);
+  await run(ub, 'go', ['test', '-race', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './internal/syncgeneration', './internal/libraryrestore', './internal/readerlab', './cmd/assetlab']);
+  await run(ub, 'go', ['vet', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './internal/syncgeneration', './internal/libraryrestore', './internal/readercontract', './internal/readerstore', './internal/readerlab', './internal/readersearch', './cmd/assetlab']);
   const binary = join(output, 'assetlab');
   await run(ub, 'go', ['build', '-o', binary, './cmd/assetlab']);
   report.binarySha256 = sha(await readFile(binary));
@@ -384,6 +391,9 @@ try {
   report.mixedLibraryMigrations={tests:migrations.cases,writerSchema:'Actual SQLDelight .sq/.sqm generation, v19/v20 substrate',
     productionActivated:false,scope:'Additive candidate install, late failure/process-death rollback, same-file retry, preserved queues/provenance and old writer queries; Android safety tests run separately'};
   const readerHttp = report.suites.find(s => s.name === 'com.aragonite.alexandria.core.reader.ReaderHttpInteropTest');
+  const restore = report.suites.find(s => s.name === 'com.aragonite.alexandria.core.reader.RestorePublicationTest');
+  if (!restore || restore.tests !== 3 || restore.skipped || restore.failures || restore.errors) throw new Error('Authoritative publication/adoption checks did not execute successfully');
+  report.authoritativeRestore = { tests: restore.cases, candidateOnly: true, androidSelectionQualified: false };
   if (!readerHttp || readerHttp.tests !== 6 || readerHttp.skipped || readerHttp.failures || readerHttp.errors) throw new Error('Actual reader HTTP interoperability did not execute successfully');
   const columnUpgrades=report.suites.find(s=>s.name==='io.rhizome.sqlite.SqliteColumnUpgradeTest');
   if(!columnUpgrades || columnUpgrades.tests!==7 || columnUpgrades.skipped || columnUpgrades.failures || columnUpgrades.errors) throw Error('Column upgrade qualification incomplete');

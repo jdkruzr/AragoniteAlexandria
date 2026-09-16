@@ -428,8 +428,14 @@ the headless result does not activate production integration.
    authoritative everywhere, not a merge. The [generation boundary and next implementation
    steps](2026-09-16-alexandria-authoritative-restore-sync.md) record the approved behavior.
    Server row/asset transaction fences and publication retry protection are implemented
-   in the candidate harness; the Android offline fence stays on. Next: staged snapshot
-   publication, publisher resume and peer adoption, then end-to-end/Mini qualification.
+   in the candidate harness; the Android offline fence stays on. **Publication/adoption
+   checkpoint:** staged streaming snapshots, admin publication, exact receipt recovery,
+   publisher post-snapshot outbox retention, stale-peer baseline/adoption endpoints and
+   fresh-actor import now pass real Kotlin/Go HTTP tests, including server death after
+   publication before reply. Native Mini tests also qualify the snapshot codec and
+   four interrupted local owner/pointer handoffs using isolated libraries. Next: the
+   application-lifetime UI/startup coordinator and Android-to-server killed-process
+   qualification. This does not yet enable interactive restored-library reconnection.
    **Reader navigation update, 2026-09-16:** Contents now opens one overlay with Contents
    and Annotations tabs. The latter retains transcription/passages search, filters,
    recognition updates and annotation navigation; the Library overflow shortcut opens
