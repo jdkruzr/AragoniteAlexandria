@@ -31,6 +31,8 @@ class SetupQualificationActivity: Activity() {
         val ink=Button(this).apply {text="Shared Ink Session Check";isEnabled=false
             setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,ReaderInkQualificationActivity::class.java))}}
         val imports=ImportedRecoveryView(this,host)
+        val status=android.widget.TextView(this).apply {EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}
+        val create=Button(this).apply {setText(R.string.setup_create);LibrarySurfaceStyle.action(this);setOnClickListener {host.create()}}
         val sync=Button(this).apply {
             setText(R.string.import_activation_sync);tag="setupOpenSync";LibrarySurfaceStyle.action(this);isEnabled=false
             setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,SettingsQualificationActivity::class.java)
@@ -39,11 +41,15 @@ class SetupQualificationActivity: Activity() {
         setContentView(LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL;setBackgroundColor(android.graphics.Color.WHITE)
             addView(reader);addView(ink);addView(sync);addView(ScrollView(this@SetupQualificationActivity).apply {
-                addView(LinearLayout(this@SetupQualificationActivity).apply {orientation=LinearLayout.VERTICAL;addView(imports);addView(view)})
+                addView(LinearLayout(this@SetupQualificationActivity).apply {
+                    orientation=LinearLayout.VERTICAL
+                    if(host.interactive) {addView(status);addView(create)} else {addView(imports);addView(view)}
+                })
             })
         })
         ui.launch {host.state.collect {
             view.render(it);imports.render(it,host.imports.value)
+            status.text=it.detail;create.visibility=if(it.status==SetupStatus.EMPTY) android.view.View.VISIBLE else android.view.View.GONE
             reader.isEnabled=it.status in setOf(SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED);ink.isEnabled=reader.isEnabled;sync.isEnabled=reader.isEnabled
         }}
         ui.launch {host.imports.collect {imports.render(host.state.value,it)}}

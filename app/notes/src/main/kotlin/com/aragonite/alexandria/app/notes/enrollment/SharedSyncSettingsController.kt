@@ -17,6 +17,7 @@ internal class SharedSyncSettingsController(
     private val enrollment:ReplicaEnrollmentCoordinator,
     private val apply:suspend (ReplicaCredentialScope?,ReplicaSyncPolicy)->Unit,
     dispatcher:CoroutineDispatcher=Dispatchers.IO,
+    private val canSync:suspend ()->Boolean={true},
 ) {
     private val scope=CoroutineScope(SupervisorJob()+dispatcher)
     private val mutable=MutableStateFlow(SharedSyncSettingsState())
@@ -25,6 +26,11 @@ internal class SharedSyncSettingsController(
     init {scope.launch {perform {reload(applySaved=true)}}}
 
     private suspend fun reload(applySaved:Boolean=false) {
+        if(!canSync()) {
+            apply(null,ReplicaSyncPolicy())
+            mutable.value=SharedSyncSettingsState(result=EnrollmentResult.RESTORED_LOCAL_ONLY,available=false)
+            return
+        }
         val (library,replica)=identity()
         val target=credentials.selectedScope(library,replica)
         val policy=credentials.syncPolicy(library,replica)

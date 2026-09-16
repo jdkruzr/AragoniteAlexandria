@@ -14,23 +14,41 @@ internal class SharedBackupController(context: Context, private val store: Noteb
     private val service = SharedLibraryBackups(File(app.filesDir, "library-backups"))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     data class State(val busy: Boolean = false, val message: Int = R.string.library_backup_idle,
-        val inspection: RecoveryInspection? = null)
+        val inspection: RecoveryInspection? = null, val destination:String?=null,
+        val replacement:SharedLibraryBackups.Verified?=null)
     private val mutable = MutableStateFlow(State())
     val state = mutable.asStateFlow()
-    private fun run(message: Int, body: suspend () -> RecoveryInspection?) {
-        if (mutable.value.busy) return
-        mutable.value = State(true, R.string.library_backup_working)
+    fun export(uri: Uri) {
+        if(mutable.value.busy) return
+        mutable.value=State(true,R.string.library_backup_working)
         scope.launch {
-            try { mutable.value = State(message = message, inspection = body()) }
-            catch (e: CancellationException) { mutable.value = State(message = R.string.library_backup_failed); throw e }
-            catch (_: Exception) { mutable.value = State(message = R.string.library_backup_failed) }
+            try {
+                val inspection=service.export(store::writeDatabaseSnapshot) {checkNotNull(app.contentResolver.openOutputStream(uri,"wt"))}
+                mutable.value=State(message=R.string.library_backup_exported,inspection=inspection,destination=documentName(uri))
+            } catch(_:Exception) {mutable.value=State(message=R.string.library_backup_failed)}
         }
     }
-    fun export(uri: Uri) = run(R.string.library_backup_exported) {
-        service.export(store::writeDatabaseSnapshot) { checkNotNull(app.contentResolver.openOutputStream(uri, "wt")) }
+    suspend fun documentName(uri:Uri):String=withContext(Dispatchers.IO) {
+        runCatching {app.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
+            if(it.moveToFirst()) it.getString(0) else null
+        }}.getOrNull() ?: uri.lastPathSegment ?: uri.toString()
     }
-    fun import(uri: Uri) = run(R.string.library_backup_imported) {
-        service.import { checkNotNull(app.contentResolver.openInputStream(uri)) }.inspection
+    /** Called only after the destructive confirmation. No current-owner changes on validation failure. */
+    fun restore(uri:Uri) {
+        if(mutable.value.busy) return
+        mutable.value=State(true,R.string.library_backup_working)
+        scope.launch {
+            try {val verified=service.import {
+                checkNotNull(app.contentResolver.openInputStream(uri))
+            };checkNotNull(verified.inspection.identity)
+                mutable.value=State(true,R.string.library_backup_working,replacement=verified)
+            } catch(_:Exception) {mutable.value=State(message=R.string.library_backup_failed)}
+        }
     }
-    fun inspect() = run(R.string.library_backup_inspected) { service.latest()?.inspection }
+    fun takeReplacement():SharedLibraryBackups.Verified? {
+        val ready=mutable.value.replacement ?: return null
+        mutable.value=mutable.value.copy(replacement=null)
+        return ready
+    }
+    fun handoffFailed() {mutable.value=State(message=R.string.library_restore_failed)}
 }

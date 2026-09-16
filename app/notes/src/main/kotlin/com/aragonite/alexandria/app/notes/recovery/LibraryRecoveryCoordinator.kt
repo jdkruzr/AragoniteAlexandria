@@ -54,6 +54,33 @@ internal class LibraryRecoveryCoordinator(
 
     fun inspectSelectedFile(choice: SelectedLibrary): File = files.selectedFile(choice)
 
+    /** One confirmed replacement, with actual backup content rather than an empty replica.
+     * Publication uses the existing atomic selection pointer. Old files are internal fallback,
+     * never merged into the replacement; a failed stage cannot change the selected library.
+     */
+    suspend fun restore(source:File,selections:SelectedLibraryStore,expected:SelectedLibrary?,
+        active:NotebookStore?,gate:(String)->Unit={}):SelectedLibrary = exclusive(active) {
+        check(selections.read()==expected)
+        files.locked(source,"replace-${UUID.randomUUID()}",Reason.HISTORICAL_RESTORE) {request,dir ->
+            val backup=db.inspect(source)
+            checkNotNull(backup.identity) {"Shared library backup required"}
+            val stage=RecoveryFiles.child(dir,"working-${UUID.randomUUID()}.stage")
+            db.snapshot(source,stage)
+            RestoredDatabase.prepare(stage,request.identity)
+            val restored=db.inspect(stage)
+            check(restored.identity==request.identity && restored.pending==0L &&
+                restored.strokes==backup.strokes && restored.books==backup.books)
+            credentials.claimReservedLocal(request.identity.libraryId,request.identity.actor)
+            files.publishWorking(dir,stage)
+            val replacement=SelectedLibrary(request.attempt,request.identity)
+            check(files.selectedFile(replacement).isFile)
+            gate("before-selection")
+            selections.select(expected,replacement)
+            gate("selected")
+            replacement
+        }
+    }
+
     suspend fun archive(source: File, attempt: String, reason: Reason, active: NotebookStore? = null,
         gate: (String) -> Unit = {}): RecoveryFiles.Archive = exclusive(active) {
         files.locked(source,attempt,reason) { request,dir -> files.snapshot(request,dir,gate) }

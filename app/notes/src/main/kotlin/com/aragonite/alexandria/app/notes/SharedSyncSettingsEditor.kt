@@ -103,6 +103,7 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
             EnrollmentResult.SECURE_CONNECTION_REQUIRED -> R.string.sync_setup_tls
             EnrollmentResult.REQUEST_REJECTED -> R.string.sync_setup_request
             EnrollmentResult.PRIVATE_STORAGE_UNAVAILABLE -> R.string.sync_setup_private
+            EnrollmentResult.RESTORED_LOCAL_ONLY -> R.string.library_restore_sync_paused
         }
     }
 }

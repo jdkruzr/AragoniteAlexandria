@@ -36,6 +36,35 @@ internal class QualificationSetupController(context: Context, private val worksp
     private var archive: File?=null
     private var importedRequest:ImportedRecoveryActivation.Request?=null
     private var reviewedHash:String?=null
+    private var replacement:SharedLibraryBackups.Verified?=null
+    @Volatile internal var restoration:Deferred<Boolean>?=null
+        private set
+    internal val hasReplacement get()=replacement!=null
+    internal val interactive get()=workspace=="interactive"
+    internal fun queueReplacement(copy:SharedLibraryBackups.Verified,expectedOwner:NotebookStore) {
+        check(readerStore()===expectedOwner && replacement==null)
+        replacement=copy
+    }
+    /** App lifetime job: losing the UI cannot cancel a database publication. */
+    internal fun restoreQueued(cleanup:Job?,gate:(String)->Unit={}):Deferred<Boolean> = scope.async {
+        val copy=replacement ?: return@async false
+        replacement=null
+        mutable.value=mutable.value.copy(status=SetupStatus.BUSY,detail=text(R.string.library_backup_working))
+        try {
+            cleanup?.join()
+            val old=active
+            service().restore(copy.file,selections(),choice,old,gate)
+            active=null
+            load()
+            check(state.value.status==SetupStatus.SELECTED)
+            mutable.value=mutable.value.copy(detail=text(R.string.library_restore_complete))
+            true
+        } catch(e:Exception) {
+            lastFailure=e;active=null
+            mutable.value=LibrarySetupState(SetupStatus.STOPPED,text(R.string.library_restore_failed))
+            false
+        }
+    }.also {restoration=it}
     internal data class Imports(val copies:List<SharedLibraryBackups.Copy> = emptyList(),val chosen:String?=null,
         val inspection:RecoveryInspection?=null,val pending:Boolean=false)
     private val imported=MutableStateFlow(Imports())
@@ -77,7 +106,8 @@ internal class QualificationSetupController(context: Context, private val worksp
         source=if(selected==null) app.getDatabasePath("reader-qualification-$initialId.db").canonicalFile
             else service().inspectSelectedFile(selected)
         val file=checkNotNull(source)
-        importedRequest=activation().pending(selected)
+        // A confirmed whole-library replacement supersedes the historical activation wizard.
+        importedRequest=if(selected?.attempt?.startsWith("replace-")==true) null else activation().pending(selected)
         importedRequest?.let {request ->
             check(request.current==file.canonicalPath) {"Pending recovery belongs to another current library"}
             val verified=activation().verify(request)

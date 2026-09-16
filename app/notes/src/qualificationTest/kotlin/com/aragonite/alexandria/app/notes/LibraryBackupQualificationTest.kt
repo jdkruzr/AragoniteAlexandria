@@ -126,12 +126,12 @@ class LibraryBackupQualificationTest {
                 result(activity,android.app.Activity.RESULT_OK,Intent().setData(Uri.fromFile(output)))
             }
             scenario.recreate();page=SharedSettingsTestUi.page()
-            waitFor {page.findViewWithTag<TextView>("backupStatus")?.text==context.getString(R.string.library_backup_exported)}
+            waitFor {page.findViewWithTag<TextView>("backupStatus")?.text==context.getString(R.string.library_backup_exported,output.name)}
             assertEquals(SharedSettingsView.Section.DATA,page.section)
             assertTrue(output.length()>0);assertEquals(before,store.syncHistorySnapshot())
         } finally {scenario?.close();ReaderHostQualificationSession.store=null;store.shutdown();root.deleteRecursively()}
     }
-    private fun fixture():ByteArray=ByteArrayOutputStream().also {out->ZipOutputStream(out).use {zip->
+    internal fun fixture():ByteArray=ByteArrayOutputStream().also {out->ZipOutputStream(out).use {zip->
         for((name,text) in linkedMapOf(
             "mimetype" to "application/epub+zip",
             "META-INF/container.xml" to """<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""",

@@ -417,7 +417,15 @@ the headless result does not activate production integration.
    Follow [simple whole-database backup and confirmed replacement](2026-09-16-alexandria-simple-backup-restore.md):
    destination picker and success location; backup picker, destructive Yes/No confirmation,
    and replacement with actual backup contents. Remove the recovery wizard from this path.
-   Internal validation/owner/sync safety remains necessary; replacement is not implemented yet.
+   **Simple restore implementation, 2026-09-16:** replacement now opens actual backed-up
+   content, with one destructive confirmation and no recovery wizard. Export reports the
+   selected filename. Off-main validation and an atomic selection handoff preserve the
+   previous library on failed publication; stale writer activities cannot use the closed
+   owner. Restored content is editable offline, including original annotation transcriptions.
+   Sync is deliberately unavailable for restored snapshots until safe reconnection is
+   implemented; restoring a tablet does not reset the Server. See the linked plan for
+   tests and artifacts. Next: restored-library reconnection policy/implementation, then
+   remaining deployment and legacy-import gates.
    **Reader navigation update, 2026-09-16:** Contents now opens one overlay with Contents
    and Annotations tabs. The latter retains transcription/passages search, filters,
    recognition updates and annotation navigation; the Library overflow shortcut opens

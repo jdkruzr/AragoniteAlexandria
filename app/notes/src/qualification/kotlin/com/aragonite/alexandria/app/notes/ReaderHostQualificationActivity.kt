@@ -38,6 +38,15 @@ class ReaderHostQualificationActivity:ComponentActivity() {
         exportToken=state?.getString("notebookExportToken")
         ui.launch {
             try {
+                // Rotation during replacement reattaches to the app job; never reopen the old owner.
+                SetupQualificationSession.host?.restoration?.takeIf {intent.getBooleanExtra(RETURN_TO_SETUP,false)}?.let {job ->
+                    setContentView(TextView(this@ReaderHostQualificationActivity).apply {setText(R.string.library_backup_working)})
+                    if(!job.await()) {
+                        startActivity(Intent(this@ReaderHostQualificationActivity,SetupQualificationActivity::class.java))
+                        finish();return@launch
+                    }
+                    intent.removeExtra(RETURN_TO_SETUP);intent.putExtra(RESTORED_LIBRARY,true)
+                }
                 ReaderHostQualificationSession.cleanup?.join()
                 val owner=ReaderHostQualificationSession.store ?: checkNotNull(SetupQualificationSession.host).readerStore()
                 store=owner
@@ -59,6 +68,10 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 if(resumed) view.resume()
                 if(resumed) owner.resumeReaderWork() else owner.pauseReaderWork()
                 if(intent.getBooleanExtra(RETURN_TO_SETUP,false)) returnToSetup()
+                else if(intent.getBooleanExtra(RESTORED_LIBRARY,false)) {
+                    showLibrary()
+                    android.widget.Toast.makeText(this@ReaderHostQualificationActivity,R.string.library_restore_complete,android.widget.Toast.LENGTH_LONG).show()
+                }
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {setContentView(TextView(this@ReaderHostQualificationActivity).apply {text="Shared Reader Unavailable. Return To Library Setup."})}
         }
@@ -159,9 +172,10 @@ class ReaderHostQualificationActivity:ComponentActivity() {
         super.onNewIntent(intent);setIntent(intent)
         if(intent.getBooleanExtra(RETURN_TO_SETUP,false)) returnToSetup()
     }
-    companion object {const val RETURN_TO_SETUP="returnToLibrarySetup"}
+    companion object {const val RETURN_TO_SETUP="returnToLibrarySetup";const val RESTORED_LIBRARY="restoredLibrary"}
     private fun returnToSetup() {
-        if(leavingForSetup || launchingWriter || host?.editing==true) return
+        val replacement=SetupQualificationSession.host?.hasReplacement==true
+        if(leavingForSetup || (!replacement && (launchingWriter || host?.editing==true))) return
         leavingForSetup=true
         libraryView?.close();libraryView=null
         host?.pause();store?.pauseReaderWork()
@@ -173,10 +187,14 @@ class ReaderHostQualificationActivity:ComponentActivity() {
             setText(R.string.shared_sync_opening_setup);EinkUiStyle.text(this,R.dimen.eink_ui_body_text)
             setBackgroundColor(android.graphics.Color.WHITE)
         })
+        val restored=if(replacement) SetupQualificationSession.host!!.restoreQueued(cleanup) else null
         ui.launch {
             // Finish render/cache users before setup can prepare or replace the owner's library.
             cleanup?.join()
-            startActivity(Intent(this@ReaderHostQualificationActivity,SetupQualificationActivity::class.java)
+            if(restored?.await()==true) {
+                startActivity(Intent(this@ReaderHostQualificationActivity,ReaderHostQualificationActivity::class.java)
+                    .putExtra(RESTORED_LIBRARY,true))
+            } else startActivity(Intent(this@ReaderHostQualificationActivity,SetupQualificationActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         }
@@ -201,6 +219,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if(leavingForSetup) return
+        if(store?.isClosingForReplacement==true) {finish();return}
         resumed=true
         openingSettings=false
         if(launchingWriter) libraryView?.notebookChanged()
@@ -260,7 +279,8 @@ class ReaderHostQualificationActivity:ComponentActivity() {
         libraryRefresh.cancel()
         libraryView?.close()
         ui.cancel();host?.let {ReaderHostQualificationSession.cleanup=it.dispose()}
-        ReaderHostQualificationSession.view=null;backend?.release();super.onDestroy()
+        if(ReaderHostQualificationSession.view===host) ReaderHostQualificationSession.view=null
+        backend?.release();super.onDestroy()
     }
 }
 internal object ReaderHostQualificationSession {

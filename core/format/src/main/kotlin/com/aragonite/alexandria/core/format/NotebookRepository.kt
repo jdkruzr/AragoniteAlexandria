@@ -192,6 +192,11 @@ class NotebookRepository private constructor(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='forestnote_library_identity'"
     ) { true }.isNotEmpty()
 
+    /** Local restore fence; its presence must survive reopening and subsequent backups. */
+    fun isRestoredSnapshot():Boolean = syncHandle.query(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='alexandria_restored_snapshot'"
+    ) {true}.isNotEmpty()
+
     fun requireWriterOnlySync() { check(!extensionInstalled) { "Mixed-library transport is not activated; pending history preserved" } }
 
     /** Explicit shared-owner gate, not the legacy Settings join/backfill path. */

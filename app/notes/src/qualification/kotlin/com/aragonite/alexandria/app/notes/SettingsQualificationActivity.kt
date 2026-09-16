@@ -6,6 +6,9 @@ import android.os.Bundle
 import android.widget.TextView
 import com.aragonite.alexandria.core.ink.BackendDetector
 import com.aragonite.alexandria.core.ink.InkBackend
+import android.app.AlertDialog
+import android.net.Uri
+import kotlinx.coroutines.*
 
 /** Borrows the already-selected owner. Activity Back restores the exact caller, reader or writer. */
 class SettingsQualificationActivity:Activity() {
@@ -14,6 +17,9 @@ class SettingsQualificationActivity:Activity() {
     private var backend:InkBackend?=null
     private var resumed=false
     private var backups:SharedBackupController?=null
+    private val ui=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private var pendingRestore:Uri?=null
+    private var confirmation:AlertDialog?=null
     private val frameRefresh=AfterDrawRefresh()
     internal var completedFrameRefreshes=0
         private set
@@ -27,13 +33,7 @@ class SettingsQualificationActivity:Activity() {
         store=owner
         backups=(lastNonConfigurationInstance as? SharedBackupController) ?: SharedBackupController(applicationContext,owner)
         val books=owner.readerLibraryForQualification(applicationContext.cacheDir)
-        page=SharedSettingsView(this,owner,books,{finish()},if(ReaderHostQualificationSession.store==null) ({
-            // Clear any borrowed writer first; Reader owns the render-cleanup barrier to setup.
-            startActivity(Intent(this,ReaderHostQualificationActivity::class.java)
-                .putExtra(ReaderHostQualificationActivity.RETURN_TO_SETUP,true)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            finish()
-        }) else null,saved?.getBundle("settings") ?: if(intent.getBooleanExtra(OPEN_SYNC,false)) Bundle().apply {putString("section","SYNC")} else null,onSectionReady={
+        page=SharedSettingsView(this,owner,books,{finish()},null,saved?.getBundle("settings") ?: if(intent.getBooleanExtra(OPEN_SYNC,false)) Bundle().apply {putString("section","SYNC")} else null,onSectionReady={
             // Invalidate any old section's pending draw; refresh only the new destination.
             frameRefresh.cancel();refreshAfterDraw()
         },backups=backups,onBackupDocument={export ->
@@ -44,6 +44,36 @@ class SettingsQualificationActivity:Activity() {
             startActivityForResult(intent,if(export) BACKUP_EXPORT else BACKUP_IMPORT)
         })
         setContentView(page)
+        pendingRestore=saved?.getString("pendingRestore")?.let(Uri::parse)
+        pendingRestore?.let(::confirmRestore)
+        ui.launch {backups!!.state.collect {if(resumed) handoffReplacement()}}
+    }
+    private fun confirmRestore(uri:Uri) {
+        pendingRestore=uri
+        ui.launch {
+            val name=backups!!.documentName(uri)
+            if(pendingRestore!=uri || isFinishing || isDestroyed) return@launch
+            confirmation?.dismiss()
+            confirmation=AlertDialog.Builder(this@SettingsQualificationActivity)
+                .setTitle(R.string.library_restore_title).setMessage(getString(R.string.library_restore_warning,name))
+                .setNegativeButton(R.string.library_restore_no) {_,_->pendingRestore=null}
+                .setPositiveButton(R.string.library_restore_yes) {_,_->pendingRestore=null;backups?.restore(uri)}
+                .setOnCancelListener {pendingRestore=null}.create().also {dialog->
+                    dialog.show()
+                    listOf(AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE).forEach {LibrarySurfaceStyle.action(dialog.getButton(it))}
+                }
+        }
+    }
+    private fun handoffReplacement() {
+        val copy=backups?.takeReplacement() ?: return
+        try {
+            checkNotNull(SetupQualificationSession.host).queueReplacement(copy,checkNotNull(store))
+            // Clear the borrowed writer; the reader then drains its render/ink work before closing the owner.
+            startActivity(Intent(this,ReaderHostQualificationActivity::class.java)
+                .putExtra(ReaderHostQualificationActivity.RETURN_TO_SETUP,true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            finish()
+        } catch(_:Exception) {backups?.handoffFailed()}
     }
     private fun refreshAfterDraw() {
         if(!resumed) return
@@ -57,23 +87,24 @@ class SettingsQualificationActivity:Activity() {
         super.onWindowFocusChanged(hasFocus)
         if(hasFocus) refreshAfterDraw() else frameRefresh.cancel()
     }
-    override fun onResume() {super.onResume();resumed=true;store?.resumeReaderWork();refreshAfterDraw()}
+    override fun onResume() {super.onResume();resumed=true;store?.resumeReaderWork();handoffReplacement();refreshAfterDraw()}
     override fun onPause() {
         resumed=false;frameRefresh.cancel()
         if(!isFinishing && !isChangingConfigurations) store?.pauseReaderWork()
         super.onPause()
     }
-    override fun onSaveInstanceState(out:Bundle) {page?.let {out.putBundle("settings",it.snapshot())};super.onSaveInstanceState(out)}
+    override fun onSaveInstanceState(out:Bundle) {page?.let {out.putBundle("settings",it.snapshot())};pendingRestore?.let {out.putString("pendingRestore",it.toString())};super.onSaveInstanceState(out)}
     override fun onRetainNonConfigurationInstance():Any?=backups
     @Deprecated("SAF result bridge for the Activity-based qualification host")
     override fun onActivityResult(request:Int,result:Int,data:Intent?) {
         super.onActivityResult(request,result,data)
         if(result!=RESULT_OK) return
         val uri=data?.data ?: return
-        when(request) {BACKUP_EXPORT->backups?.export(uri);BACKUP_IMPORT->backups?.import(uri)}
+        if(backups?.state?.value?.busy==true || pendingRestore!=null) return
+        when(request) {BACKUP_EXPORT->backups?.export(uri);BACKUP_IMPORT->confirmRestore(uri)}
     }
     @Deprecated("Settings owns section back navigation")
     override fun onBackPressed() {page?.back() ?: finish()}
-    override fun onDestroy() {frameRefresh.cancel();page?.close();backend?.release();super.onDestroy()}
+    override fun onDestroy() {confirmation?.dismiss();ui.cancel();frameRefresh.cancel();page?.close();backend?.release();super.onDestroy()}
     companion object {const val OPEN_SYNC="openSyncSettings";private const val BACKUP_EXPORT=9101;private const val BACKUP_IMPORT=9102}
 }

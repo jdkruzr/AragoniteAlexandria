@@ -134,6 +134,7 @@ class NotebookStore(
     private val lifecycleLock = Any()
     private var readerForeground = false
     private var closing = false
+    internal val isClosingForReplacement get()=synchronized(lifecycleLock) {closing}
     private val closeResult = CompletableFuture<Unit>()
     private val executor = object : ExecutorService by persistenceExecutor {
         override fun execute(command: Runnable) = synchronized(lifecycleLock) {
@@ -251,7 +252,13 @@ class NotebookStore(
     internal suspend fun readerIdentity(): Pair<String,String> = onDb {
         requireNotNull(readerRuntime).let { it.libraryId to it.storage.actor }
     }
+    internal suspend fun isRestoredSnapshot():Boolean = onDb {it.isRestoredSnapshot()}
+    private suspend fun networkIdentity():Pair<String,String> {
+        check(!isRestoredSnapshot()) {"Sync is paused for a restored snapshot"}
+        return readerIdentity()
+    }
     internal suspend fun prepareReplicaEnrollment(server: String,account: String) = onDb {
+        check(!it.isRestoredSnapshot()) {"Sync is paused for a restored snapshot"}
         val runtime=requireNotNull(readerRuntime) { "Reader storage is gated off" }
         requireNotNull(secureCredentials).replicas.prepareEnrollment(
             com.aragonite.alexandria.app.notes.caldav.ReplicaCredentialScope(server,account,runtime.libraryId,runtime.storage.actor))
@@ -260,7 +267,7 @@ class NotebookStore(
     internal fun replicaEnrollment(transport: com.aragonite.alexandria.app.notes.enrollment.EnrollmentTransport =
         com.aragonite.alexandria.app.notes.enrollment.HttpsEnrollmentTransport()) =
         com.aragonite.alexandria.app.notes.enrollment.ReplicaEnrollmentCoordinator(
-            identity = { readerIdentity() },
+            identity = { networkIdentity() },
             credentials = requireNotNull(secureCredentials).replicas,
             transport = transport,
         )
@@ -285,7 +292,7 @@ class NotebookStore(
                         }
                     }
                 }
-            }).also {syncSettings=it}
+            },canSync={ !isRestoredSnapshot() }).also {syncSettings=it}
     }
 
     /** Internal lab gate only. One coordinator per owner, including competing callers. */
@@ -322,7 +329,7 @@ class NotebookStore(
                     onDb {request.ensureActive();it.acceptMixedResponse(response)}
                 }
             }
-            MixedSyncCoordinator({readerIdentity()},requireNotNull(secureCredentials).replicas,local,
+            MixedSyncCoordinator({networkIdentity()},requireNotNull(secureCredentials).replicas,local,
                 {actor -> val request=currentCoroutineContext();onDb {request.ensureActive();it.prepareMixedSync(actor,hash)}},hash,
                 {val request=currentCoroutineContext();onDb {request.ensureActive();it.finishMixedJoin()}},
                 {withReader {it}},transport,limits,assetTransport,policy,sharedSyncObservation).also {mixedSync=it}

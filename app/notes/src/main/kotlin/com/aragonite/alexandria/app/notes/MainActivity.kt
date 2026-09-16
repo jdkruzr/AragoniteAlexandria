@@ -1447,6 +1447,7 @@ open class MainActivity : Activity() {
         val measure = object : Runnable {
             override fun run() {
                 if (loadToken != editorLoadToken || isFinishing || isDestroyed) return
+                if (attachment != null && store.isClosingForReplacement) return
                 if (drawView.width <= 0 || drawView.height <= 0 ||
                     drawView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true) {
                     drawView.postDelayed(this, 50)
@@ -2604,6 +2605,12 @@ open class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (attachment != null && ::store.isInitialized && store.isClosingForReplacement) {
+            // A retained/back-stack writer belongs to the old library, never the replacement.
+            restoreRestartPending = true
+            finish()
+            return
+        }
         writerForeground = true
         if (!::store.isInitialized) return
         if (::store.isInitialized) store.resumeReaderWork()
