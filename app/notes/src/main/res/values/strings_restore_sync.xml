@@ -1,0 +1,11 @@
+<resources>
+    <string name="restore_sync_replace">Replace Synced Library</string>
+    <string name="restore_sync_description">To reconnect this restored library, use your existing server login and confirm replacing the shared library. This is not a merge. Your server password is not saved.</string>
+    <string name="restore_sync_warning">Replace the shared library on %1$s with this restored library, then resume sync?\n\nThis also replaces the library on your other devices. Newer server contents and unsynced edits on those devices will not be merged back in.</string>
+    <string name="restore_sync_working">Updating the shared library… Keep using this restored library offline; the operation continues if you leave Settings.</string>
+    <string name="restore_sync_approval">This replacement is saved but is not confirmed on the server. Enter your existing server password to retry the same replacement.</string>
+    <string name="restore_sync_retry_detail">The library update could not finish. Your data and the saved operation are retained. Check your connection, then retry.</string>
+    <string name="restore_sync_check">Check Replacement Status</string>
+    <string name="restore_sync_adopting">The shared library was restored. Updating this device…</string>
+    <string name="restore_sync_retry">Retry Library Update</string>
+</resources>

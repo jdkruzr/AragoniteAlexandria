@@ -48,7 +48,7 @@ database writer. The default nil hook retains ordinary Rhizome behavior.
 The original foundation was qualified against disposable fixture content. The
 candidate publication/adoption API and real snapshot importer are now implemented
 below. Production routes and live databases are unchanged; the Android reconnect
-action is still gated off.
+action is available in the qualification app against the opt-in candidate API.
 
 ### 2. Stage and validate the authoritative snapshot — implemented, candidate only
 
@@ -113,14 +113,27 @@ pointer and remove the replacement's local sync fence. Existing sync consent is
 carried over only after this completes. Retry uses the same reserved actor/key;
 changed requests or competing selections are refused. No displaced ink is merged.
 
-**Still pending:** application-lifetime publication/adoption orchestration, durable
-startup discovery/resumption of those host attempts, the explicit server-naming
-Replace Synced Library confirmation, peer status/retry UI, renderer teardown wiring,
-and an Android-to-HTTPS-server end-to-end pass with actual process kills. The native
-handoff API is not yet called by the interactive app. Restored libraries remain
-editable offline, and the existing Settings sync fence stays enabled. The native
-tests below inject interruptions; they do not establish those remaining UI/startup
-and killed-process guarantees.
+**App-facing orchestration implemented:** `RestoreSyncFlow` is application-owned,
+with an encrypted private journal recording the exact target, source selection,
+snapshot and request. It never stores the server login password. Settings offers
+Replace Synced Library only for a restored library; the confirmation names the
+server and explains the effect on other devices. Canceling does nothing. Explicit
+publication uses the existing server login, not a new backup password or user role.
+Snapshot creation, ZIP/hash work and network requests run off the main thread.
+
+Startup first queries the publisher-only receipt endpoint using its enrolled device
+key. A committed replacement finishes locally without another password; a request
+not yet published asks for the existing server login to retry the same request.
+After snapshot capture, newer edits remain queued for ordinary sync. Peer discovery
+routes the resumed reader, writer or Settings surface through the existing renderer
+shutdown and owner handoff. Startup resumes a pinned adoption before opening its
+old owner. The retry button does not mint another actor or replacement operation.
+Ambiguous private state, changed selections and uncertain driver close fail closed.
+
+The qualification app now calls these paths. Live production service mounting and
+rollout remain gated. A second authoritative restore superseding an unfinished
+attempt is safely refused, but its app-level recovery UX still needs a focused pass;
+the coordinator must not silently rebase an earlier destructive approval.
 
 ### 4. End-to-end and real-device gates
 
@@ -133,7 +146,7 @@ sessions/erasures, references, recognition/search and full book hashes.
 Kill both sides around upload completion, publication, reply, adoption and local
 pointer commits. Race two deliberate restores and delayed row/asset requests. Check
 restart, retry, schema refusal, corruption, incomplete assets and storage failure.
-Only then enable the Android action and install an in-place Mini build. Never use
+Qualify the Android action in an in-place Mini build before production rollout. Never use
 the user's interactive library or the live server as the destructive test target.
 
 ## Generation-foundation verification
@@ -201,3 +214,55 @@ completion markers.
   `integration/forestread`; Rhizome remains at the existing `df45a06` foundation.
 - No production deployment, live library reset, credential export, DNS change,
   screenshot/image dump, or device uninstall in this slice.
+
+## App-facing continuation verification
+
+- Mini real HTTPS: `docs/test-plans/forestread-device/restore-run.mjs` runs five
+  distinct app processes against a disposable, explicitly enabled assetlab server.
+  Final report: `/tmp/forestread-https-ySw2Rd/report.json`; log:
+  `~/.cache/alexandria-restore-flow-https-final.log`. All 49 recorded source hashes
+  match this implementation. The form's canceled confirmation leaves the journal
+  absent; confirmed publication survives interruption after upload and after the
+  server receipt. Startup completes via device-key receipt lookup without a saved
+  server password. Exactly one publication reaches the server. Peer adoption retries
+  after selection with the same fresh actor/key. Old online/offline ink is absent,
+  post-snapshot publisher ink and subsequent peer ink converge, and complete EPUB
+  bytes are usable on the new peer.
+- App APK SHA-256:
+  `497ab20eef6875604b66a924bff23a3127138428c4bd2359a8778f35fa0b869e`.
+  The five-phase test APK was
+  `5dc99b474ca9fa8cf8bf418b0145f8995d3c0c588671d158aa28e1f7eaeaa458`.
+  In-place installation retained the existing signing identity and interactive data.
+- App JVM: 518 tests; format JVM: 309 tests; all pass. Eight narrow HTTPS-proxy
+  tests pass. Full UltraBridge Go tests and targeted restore race tests pass.
+  Native local regression passes both snapshot/adoption tests and four simple
+  restore tests; its separate argument-driven process test is intentionally skipped.
+  Logs: `~/.cache/alexandria-restore-flow-{build,server,ub-all,mini-regression}-final.log`
+  and `~/.cache/alexandria-restore-proxy-tests-final.log`.
+- Headless final report: `/tmp/forestread-stage-2-IewDJx/report.json`; log:
+  `~/.cache/alexandria-restore-flow-e2e-final.log`. 194 Kotlin tests/40 suites,
+  53 process scenarios, Go race/vet checks and 13 independent HUFF/CDIC vectors pass.
+  Of 302 recorded hashes, only `strings_restore_sync.xml` changed afterward to
+  clarify the existing server login and replacement action; that final wording and
+  its Settings rendering are covered by the final Mini APK/HTTPS report above.
+  Harness binary: `137e37c2aefcbdd3f9d399d4dfc231dbdfefa1239d64d4c9a52c038438ecbfa8`.
+- One earlier headless run (`/tmp/forestread-stage-2-kPE5Ph/report.json`) failed in
+  the captured Go contract group; its old runner discarded failure output, so its
+  cause is not established. The runner now retains captured failure diagnostics.
+  The same vectors passed standalone, five repeated race-test runs, and the full
+  rerun. Repeat log: `~/.cache/alexandria-restore-flow-go-vectors-repeat.jsonl`.
+- Candidate server receipt endpoint saved/pushed as UltraBridge `21f56b1` on
+  `integration/forestread`; no Rhizome change. No live deployment or user-library
+  replacement. Temporary Cloudflare Private DNS was needed on the Mini; both
+  original settings were absent and were deleted/restored to `null` after testing.
+- Follow-up: the user reported Android Back from Restore's file selector closing
+  the app while process-restart qualification was in progress. The isolated
+  `BackupPickerQualificationTest` opens the real Android DocumentsUI picker and
+  waits for shell-injected `input keyevent 4`. It passes: Settings remains on Data,
+  the same owner/identity/history are intact, no replacement is queued, and a
+  subsequent Settings Back returns to its home section. No navigation correction
+  was made because this did not reproduce the reported exit. Test interference is
+  possible, not established. Log: `~/.cache/alexandria-restore-picker-mini.log`.
+  Run this class with `-e pickerBack true`, wait for `picker_ready=restore`, then
+  send one Back while DocumentsUI is foreground. All data is fixture-private;
+  the test closes its activities after assertions, so that final exit is expected.

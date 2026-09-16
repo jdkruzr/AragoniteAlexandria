@@ -55,8 +55,14 @@ async function run(cwd, command, args, extraEnv = {}, capture = false) {
     const child = spawn(command, args, { cwd, env: { ...process.env, ...extraEnv }, stdio: ['ignore', capture ? 'pipe' : 'inherit', 'inherit'] });
     if (capture) child.stdout.on('data', chunk => { captured += chunk; });
     child.on('error', reject);
-    child.on('close', (code, signal) => {
+    child.on('close', async (code, signal) => {
       entry.exitCode = code; entry.signal = signal;
+      if (capture && code !== 0) {
+        try {
+          entry.diagnostic = join(output, `failed-command-${report.commands.indexOf(entry)}.log`);
+          await writeFile(entry.diagnostic, captured);
+        } catch (error) { reject(error); return; }
+      }
       if (code === 0) resolveRun(); else reject(new Error(`${command} failed: ${code ?? signal}`));
     });
   });
@@ -142,6 +148,12 @@ try {
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/RecoveryFiles.kt',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/RestoredDatabase.kt',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/AndroidAdoptionDatabase.kt',
+      ...['PublicationSnapshot','RestoreSyncFlow','RestoreSyncJournal'].map(n=>`app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/${n}.kt`),
+      'app/notes/src/test/kotlin/com/aragonite/alexandria/app/notes/recovery/RestoreSyncJournalTest.kt',
+      'app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/RestoreFlowQualificationTest.kt',
+      'app/notes/src/qualification/kotlin/com/aragonite/alexandria/app/notes/RestoreHandoffWatcher.kt',
+      'app/notes/src/main/res/values/strings_restore_sync.xml',
+      ...['restore-run','https-restore','https-proxy','https-proxy.test','https-run'].map(n=>`docs/test-plans/forestread-device/${n}.mjs`),
       'app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/RestoreSnapshotQualificationTest.kt',
       'gradle/rhizome-integration-revision.txt',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/MainActivity.kt',

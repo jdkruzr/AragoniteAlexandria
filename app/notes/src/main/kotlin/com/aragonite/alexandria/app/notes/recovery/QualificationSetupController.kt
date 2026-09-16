@@ -16,7 +16,8 @@ import java.security.MessageDigest
 
 /** Application-lifetime isolated UI host. Activity recreation only reattaches a
  * renderer; it cannot cancel a publication or create a competing database owner.
- * No network, automatic enrollment, restore, merge or external-storage access. */
+ * No automatic enrollment, user-backup restore, merge or external-storage access.
+ * Previously approved sync can resume publication or adopt an authoritative baseline. */
 internal class QualificationSetupController(context: Context, private val workspace: String): LibrarySetupActions {
     /** Qualification diagnostics only; never included in display state or saved settings. */
     @Volatile internal var lastFailure:Exception?=null
@@ -25,6 +26,7 @@ internal class QualificationSetupController(context: Context, private val worksp
     private val main=android.os.Handler(android.os.Looper.getMainLooper())
     private val owner=StorageOwnerQueue()
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    internal val restoreSync=RestoreSyncFlow(app,workspace)
     private val mutable=MutableStateFlow(LibrarySetupState(SetupStatus.BUSY,text(R.string.setup_checking)))
     val state=mutable.asStateFlow()
     @Volatile private var active: NotebookStore?=null
@@ -42,7 +44,7 @@ internal class QualificationSetupController(context: Context, private val worksp
     internal val hasReplacement get()=replacement!=null
     internal val interactive get()=workspace=="interactive"
     internal fun queueReplacement(copy:SharedLibraryBackups.Verified,expectedOwner:NotebookStore) {
-        check(readerStore()===expectedOwner && replacement==null)
+        check(readerStore()===expectedOwner && replacement==null && !restoreSync.state.value.busy && !restoreSync.hasPending)
         replacement=copy
     }
     /** App lifetime job: losing the UI cannot cancel a database publication. */
@@ -65,6 +67,27 @@ internal class QualificationSetupController(context: Context, private val worksp
             false
         }
     }.also {restoration=it}
+    @Synchronized internal fun adoptSyncedLibrary(cleanup:Job?):Deferred<Boolean> {
+        restoration?.takeIf{it.isActive}?.let{return it}
+        return scope.async {
+        mutable.value=mutable.value.copy(status=SetupStatus.BUSY,detail=text(R.string.restore_sync_adopting))
+        try {
+            cleanup?.join()
+            restoreSync.adopt {request,bundle,ack ->
+                val secrets=SecureCredentialsStore(backend())
+                val database=AndroidAdoptionDatabase(app,secrets)
+                val old=active;active=null
+                service().adopt(File(request.source),request.attempt,bundle,request.baseline,request.target,
+                    selections(),request.selected,old,database::create,database::finish,ack,restoreSync.checkpoint)
+            }
+            load();true
+        } catch(e:Exception) {
+            lastFailure=e
+            mutable.value=LibrarySetupState(SetupStatus.STOPPED,text(R.string.restore_sync_retry_detail))
+            false
+        }
+        }.also {restoration=it}
+    }
     internal data class Imports(val copies:List<SharedLibraryBackups.Copy> = emptyList(),val chosen:String?=null,
         val inspection:RecoveryInspection?=null,val pending:Boolean=false)
     private val imported=MutableStateFlow(Imports())
@@ -80,7 +103,12 @@ internal class QualificationSetupController(context: Context, private val worksp
     init {
         check(app.packageName=="com.aragonite.alexandria.qualification")
         require(workspace.matches(Regex("[A-Za-z0-9_-]{1,40}")))
-        scope.launch {loadSafely();runCatching {imported.value=imported.value.copy(copies=backups().copies())}}
+        scope.launch {
+            try {
+                if(restoreSync.pendingAdoption()!=null) adoptSyncedLibrary(null).await() else loadSafely()
+                runCatching {imported.value=imported.value.copy(copies=backups().copies())}
+            } catch(e:Exception) {lastFailure=e;mutable.value=LibrarySetupState(SetupStatus.STOPPED,text(R.string.restore_sync_retry_detail))}
+        }
     }
 
     private suspend fun closeActive() {active?.shutdown();active=null}
@@ -162,6 +190,7 @@ internal class QualificationSetupController(context: Context, private val worksp
         active!!.sharedSyncSettings(app)
         mutable.value=LibrarySetupState(if(selected==null) SetupStatus.LOCAL_ONLY else SetupStatus.SELECTED,
             text(if(selected==null) R.string.setup_local_ready else R.string.setup_selected_ready),identity.libraryId,archive!=null)
+        restoreSync.attach(active!!,file,selected)
     }
 
     private fun action(allowed: (LibrarySetupState)->Boolean, message: String, body: suspend ()->Unit) {

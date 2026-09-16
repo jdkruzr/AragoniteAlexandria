@@ -11,6 +11,30 @@ const prefix='/'+ 'a'.repeat(64),password='b'.repeat(64);
 const auth='Basic '+Buffer.from(`${labAccount}:${password}`).toString('base64');
 const enrollment={site_id:'0'.repeat(25)+'1',token_hash:'c'.repeat(64),adopt_legacy:false};
 
+test('restore routes require explicit opt-in and separate publish from device authority',async()=>{
+    const calls=[];
+    const upstream=http.createServer((req,res)=>{calls.push({path:req.url,auth:req.headers.authorization});req.resume();res.end('{}');});
+    const port=await listen(upstream);
+    const ordinary=createEnrollmentProxy({prefix,password,upstream:()=>`http://127.0.0.1:${port}`});
+    const enabled=createEnrollmentProxy({prefix,password,upstream:()=>`http://127.0.0.1:${port}`,restore:true});
+    const base=`http://127.0.0.1:${await listen(enabled.server)}${prefix}/sync/restore/v1/`;
+    const disabled=`http://127.0.0.1:${await listen(ordinary.server)}${prefix}/sync/restore/v1/`;
+    const token='Bearer fn-device-v1_'+'d'.repeat(64);
+    try {
+        assert.equal((await fetch(disabled+'publish',{method:'POST',headers:{Authorization:auth},body:'{}'})).status,404);
+        assert.equal((await fetch(base+'publish',{method:'POST',headers:{Authorization:token},body:'{}'})).status,401);
+        assert.equal((await fetch(base+'state',{headers:{Authorization:auth}})).status,401);
+        assert.equal((await fetch(base+'assets/'+'f'.repeat(64)+'/reset-invalid',{method:'POST',headers:{Authorization:token}})).status,404);
+        assert.equal(calls.length,0);
+        assert.equal((await fetch(base+'publish',{method:'POST',headers:{Authorization:auth},body:'{}'})).status,200);
+        assert.equal(calls[0].auth,fixtureAdmin);
+        assert.equal((await fetch(base+'publications/'+'f'.repeat(64),{headers:{Authorization:token}})).status,200);
+        assert.equal(calls[1].auth,token);
+        assert.ok(!JSON.stringify(enabled.evidence).includes(password));
+        assert.ok(!JSON.stringify(enabled.evidence).includes(token));
+    }finally{await close(enabled.server);await close(ordinary.server);await close(upstream);}
+});
+
 test('asset opt-in preserves binary bytes and digest; rejects admin, oversized and non-allowlisted requests',async()=>{
     const bytes=Buffer.from(Array.from({length:262144},(_,i)=>i%256));
     const digest=createHash('sha256').update(bytes).digest('hex');const calls=[];

@@ -11,7 +11,8 @@ import kotlinx.coroutines.*
 internal class SharedSettingsView(context:Context,private val store:NotebookStore,private val books:ReaderLibraryAccess,
     private val onClose:()->Unit,private val onRecovery:(()->Unit)?,saved:Bundle?=null,
     private val onSectionReady:()->Unit={},private val backups:SharedBackupController?=null,
-    private val onBackupDocument:((Boolean)->Unit)?=null):LinearLayout(context) {
+    private val onBackupDocument:((Boolean)->Unit)?=null,
+    private val restoreSync:com.aragonite.alexandria.app.notes.recovery.RestoreSyncFlow?=null):LinearLayout(context) {
     enum class Section(val title:Int) {
         HOME(R.string.settings_title),DEFAULTS(R.string.settings_notebook_defaults),SYNC(R.string.sync_setup_page_title),RECOGNITION(R.string.recognition_settings_title),
         LANGUAGES(R.string.handwriting_language_title),TRANSFERS(R.string.book_transfers_title),HISTORY(R.string.sync_history_title),STARTUP(R.string.settings_startup),DATA(R.string.settings_data_title),
@@ -85,7 +86,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                 store.sharedSyncSettings(context)?.let {controller ->
                     syncEditor=SharedSyncSettingsEditor(context,controller,savedDefaults,{
                         if(sectionGeneration==generation) sectionReady()
-                    }).also {body.addView(it)}
+                    },restoreSync).also {body.addView(it)}
                 } ?: label(R.string.sync_setup_unavailable)
                 val group=SettingsSection(context,R.string.sync_section_status,"syncStatusSection").also {body.addView(it)}.content
                 actionIn(group,R.string.book_transfers_title,"settingsSection:TRANSFERS") {show(Section.TRANSFERS)}

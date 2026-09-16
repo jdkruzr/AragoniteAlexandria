@@ -21,6 +21,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     private var store:NotebookStore?=null
     private var backend:InkBackend?=null
     private var resumed=false
+    private var restoreWatcher:RestoreHandoffWatcher?=null
     private var launchingWriter=false
     private var leavingForSetup=false
     private var openingSettings=false
@@ -65,6 +66,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 host=view;ReaderHostQualificationSession.view=view
                 content=android.widget.FrameLayout(this@ReaderHostQualificationActivity).apply {addView(view)}
                 setContentView(content)
+                restoreWatcher=RestoreHandoffWatcher(this@ReaderHostQualificationActivity,::returnToSetup)
                 if(resumed) view.resume()
                 if(resumed) owner.resumeReaderWork() else owner.pauseReaderWork()
                 if(intent.getBooleanExtra(RETURN_TO_SETUP,false)) returnToSetup()
@@ -72,6 +74,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                     showLibrary()
                     android.widget.Toast.makeText(this@ReaderHostQualificationActivity,R.string.library_restore_complete,android.widget.Toast.LENGTH_LONG).show()
                 }
+                if(resumed) restoreWatcher?.resume()
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {setContentView(TextView(this@ReaderHostQualificationActivity).apply {text="Shared Reader Unavailable. Return To Library Setup."})}
         }
@@ -175,7 +178,8 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     companion object {const val RETURN_TO_SETUP="returnToLibrarySetup";const val RESTORED_LIBRARY="restoredLibrary"}
     private fun returnToSetup() {
         val replacement=SetupQualificationSession.host?.hasReplacement==true
-        if(leavingForSetup || (!replacement && (launchingWriter || host?.editing==true))) return
+        val adoption=SetupQualificationSession.host?.restoreSync?.state?.value?.handoff==true
+        if(leavingForSetup || (!replacement && !adoption && (launchingWriter || host?.editing==true))) return
         leavingForSetup=true
         libraryView?.close();libraryView=null
         host?.pause();store?.pauseReaderWork()
@@ -187,7 +191,11 @@ class ReaderHostQualificationActivity:ComponentActivity() {
             setText(R.string.shared_sync_opening_setup);EinkUiStyle.text(this,R.dimen.eink_ui_body_text)
             setBackgroundColor(android.graphics.Color.WHITE)
         })
-        val restored=if(replacement) SetupQualificationSession.host!!.restoreQueued(cleanup) else null
+        val restored=when {
+            replacement->SetupQualificationSession.host!!.restoreQueued(cleanup)
+            adoption->SetupQualificationSession.host!!.adoptSyncedLibrary(cleanup)
+            else->null
+        }
         ui.launch {
             // Finish render/cache users before setup can prepare or replace the owner's library.
             cleanup?.join()
@@ -218,6 +226,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     }
     override fun onResume() {
         super.onResume()
+        restoreWatcher?.resume()
         if(leavingForSetup) return
         if(store?.isClosingForReplacement==true) {finish();return}
         resumed=true
@@ -268,7 +277,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
         }) else null
         session.picked(token,output)
     }
-    override fun onPause() {resumed=false;libraryRefresh.cancel();libraryView?.remember();host?.pause();if(!openingSettings) store?.pauseReaderWork();super.onPause()}
+    override fun onPause() {resumed=false;restoreWatcher?.pause();libraryRefresh.cancel();libraryView?.remember();host?.pause();if(!openingSettings) store?.pauseReaderWork();super.onPause()}
     @Deprecated("Qualification guards the active document edit")
     override fun onBackPressed() {
         if(libraryView?.visibility==android.view.View.VISIBLE) {closeLibrary();return}
@@ -276,6 +285,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
         super.onBackPressed()
     }
     override fun onDestroy() {
+        restoreWatcher?.close()
         libraryRefresh.cancel()
         libraryView?.close()
         ui.cancel();host?.let {ReaderHostQualificationSession.cleanup=it.dispose()}

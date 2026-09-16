@@ -93,7 +93,10 @@ internal class LibraryRecoveryCoordinator(
         active:NotebookStore?,create:(File,ReservedIdentity,File,LibrarySnapshot.Baseline)->Unit,
         finish:(File,ReservedIdentity,LibrarySnapshot.Baseline)->Unit,
         acknowledge:suspend (String,String)->LibrarySnapshot.Baseline,
-        gate:(String)->Unit={}):SelectedLibrary = exclusive(active) {
+        gate:(String)->Unit={}):SelectedLibrary {
+        var driversClosed=false
+        return exclusive(active,releaseFailure={if(driversClosed)null else it}) {
+        driversClosed=true
         check(db.identity(source)==ReservedIdentity(oldTarget.library,oldTarget.replica))
         check(credentials.read(oldTarget)?.enrolled==true) {"Previous device ownership missing"}
         files.locked(source,attempt,Reason.HISTORICAL_RESTORE) {request,dir ->
@@ -112,7 +115,9 @@ internal class LibraryRecoveryCoordinator(
             if(!target.exists()) {
                 check(selections.read()==expected)
                 val stage=RecoveryFiles.child(dir,"working-${UUID.randomUUID()}.stage")
+                driversClosed=false
                 create(stage,request.identity,bundle,baseline)
+                driversClosed=true
                 check(db.inspect(stage).let {it.identity==request.identity && it.pending==0L})
                 check(credentials.registration(request.identity.libraryId,request.identity.actor)==ReplicaRegistrationState.LOCAL_ONLY)
                 gate("adoption-staged")
@@ -128,13 +133,16 @@ internal class LibraryRecoveryCoordinator(
             gate("adoption-acknowledged")
             if(selections.read()!=replacement) selections.select(expected,replacement)
             gate("adoption-selected")
+            driversClosed=false
             finish(target,request.identity,baseline)
+            driversClosed=true
             // Carry existing consent only after both the server and local owner
             // agree. No previously disabled device is silently enabled.
             credentials.saveSyncPolicy(request.identity.libraryId,request.identity.actor,
                 credentials.syncPolicy(oldTarget.library,oldTarget.replica))
             gate("adoption-ready")
             replacement
+        }
         }
     }
 
@@ -170,7 +178,7 @@ internal class LibraryRecoveryCoordinator(
         }
     }
 
-    private suspend fun <T> exclusive(active: NotebookStore?, body: () -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> exclusive(active: NotebookStore?,releaseFailure:(Throwable)->Throwable?={it}, body: () -> T): T = withContext(Dispatchers.IO) {
         val lease=owner.reserveRecovery()
         // File preparation is bounded by I/O, not UI cancellation. A caller losing
         // its Activity must not let another owner open while SQLite is still closing.
@@ -183,7 +191,7 @@ internal class LibraryRecoveryCoordinator(
             } catch(e: Throwable) {
                 // Conservative until restart, including an uncertain fresh driver close.
                 // The archive/files survive; no second driver is licensed by an error.
-                failure=e; throw e
+                failure=releaseFailure(e); throw e
             } finally { lease.release(failure) }
         }
     }

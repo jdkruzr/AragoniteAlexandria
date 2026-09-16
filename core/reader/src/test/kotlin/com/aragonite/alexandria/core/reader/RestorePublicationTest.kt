@@ -118,6 +118,7 @@ class RestorePublicationTest {
             Server().use{server->
                 val client=server.client(a.actor)
                 assertEquals(baseline,client.publish("1".repeat(64),expected,baseline.snapshot,a.actor,admin))
+                assertEquals(baseline,client.receipt("1".repeat(64))) // Startup needs no saved admin password.
                 a.onWriter{LibrarySnapshot.finishPublication(a.db,expected,baseline)}
                 server.sync(a) // Ordinary post-snapshot upload, not a second replacement.
                 val peerClient=server.client(old.actor);val download=File(temp.root,"download.zip");peerClient.download(baseline,download)

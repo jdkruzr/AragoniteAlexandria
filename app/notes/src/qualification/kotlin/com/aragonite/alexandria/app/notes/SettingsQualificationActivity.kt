@@ -21,6 +21,7 @@ class SettingsQualificationActivity:Activity() {
     private var pendingRestore:Uri?=null
     private var confirmation:AlertDialog?=null
     private val frameRefresh=AfterDrawRefresh()
+    private var restoreWatcher:RestoreHandoffWatcher?=null
     internal var completedFrameRefreshes=0
         private set
     override fun onCreate(saved:Bundle?) {
@@ -42,8 +43,11 @@ class SettingsQualificationActivity:Activity() {
             } else Intent(Intent.ACTION_OPEN_DOCUMENT).apply {type="*/*"}
             intent.addCategory(Intent.CATEGORY_OPENABLE)
             startActivityForResult(intent,if(export) BACKUP_EXPORT else BACKUP_IMPORT)
-        })
+        },restoreSync=SetupQualificationSession.host?.takeIf {
+            runCatching {it.readerStore()===owner}.getOrDefault(false)
+        }?.restoreSync)
         setContentView(page)
+        restoreWatcher=RestoreHandoffWatcher(this)
         pendingRestore=saved?.getString("pendingRestore")?.let(Uri::parse)
         pendingRestore?.let(::confirmRestore)
         ui.launch {backups!!.state.collect {if(resumed) handoffReplacement()}}
@@ -87,9 +91,9 @@ class SettingsQualificationActivity:Activity() {
         super.onWindowFocusChanged(hasFocus)
         if(hasFocus) refreshAfterDraw() else frameRefresh.cancel()
     }
-    override fun onResume() {super.onResume();resumed=true;store?.resumeReaderWork();handoffReplacement();refreshAfterDraw()}
+    override fun onResume() {super.onResume();resumed=true;store?.resumeReaderWork();handoffReplacement();restoreWatcher?.resume();refreshAfterDraw()}
     override fun onPause() {
-        resumed=false;frameRefresh.cancel()
+        resumed=false;restoreWatcher?.pause();frameRefresh.cancel()
         if(!isFinishing && !isChangingConfigurations) store?.pauseReaderWork()
         super.onPause()
     }
@@ -105,6 +109,6 @@ class SettingsQualificationActivity:Activity() {
     }
     @Deprecated("Settings owns section back navigation")
     override fun onBackPressed() {page?.back() ?: finish()}
-    override fun onDestroy() {confirmation?.dismiss();ui.cancel();frameRefresh.cancel();page?.close();backend?.release();super.onDestroy()}
+    override fun onDestroy() {restoreWatcher?.close();confirmation?.dismiss();ui.cancel();frameRefresh.cancel();page?.close();backend?.release();super.onDestroy()}
     companion object {const val OPEN_SYNC="openSyncSettings";private const val BACKUP_EXPORT=9101;private const val BACKUP_IMPORT=9102}
 }

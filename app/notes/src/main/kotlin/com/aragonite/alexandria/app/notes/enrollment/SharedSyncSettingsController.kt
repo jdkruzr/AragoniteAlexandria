@@ -79,6 +79,10 @@ internal class SharedSyncSettingsController(
             reload(applySaved=true)
         }
     }
+    @Synchronized fun refresh() {
+        if(closed) return
+        scope.launch {perform {reload(applySaved=true)}}
+    }
     suspend fun close() {
         synchronized(this) {closed=true}
         scope.coroutineContext.job.cancelAndJoin()

@@ -22,6 +22,11 @@ class RestoreSyncClient(
         require(oldDeviceKey.matches(Regex("fn-device-v1_[0-9a-f]{64}")))
     }
     data class State(val generation:String,val needsAdoption:Boolean,val baseline:LibrarySnapshot.Baseline?)
+    suspend fun receipt(requestId:String):LibrarySnapshot.Baseline? {
+        require(isAssetDigest(requestId))
+        return try {baseline(json("GET","publications/$requestId"))}
+        catch(e:AssetException){if(e.status==404)null else throw e}
+    }
     suspend fun state():State {
         val o=json("GET","state")
         return State(o.getValue("generation").jsonPrimitive.content,o.getValue("needs_adoption").jsonPrimitive.boolean,

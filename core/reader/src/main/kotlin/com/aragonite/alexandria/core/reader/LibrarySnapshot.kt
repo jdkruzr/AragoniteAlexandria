@@ -167,6 +167,12 @@ object LibrarySnapshot {
 
     /** Pin a publisher's exact approved snapshot before sending the request.
      * New local edits after this point remain in its ordinary outbox. */
+    suspend fun beginPublication(s:ReaderStorage,expected:String,snapshot:String,manifest:Manifest)=withContext(s.dispatcher) {
+        beginPublication(s.db,expected,snapshot,manifest)
+    }
+    suspend fun finishPublication(s:ReaderStorage,expected:String,b:Baseline)=withContext(s.dispatcher) {
+        finishPublication(s.db,expected,b)
+    }
     fun beginPublication(db:SqliteHandle,expected:String,snapshot:String,manifest:Manifest)=db.transaction {
         require(isAssetDigest(expected)&&isAssetDigest(snapshot));journal(db)
         require(db.query("SELECT site_id FROM rhizome_local_author WHERE id=0"){it.getString("site_id")}.single()==manifest.publisher)

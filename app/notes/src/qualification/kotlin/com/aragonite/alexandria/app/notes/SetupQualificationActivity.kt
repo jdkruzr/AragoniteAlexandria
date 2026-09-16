@@ -33,6 +33,10 @@ class SetupQualificationActivity: Activity() {
         val imports=ImportedRecoveryView(this,host)
         val status=android.widget.TextView(this).apply {EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}
         val create=Button(this).apply {setText(R.string.setup_create);LibrarySurfaceStyle.action(this);setOnClickListener {host.create()}}
+        val retryUpdate=Button(this).apply {
+            setText(R.string.restore_sync_retry);LibrarySurfaceStyle.action(this);visibility=android.view.View.GONE
+            setOnClickListener {host.adoptSyncedLibrary(null)}
+        }
         val sync=Button(this).apply {
             setText(R.string.import_activation_sync);tag="setupOpenSync";LibrarySurfaceStyle.action(this);isEnabled=false
             setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,SettingsQualificationActivity::class.java)
@@ -43,13 +47,15 @@ class SetupQualificationActivity: Activity() {
             addView(reader);addView(ink);addView(sync);addView(ScrollView(this@SetupQualificationActivity).apply {
                 addView(LinearLayout(this@SetupQualificationActivity).apply {
                     orientation=LinearLayout.VERTICAL
-                    if(host.interactive) {addView(status);addView(create)} else {addView(imports);addView(view)}
+                    if(host.interactive) {addView(status);addView(create);addView(retryUpdate)} else {addView(imports);addView(view);addView(retryUpdate)}
                 })
             })
         })
         ui.launch {host.state.collect {
             view.render(it);imports.render(it,host.imports.value)
             status.text=it.detail;create.visibility=if(it.status==SetupStatus.EMPTY) android.view.View.VISIBLE else android.view.View.GONE
+            retryUpdate.visibility=if(it.status==SetupStatus.STOPPED && host.restoreSync.hasAdoption) android.view.View.VISIBLE else android.view.View.GONE
+            retryUpdate.isEnabled=!it.busy
             reader.isEnabled=it.status in setOf(SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED);ink.isEnabled=reader.isEnabled;sync.isEnabled=reader.isEnabled
         }}
         ui.launch {host.imports.collect {imports.render(host.state.value,it)}}

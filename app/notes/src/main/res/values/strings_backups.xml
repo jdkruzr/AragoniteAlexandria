@@ -17,7 +17,7 @@
     <string name="library_restore_yes">Yes, Replace Library</string>
     <string name="library_restore_no">No, Keep Current Library</string>
     <string name="library_restore_complete">Library restored. Sync is paused; your books, notebooks, and annotations are available offline.</string>
-    <string name="library_restore_sync_paused">Sync is unavailable for restored backups for now. Reading and writing work offline.</string>
+    <string name="library_restore_sync_paused">Reading and writing work offline. To resume sync, explicitly replace the server library with this restored library.</string>
     <string name="library_restore_failed">Restore could not finish. Reopen Alexandria to check the selected library. Your source backup is unchanged.</string>
     <string name="library_backup_imported">Recovery copy verified and preserved. Your current library is unchanged.</string>
     <string name="library_backup_inspected">Recovery inspection finished.</string>
