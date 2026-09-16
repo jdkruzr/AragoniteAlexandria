@@ -424,8 +424,12 @@ the headless result does not activate production integration.
    owner. Restored content is editable offline, including original annotation transcriptions.
    Sync is deliberately unavailable for restored snapshots until safe reconnection is
    implemented; restoring a tablet does not reset the Server. See the linked plan for
-   tests and artifacts. Next: restored-library reconnection policy/implementation, then
-   remaining deployment and legacy-import gates.
+   tests and artifacts. **Reconnection policy resolved:** deliberate restore is
+   authoritative everywhere, not a merge. The [generation boundary and next implementation
+   steps](2026-09-16-alexandria-authoritative-restore-sync.md) record the approved behavior.
+   Server row/asset transaction fences and publication retry protection are implemented
+   in the candidate harness; the Android offline fence stays on. Next: staged snapshot
+   publication, publisher resume and peer adoption, then end-to-end/Mini qualification.
    **Reader navigation update, 2026-09-16:** Contents now opens one overlay with Contents
    and Annotations tabs. The latter retains transcription/passages search, filters,
    recognition updates and annotation navigation; the Library overflow shortcut opens

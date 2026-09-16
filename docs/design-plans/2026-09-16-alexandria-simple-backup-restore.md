@@ -39,6 +39,12 @@ silently replay old accepted history. Do not turn that concern back into a recov
 
 ## Status
 
+**Reconnection policy resolved, 2026-09-16:** the user confirmed deliberate restore
+means the restored library becomes authoritative on the Server and other devices.
+Follow [authoritative restore sync](2026-09-16-alexandria-authoritative-restore-sync.md),
+not a merge with newer server history. The offline fence below remains until that
+publication/adoption path is implemented and qualified.
+
 Implemented and verified in the qualification app on the Viwoods Mini.
 
 - Settings → Data has Back Up Library and Restore Library Backup. No inspection,

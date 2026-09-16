@@ -101,6 +101,8 @@ try {
     [ub, ['internal/syncassets/assets.go', 'internal/syncassets/assets_test.go', 'cmd/assetlab/main.go', 'cmd/assetlab/checkpoint.go', 'cmd/assetlab/inspect.go', 'cmd/assetlab/backup.go', 'cmd/assetlab/backup_test.go',
       'cmd/assetlab/restore.go', 'cmd/assetlab/restore_test.go',
       ...['store.go','http.go','store_test.go','recovery.go'].map(name => `internal/syncidentity/${name}`),
+      ...['store.go','store_test.go'].map(name => `internal/syncgeneration/${name}`),
+      'internal/readerlab/restore_generation_test.go', 'third_party/rhizome-server-go/assets/sqlite.go',
       ...['schema.go', 'store.go', 'snapshot.go', 'store_test.go', 'install_host_test.go', 'mixed_migration_test.go', 'work.go', 'worker.go', 'worker_test.go'].map(name => `internal/readerstore/${name}`),
       ...['handler.go', 'handler_test.go', 'enrollment_test.go', 'projection.go'].map(name => `internal/readerlab/${name}`),
       ...['schema.go', 'targets.go', 'projection.go', 'store.go', 'search.go', 'store_test.go'].map(name => `internal/readersearch/${name}`),
@@ -263,8 +265,8 @@ try {
 
   await run(fn, 'node', ['docs/test-plans/forestread-stage-1/validate.mjs', '--rhizome', rhizome, '--self-test']);
   await run(join(rhizome, 'server-go'), 'go', ['test', './...']);
-  await run(ub, 'go', ['test', '-race', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './cmd/assetlab']);
-  await run(ub, 'go', ['vet', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './internal/readercontract', './internal/readerstore', './internal/readerlab', './internal/readersearch', './cmd/assetlab']);
+  await run(ub, 'go', ['test', '-race', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './internal/syncgeneration', './internal/readerlab', './cmd/assetlab']);
+  await run(ub, 'go', ['vet', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './internal/syncgeneration', './internal/readercontract', './internal/readerstore', './internal/readerlab', './internal/readersearch', './cmd/assetlab']);
   const binary = join(output, 'assetlab');
   await run(ub, 'go', ['build', '-o', binary, './cmd/assetlab']);
   report.binarySha256 = sha(await readFile(binary));
