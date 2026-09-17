@@ -1,6 +1,12 @@
 package com.aragonite.alexandria.app.notes
 
 import android.graphics.Typeface
+import android.graphics.RectF
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.InputType
+import android.view.Gravity
+import android.view.KeyEvent
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
@@ -9,6 +15,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.Spinner
@@ -55,6 +62,82 @@ class TextBoxEditOverlay {
     private var originalBox: TextBox? = null
     private var wasNewBox: Boolean = false
     private var callbacks: Callbacks? = null
+    private var inlineEditor: EditText? = null
+    private var inlineHost: FrameLayout? = null
+    private var inlineLayoutListener: View.OnLayoutChangeListener? = null
+    val isInline: Boolean get() = inlineEditor != null
+
+    /** Native text input at the authored page coordinates; no full-screen scrim or modal. */
+    fun showInline(
+        host: FrameLayout, box: TextBox, isNewBox: Boolean,
+        fontResolver: (String, Int) -> Typeface, screenTextSize: (Int) -> Float,
+        screenRect: () -> RectF, callbacks: Callbacks,
+        onViewportChanged: () -> Unit,
+    ) {
+        if (isShowing) return
+        originalBox = box
+        wasNewBox = isNewBox
+        this.callbacks = callbacks
+        this.fontResolver = fontResolver
+        this.screenTextSize = screenTextSize
+        selectedFont = box.fontName; selectedSizeV = box.fontSize
+        selectedWeight = box.weight; selectedBorderWidth = box.borderWidth; selectedZBand = box.zBand
+        val edit = object : EditText(host.context) {
+            override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+                if (keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) commitIfShowing()
+                    return true
+                }
+                return super.onKeyPreIme(keyCode, event)
+            }
+        }.apply {
+            id = R.id.edit_textbox_body
+            tag = "inlineWriterText"
+            contentDescription = context.getString(R.string.writer_inline_text)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            gravity = Gravity.TOP or Gravity.START
+            includeFontPadding = false
+            setPadding(0,0,0,0)
+            setTextColor(box.color)
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                setStroke((2 * resources.displayMetrics.density).toInt().coerceAtLeast(2),Color.BLACK)
+                cornerRadius = 4 * resources.displayMetrics.density
+            }
+            typeface = fontResolver(box.fontName,box.weight)
+            setText(box.text)
+            setSelection(text.length)
+            setOnEditorActionListener { _, action, _ ->
+                if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {commitIfShowing();true} else false
+            }
+        }
+        root = edit; inlineEditor = edit; inlineHost = host
+        fun position() {
+            if (inlineEditor !== edit || host.width <= 0 || host.height <= 0) return
+            val rect = screenRect()
+            val left = rect.left.toInt().coerceIn(0,host.width-1)
+            val top = rect.top.toInt().coerceIn(0,host.height-1)
+            val size = screenTextSize(box.fontSize)
+            edit.setTextSize(TypedValue.COMPLEX_UNIT_PX,size)
+            val width = rect.width().toInt().coerceIn(1,host.width-left)
+            val height = maxOf(rect.height().toInt(),edit.lineHeight*2).coerceIn(1,host.height-top)
+            val old = edit.layoutParams as? FrameLayout.LayoutParams
+            if (old == null || old.width != width || old.height != height || old.leftMargin != left || old.topMargin != top) {
+                edit.layoutParams = FrameLayout.LayoutParams(width,height).apply {leftMargin=left;topMargin=top}
+            }
+        }
+        host.addView(edit,FrameLayout.LayoutParams(1,1))
+        position()
+        inlineLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            position();onViewportChanged()
+        }.also {host.addOnLayoutChangeListener(it)}
+        edit.requestFocus()
+        edit.post {
+            if (inlineEditor === edit) host.context.getSystemService(InputMethodManager::class.java)
+                ?.showSoftInput(edit,InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
 
     // Local edit-time state — committed (snapshotted into a TextBox) only on Done.
     private var fontResolver: ((name: String, weight: Int) -> Typeface)? = null
@@ -127,6 +210,8 @@ class TextBoxEditOverlay {
      *  [commitIfShowing] or [requestCancel] which invoke the callback, which calls [hide]. */
     fun hide() {
         val r = root ?: return
+        inlineLayoutListener?.let {inlineHost?.removeOnLayoutChangeListener(it)}
+        inlineLayoutListener = null; inlineHost = null; inlineEditor = null
         val imm = r.context.getSystemService(InputMethodManager::class.java)
         imm?.hideSoftInputFromWindow(r.windowToken, 0)
         (r.parent as? ViewGroup)?.removeView(r)
@@ -162,6 +247,7 @@ class TextBoxEditOverlay {
 
     /** Treat as Cancel — used by the back button. */
     fun requestCancel() {
+        if (isInline) { commitIfShowing(); return } // Back finishes direct page typing.
         val cb = callbacks ?: return
         val box = originalBox ?: return
         cb.onCancel(box.id, wasNewBox)

@@ -559,11 +559,8 @@ open class MainActivity : Activity() {
             }
         }
 
-        // Text-box edit overlay: a full-screen opaque View attached to the activity's content root.
-        // Replaces the old in-canvas EditText approach — the canvas underneath is hidden during
-        // text entry, so the soft keyboard's pan/resize no longer ghosts the e-ink panel.
-        // ([[viwoods-adjustnothing-anr]]: `windowSoftInputMode=adjustNothing` is a dead-end on this
-        // device; opacity-hides-canvas is the right approach.)
+        // Typing uses a native editor anchored to the page; Options keeps its separate style page.
+        // Firmware ink stays suspended while the inline editor/IME owns the visible canvas.
         drawView.onOverlayEditRequested = { box, isNewBox ->
             openEditOverlay(box, isNewBox = isNewBox, focusForEditing = true)
         }
@@ -571,6 +568,7 @@ open class MainActivity : Activity() {
         // Text-box selection menu (Edit / Options / Delete), shown when a box is tapped.
         textBoxMenu = TextBoxMenuView(isEInk)
         drawView.onBoxSelected = { box, rect ->
+            backend.setActiveTool(drawView.inputTool)
             fileLogger.log("Box", "onBoxSelected id=${box.id} rect=($rect)")
             textBoxMenu.show(drawView, rect, TextBoxMenuView.Callbacks(
                 // Edit pill: opens the overlay with the EditText focused (keyboard pops).
@@ -582,6 +580,7 @@ open class MainActivity : Activity() {
             ))
         }
         drawView.onBoxSelectionCleared = {
+            backend.setActiveTool(drawView.inputTool)
             fileLogger.log("Box", "onBoxSelectionCleared")
             textBoxMenu.dismiss()
         }
@@ -610,12 +609,14 @@ open class MainActivity : Activity() {
             // Tell an input-owning backend (Boox) the tool so it routes the stylus: firmware owns Pen,
             // normal MotionEvent dispatch owns lasso/erase/text. Idempotent + cheap; safe to call even
             // when the tool didn't change. No-op on Viwoods/Generic.
-            backend.setActiveTool(tool)
+            backend.setActiveTool(drawView.inputTool)
             // Boox: a real tool switch changes firmware ownership and may leave transient raw ink.
             // Reconcile once so the canonical host View and the new input state agree. A mere pen-
             // variant re-selection stays cheap. No-op on Viwoods/Generic.
             if (backend.requiresInputSurface() && toolChanged) drawView.refreshPanelForUi()
         }
+        drawView.onInputToolChanged = { backend.setActiveTool(drawView.inputTool) }
+        drawView.onFinishInlineText = { if (textBoxEditOverlay.isInline) textBoxEditOverlay.commitIfShowing() }
         // Menus are modal: firmware remains suspended until the chooser and its dismissal
         // contact are gone. The next fresh contact is the first one allowed to write.
         toolBar.onPopupVisibilityChanged = { open ->
@@ -682,7 +683,7 @@ open class MainActivity : Activity() {
                 // goToNotebook), composeStaticBitmap runs with the live fontResolver and the
                 // boxes get the right typefaces anyway, so skipping the refresh here is loss-
                 // less. Same gate as the delete-handler fix.
-                if (attachedWriterMayPaint() && editorLoaded && !libraryView.isShowing && !settingsView.isShowing && !recycleBinView.isShowing) {
+                if (attachedWriterMayPaint() && editorLoaded && !anyEditorObscuringOverlayShowing()) {
                     drawView.fullRefresh()
                 }
             }
@@ -703,6 +704,7 @@ open class MainActivity : Activity() {
             if (payload.isEmpty() || bounds == null) {
                 selectionMenu.dismiss()
             } else {
+                drawView.returnToPenKeepingSelection { toolBar.selectTool(Tool.Pen) }
                 selectionMenu.show(
                     anchor = drawView,
                     strokeCount = payload.strokes.size,
@@ -799,6 +801,10 @@ open class MainActivity : Activity() {
         focusForEditing: Boolean,
         onCommitted: (() -> Unit)? = null,
     ) {
+        if (focusForEditing) {
+            openInlineText(box,isNewBox,onCommitted)
+            return
+        }
         val catalog = fontCatalog ?: run {
             fileLogger.log("Box", "openEditOverlay deferred — FontCatalog not ready yet")
             return
@@ -828,6 +834,40 @@ open class MainActivity : Activity() {
                     refreshEditorTransition()
                 },
             ),
+        )
+        refreshUiTransition()
+    }
+
+    private fun openInlineText(box: TextBox, isNewBox: Boolean, onCommitted: (() -> Unit)?) {
+        if (textBoxEditOverlay.isShowing) return
+        textBoxMenu.dismiss()
+        selectionMenu.dismiss()
+        if (backend.usesFirmwareInk()) backend.setInputSuspended(true)
+        // The normal ink host uses adjustNothing. While typing, leave room for the IME even
+        // for a box at the bottom of the page; the existing page transform keeps its aspect.
+        val previousImeMode = window.attributes.softInputMode
+        window.setSoftInputMode((previousImeMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        drawView.setInlineEditingBox(box.id)
+        textBoxEditOverlay.showInline(
+            host = findViewById<android.widget.FrameLayout>(R.id.canvas_container),
+            box = box, isNewBox = isNewBox,
+            fontResolver = {name,weight -> drawView.fontResolver(name,weight)},
+            screenTextSize = {drawView.screenTextSize(it)}, screenRect = {drawView.boxScreenRect(box)},
+            callbacks = TextBoxEditOverlay.Callbacks(
+                onCommit = {updated,text ->
+                    textBoxEditOverlay.hide()
+                    window.setSoftInputMode(previousImeMode)
+                    drawView.setInlineEditingBox(null)
+                    drawView.commitOverlayBox(updated,text)
+                    if (backend.usesFirmwareInk()) backend.setInputSuspended(false)
+                    backend.setActiveTool(drawView.inputTool)
+                    refreshEditorTransition(post = true)
+                    onCommitted?.invoke()
+                },
+                onCancel = {_,_ -> Unit}, // Direct entry finishes on Back; Options retains Cancel.
+            ),
+            onViewportChanged = {refreshUiTransition()},
         )
         refreshUiTransition()
     }
@@ -2303,8 +2343,7 @@ open class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (!::drawView.isInitialized) { finish(); return }
-        // Text-box edit overlay first — it sits over all other overlays. Back = Cancel (with the
-        // wasNewBox semantic: pending boxes are discarded; existing boxes revert to unchanged).
+        // Back finishes inline typing. The separate Options page retains its Cancel semantics.
         if (textBoxEditOverlay.isShowing) {
             textBoxEditOverlay.requestCancel()
             return

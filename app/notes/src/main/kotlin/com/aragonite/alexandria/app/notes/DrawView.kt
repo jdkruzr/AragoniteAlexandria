@@ -209,11 +209,22 @@ class DrawView @JvmOverloads constructor(
     private var transform = PageTransform()
     /** Most recent explicit eraser choice; the hardware eraser honors it even while another tool is active. */
     private var lastEraserVariant: Tool = Tool.StrokeEraser
+    private var keepCompletedSelection = false
+    val hasLassoSelection: Boolean get() = lassoClosed && (selectedStrokeIds.isNotEmpty() || selectedTextBoxIds.isNotEmpty())
+    /** The toolbar can already be Pen while the completed selection still owns input. */
+    val inputTool: Tool get() = if (hasLassoSelection) Tool.Lasso
+        else if (fingerBoxGesture || (activeTool == Tool.Pen && selectedBoxId != null)) Tool.Text else activeTool
+    var onInputToolChanged: (() -> Unit)? = null
+    fun returnToPenKeepingSelection(selectPen: () -> Unit) {
+        if (activeTool != Tool.Lasso || !hasLassoSelection) return
+        keepCompletedSelection = true
+        try { selectPen() } finally { keepCompletedSelection = false }
+    }
     var activeTool: Tool = Tool.Pen
         // Switching away from the lasso clears any in-progress polygon + selection
         // (AC2.6). Kept here (single chokepoint) so every caller is covered.
         set(value) {
-            if (value != field) {
+            if (value != field && !(keepCompletedSelection && value == Tool.Pen)) {
                 clearLassoState()
                 cancelPaste() // a tool switch abandons a pending paste
                 clearBoxSelection() // and clears any text-box selection + its menu
@@ -236,6 +247,18 @@ class DrawView @JvmOverloads constructor(
     private var fingerPanning = false
     private var lastFingerX = 0f
     private var lastFingerY = 0f
+    private var fingerBoxGesture = false
+    private var dismissSelectionContact = false
+    private var dismissInlineContact = false
+    private var dismissBoxContact = false
+    @Volatile private var lastPenContact = Long.MIN_VALUE
+    var onFinishInlineText: (() -> Unit)? = null
+    private var inlineEditingBoxId: String? = null
+    fun setInlineEditingBox(id: String?) {
+        inlineEditingBoxId = id
+        composeStaticBitmap()
+        invalidate()
+    }
 
     // The active notebook's page long-axis in virtual units (per-notebook aspect, captured from the
     // creating device). Defaults to the legacy 3:4 page; MainActivity sets it on notebook/page load
@@ -297,6 +320,7 @@ class DrawView @JvmOverloads constructor(
         dragDy = 0
         dragBounds = null
         onSelectionChanged?.invoke(ClipboardPayload.EMPTY, null)
+        onInputToolChanged?.invoke()
         invalidate()
     }
 
@@ -516,6 +540,7 @@ class DrawView @JvmOverloads constructor(
      * for the existing backends (they push to the panel through pushBackgroundBitmap/resetOverlay).
      */
     private fun reconcileIfOwned() {
+        if (inlineEditingBoxId != null) return // Never paint firmware ink over the native editor/IME.
         val bmp = writingBitmap ?: return
         val loc = IntArray(2)
         getLocationOnScreen(loc)
@@ -894,12 +919,55 @@ class DrawView @JvmOverloads constructor(
     // ========== Touch Event Handling ==========
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        // The TextBoxEditOverlay (when up) covers the whole activity and swallows touches via its
-        // own clickable root, so canvas touches during editing are impossible by construction —
-        // the legacy "commit-on-canvas-touch" auto-commit hook is gone.
+        if (dismissBoxContact) {
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                dismissBoxContact = false
+                clearBoxSelection()
+            }
+            return true
+        }
+        if (inlineEditingBoxId != null || dismissInlineContact) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) dismissInlineContact = true
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                dismissInlineContact = false
+                onFinishInlineText?.invoke()
+            } else if (event.actionMasked == MotionEvent.ACTION_CANCEL) dismissInlineContact = false
+            return true // The whole outside contact dismisses; it never also writes.
+        }
         if (event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
+            if (fingerBoxGesture) {
+                if (event.pointerCount > 1 || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    cancelBoxGesture()
+                    fingerBoxGesture = false
+                    onInputToolChanged?.invoke()
+                    return true
+                }
+                handleTextPlacement(event)
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    fingerBoxGesture = false
+                    onInputToolChanged?.invoke()
+                }
+                return true
+            }
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && event.pointerCount == 1 && selectedBoxId != null &&
+                textBoxes.none {boxContains(it,transform.toVirtualX(event.x),transform.toVirtualY(event.y))} &&
+                selectedBox()?.let {hitHandle(it,event.x,event.y)<0} == true) {
+                dismissBoxContact = true
+                return true
+            }
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && WriterInteractionPolicy.canStartFingerBox(
+                    event.pointerCount, currentStroke != null,
+                    lastPenContact != Long.MIN_VALUE && event.eventTime - lastPenContact < 350,
+                    textBoxes.any {boxContains(it,transform.toVirtualX(event.x),transform.toVirtualY(event.y))} ||
+                        selectedBox()?.let {hitHandle(it,event.x,event.y)>=0} == true)) {
+                clearLassoState()
+                fingerBoxGesture = true
+                onInputToolChanged?.invoke()
+                return handleTextPlacement(event)
+            }
             return handleFingerPan(event)
         }
+        lastPenContact = event.eventTime
         // Tool-type filtering (AC1.3): stylus/eraser draw, finger ignored
         if (!shouldAcceptToolType(event.getToolType(0))) {
             return false
@@ -952,6 +1020,29 @@ class DrawView @JvmOverloads constructor(
     }
 
     private fun handleStylus(event: MotionEvent): Boolean {
+        if (activeTool == Tool.Pen && selectedBoxId != null) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+                textBoxes.none {boxContains(it,transform.toVirtualX(event.x),transform.toVirtualY(event.y))} &&
+                selectedBox()?.let {hitHandle(it,event.x,event.y)<0} == true) {
+                dismissBoxContact = true
+                return true
+            }
+            return handleTextPlacement(event)
+        }
+        if (activeTool == Tool.Pen && (hasLassoSelection || dismissSelectionContact)) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                dismissSelectionContact = !LassoSelectionLogic.pointInPolygon(
+                    LassoSelectionLogic.Point(transform.toVirtualX(event.x),transform.toVirtualY(event.y)),lassoPoints)
+            }
+            if (dismissSelectionContact) {
+                if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    dismissSelectionContact = false
+                    clearLassoState()
+                }
+                return true
+            }
+            return handleLasso(event)
+        }
         // On an input-owning backend (Boox/Onyx) the firmware is the SOLE Pen path: it renders the
         // live ink and feeds the stroke into the same sink for persistence. This MotionEvent is a
         // duplicate copy of that stylus motion, so swallow it — otherwise the pen draws/persists
@@ -973,6 +1064,7 @@ class DrawView @JvmOverloads constructor(
      */
     private fun handleLasso(event: MotionEvent): Boolean {
         when (event.actionMasked) {
+            MotionEvent.ACTION_CANCEL -> { clearLassoState(); redrawBitmap() }
             MotionEvent.ACTION_DOWN -> {
                 val vx = transform.toVirtualX(event.x)
                 val vy = transform.toVirtualY(event.y)
@@ -1246,8 +1338,19 @@ class DrawView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> onTextDown(event.x, event.y)
             MotionEvent.ACTION_MOVE -> onTextMove(event.x, event.y)
             MotionEvent.ACTION_UP -> onTextUp(event.x, event.y)
+            MotionEvent.ACTION_CANCEL -> cancelBoxGesture()
         }
         return true
+    }
+
+    private fun cancelBoxGesture() {
+        transformBox = null
+        transformingBoxId = null
+        textDragScreen = null
+        boxGesture = BoxGesture.NONE
+        gestureOrigBox = null
+        boxResizeHandle = -1
+        redrawBitmap()
     }
 
     private fun onTextDown(x: Float, y: Float) {
@@ -1310,6 +1413,10 @@ class DrawView @JvmOverloads constructor(
                 val orig = gestureOrigBox ?: return
                 val dx = transform.toVirtualX(x) - gestureStartVx
                 val dy = transform.toVirtualY(y) - gestureStartVy
+                val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+                if (fingerBoxGesture && !gestureMoved &&
+                    kotlin.math.abs(transform.toScreenSize(dx.toFloat())) < slop &&
+                    kotlin.math.abs(transform.toScreenSize(dy.toFloat())) < slop) return
                 if (dx != 0 || dy != 0) gestureMoved = true
                 val nx = clampOffset(orig.x + dx, 0, transform.virtualWidth - orig.width)
                 val ny = clampOffset(orig.y + dy, 0, transform.virtualHeight - orig.height)
@@ -1684,12 +1791,14 @@ class DrawView @JvmOverloads constructor(
         private var pendingParams: PenParams? = null
 
         override fun begin(tool: Tool, penParams: PenParams) {
+            lastPenContact = android.os.SystemClock.uptimeMillis()
             pendingParams = penParams
             gate.begin()
             hasDirty = false
         }
 
         override fun accept(sample: InkSample, phase: InkPhase) {
+            if (phase == InkPhase.UP) lastPenContact = android.os.SystemClock.uptimeMillis()
             val admitted = gate.admit(sample, phase, transform.virtualWidth, transform.virtualHeight) ?: return
             when (phase) {
                 InkPhase.DOWN -> {
@@ -2062,12 +2171,12 @@ class DrawView @JvmOverloads constructor(
         // owns the retained page display. Input ownership is independent: Boox uses a firmware
         // SurfaceView for transient live ink but keeps this host View as the committed renderer.
         // Overlays below (lasso/text selection) are not part of the retained bitmap.
-        if (backend?.ownsPageDisplay() != true) {
+        if (backend?.ownsPageDisplay() != true || inlineEditingBoxId != null) {
             writingBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
         }
 
         // Lasso overlay (A6): selection highlight + dashed polygon, in screen coords.
-        if (activeTool is Tool.Lasso) {
+        if (activeTool is Tool.Lasso || hasLassoSelection) {
             drawLassoOverlay(canvas)
         }
 
@@ -2101,7 +2210,7 @@ class DrawView @JvmOverloads constructor(
 
         // Selection outline + corner handles for the selected box (Text tool only). Uses the live
         // rect while transforming, the model rect when idle-selected.
-        if (activeTool is Tool.Text) {
+        if (inlineEditingBoxId == null) {
             (transformBox ?: selectedBox())?.let { drawBoxSelection(canvas, it) }
         }
     }
@@ -2306,7 +2415,7 @@ class DrawView @JvmOverloads constructor(
      *  ([transformingBoxIds] — populated at lasso drag-start, cleared on commit). Both paths
      *  paint the box live in [onDraw] instead so it follows the gesture. */
     private fun String.isStaticallyDrawn(): Boolean =
-        this != transformingBoxId && this !in transformingBoxIds
+        this != transformingBoxId && this !in transformingBoxIds && this != inlineEditingBoxId
 
     /**
      * Draw one text box onto [canvas]. Text wraps to the box width via a [StaticLayout] and is
