@@ -1,3 +1,4 @@
+import { tr, number } from './reader-locale.js';
 export function createPenu($, { onChange, rememberedWidth }) {
 const widthValues = [15, 24, 30, 35, 42, 50, 70, 100, 140];
 function syncPenChoice() {
@@ -19,9 +20,9 @@ for (const [index, group] of [...$('pen').querySelectorAll('optgroup')].entries(
 }
 for (const [index, width] of widthValues.entries()) {
   const button = document.createElement('button'), sample = document.createElement('span'), label = document.createElement('span');
-  button.dataset.width = width; button.setAttribute('aria-label', `Thickness ${index + 1}`); button.title = `Thickness ${index + 1} (${width})`;
+  button.dataset.width = width; button.setAttribute('aria-label', tr('reader_thickness_preset',number(index + 1))); button.title = tr('reader_thickness_preset_value',number(index + 1),number(width));
   sample.className = 'widthSample'; sample.style.height = `${Math.max(1, width / 140 * 12)}px`; sample.setAttribute('aria-hidden', 'true');
-  label.textContent = index + 1; button.append(sample, label);
+  label.textContent = number(index + 1); button.append(sample, label);
   button.onclick = () => { $('width').value = width; onChange(); };
   $('widthPresets').append(button);
 }

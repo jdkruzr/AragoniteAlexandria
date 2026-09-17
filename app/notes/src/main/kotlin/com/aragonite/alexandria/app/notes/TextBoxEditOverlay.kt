@@ -268,7 +268,7 @@ class TextBoxEditOverlay {
         val rawText = v.findViewById<EditText>(R.id.edit_textbox_body)?.text?.toString() ?: return
         val cm = v.context.getSystemService(android.content.ClipboardManager::class.java) ?: return
         cm.setPrimaryClip(android.content.ClipData.newPlainText("ForestNote text", rawText))
-        android.widget.Toast.makeText(v.context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(v.context, R.string.writer_copied, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun wireStyleControls(v: View, fontCatalog: FontCatalog) {

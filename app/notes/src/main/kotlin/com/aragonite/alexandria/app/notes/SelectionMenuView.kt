@@ -70,7 +70,7 @@ class SelectionMenuView(private val isEInk: Boolean) {
 
         val totalCount = strokeCount + boxCount
         container.addView(TextView(ctx).apply {
-            text = "$totalCount selected"
+            text = ctx.uiQuantity(R.plurals.writer_selected_count,totalCount)
             textSize = 13f
             setTextColor(Color.BLACK)
             setPadding(0, 0, gap, 0)
@@ -103,15 +103,15 @@ class SelectionMenuView(private val isEInk: Boolean) {
             })
         }
 
-        button("Cut", dismissAfter = true) { callbacks.onCut() }
-        button("Copy", dismissAfter = true) { callbacks.onCopy() }
+        button(ctx.getString(R.string.writer_cut), dismissAfter = true) { callbacks.onCut() }
+        button(ctx.getString(R.string.writer_copy), dismissAfter = true) { callbacks.onCopy() }
         if (strokeCount > 0) {
             // AC5.1: boxes-only selection hides Recognize/To-do (ML Kit + CalDAV ops are
             // strokes-native; they would be no-ops on a boxes-only payload).
-            button("Recognize", dismissAfter = false) { callbacks.onRecognize() }
-            button("To-do", dismissAfter = false) { callbacks.onTodo() }
+            button(ctx.getString(R.string.writer_recognize), dismissAfter = false) { callbacks.onRecognize() }
+            button(ctx.getString(R.string.writer_to_do), dismissAfter = false) { callbacks.onTodo() }
         }
-        button("Delete", dismissAfter = true) { callbacks.onDelete() }
+        button(ctx.getString(R.string.writer_delete), dismissAfter = true) { callbacks.onDelete() }
 
         // Measure to decide above/below and to center horizontally over the box.
         container.measure(

@@ -27,7 +27,7 @@
             android:id="@+id/btn_recycle_bin_back"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="←  Library"
+            android:text="@string/layout__library"
             android:textColor="@color/black"
             android:textSize="18sp"
             android:padding="8dp" />
@@ -37,7 +37,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="Recycle Bin"
+            android:text="@string/layout_recycle_bin_2"
             android:textColor="@color/black"
             android:textSize="18sp"
             android:textStyle="bold" />
@@ -46,7 +46,7 @@
             android:id="@+id/btn_recycle_bin_empty"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Empty Bin"
+            android:text="@string/layout_empty_bin"
             android:textColor="@color/black"
             android:textSize="15sp"
             android:padding="8dp" />

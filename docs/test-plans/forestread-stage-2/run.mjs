@@ -111,7 +111,10 @@ try {
       ...['snapshot.go','service.go','http.go','workers.go','service_test.go','http_test.go','workers_test.go'].map(name => `internal/libraryrestore/${name}`),
       ...['routes.go','workers.go','host.go','host_test.go','publication_test.go','http_lifetime_test.go'].map(name => `internal/libraryhost/${name}`),
       'internal/logging/requestid.go',
-      ...['source.go','background.go','background_test.go'].map(name => `internal/source/forestnote/${name}`),
+      ...['source.go','config.go','background.go','background_test.go','shared.go','shared_test.go'].map(name => `internal/source/forestnote/${name}`),
+      ...['main.go','library_production_test.go'].map(name => `cmd/ultrabridge/${name}`),
+      ...['bridge.go','saved.go'].map(name => `internal/syncbridge/${name}`),
+      ...['interfaces.go','note.go','note_forestnote_test.go'].map(name => `internal/service/${name}`),
       ...['store.go','backfill.go','backfill_admission_test.go'].map(name => `internal/rag/${name}`),
       'internal/readerlab/restore_generation_test.go', 'third_party/rhizome-server-go/assets/sqlite.go',
       ...['schema.go', 'store.go', 'snapshot.go', 'store_test.go', 'install_host_test.go', 'mixed_migration_test.go', 'work.go', 'worker.go', 'worker_test.go'].map(name => `internal/readerstore/${name}`),
@@ -174,6 +177,13 @@ try {
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/NotebookDefaultsDialog.kt',
       'app/notes/src/main/res/values/settings.xml',
       'app/notes/src/main/res/values/penu.xml',
+      ...['reader_chrome.xml','writer_dialogs.xml','writer_layout.xml'].map(name=>`app/notes/src/main/res/values/${name}`),
+      ...['ReaderLocaleResources.kt','UiLocale.kt'].map(name=>`app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/${name}`),
+      'app/notes/src/test/kotlin/com/aragonite/alexandria/app/notes/ReaderLocaleResourcesTest.kt',
+      'app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/ReaderLocaleQualificationTest.kt',
+      'app/readerlab/scripts/reader-resources.mjs',
+      'app/readerlab/src/main/assets/readerlab/reader-locale.js',
+      'app/readerlab/tests/reader-locale.spec.js',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/EinkUiStyle.kt',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/LibraryChromeView.kt',
       'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/LibrarySurfaceStyle.kt',
@@ -289,7 +299,7 @@ try {
   await run(fn, 'node', ['docs/test-plans/forestread-stage-1/validate.mjs', '--rhizome', rhizome, '--self-test']);
   await run(join(rhizome, 'server-go'), 'go', ['test', './...']);
   await run(ub, 'go', ['test', '-race', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './internal/syncgeneration', './internal/libraryrestore', './internal/libraryhost', './internal/readerlab', './cmd/assetlab']);
-  await run(ub, 'go', ['test', '-race', './internal/source/forestnote', './internal/rag']);
+  await run(ub, 'go', ['test', '-race', './internal/source/forestnote', './internal/rag', './internal/service', './internal/syncbridge', './cmd/ultrabridge']);
   await run(ub, 'go', ['vet', './internal/syncassets', './internal/syncstore', './internal/synchttp', './internal/syncsvc', './internal/syncidentity', './internal/syncgeneration', './internal/libraryrestore', './internal/libraryhost', './internal/readercontract', './internal/readerstore', './internal/readerlab', './internal/readersearch', './cmd/assetlab']);
   const binary = join(output, 'assetlab');
   await run(ub, 'go', ['build', '-o', binary, './cmd/assetlab']);

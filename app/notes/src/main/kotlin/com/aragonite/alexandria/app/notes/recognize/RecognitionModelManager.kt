@@ -146,21 +146,7 @@ class RecognitionModelManager {
         )
 
         /** Human-readable label for a supported language tag. */
-        fun displayName(langTag: String): String = when (langTag) {
-            "en" -> "English"
-            "en-US" -> "English (US)"
-            "en-GB" -> "English (UK)"
-            "es" -> "Spanish"
-            "fr" -> "French"
-            "de" -> "German"
-            "it" -> "Italian"
-            "pt" -> "Portuguese"
-            "nl" -> "Dutch"
-            "ja" -> "Japanese"
-            "ko" -> "Korean"
-            "zh-Hans" -> "Chinese (Simplified)"
-            "zh-Hant" -> "Chinese (Traditional)"
-            else -> langTag
-        }
+        fun displayName(langTag: String): String = java.util.Locale.forLanguageTag(langTag)
+            .getDisplayName(java.util.Locale.getDefault()).ifBlank { langTag }
     }
 }

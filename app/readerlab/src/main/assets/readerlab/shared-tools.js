@@ -1,3 +1,4 @@
+import { tr, number } from './reader-locale.js';
 import { createPenu } from './penu.js';
 
 export function setupEditorTools(reader, $, { rpc, current, getEdit, attachEdit, report, popups }) {
@@ -18,11 +19,11 @@ export function setupEditorTools(reader, $, { rpc, current, getEdit, attachEdit,
     if (result) state = result;
     $('pen').value = state.pen; $('width').value = state.width; sync();
   }
-  const label = () => state.erasing ? 'Stroke Eraser' : `${$('pen').selectedOptions[0].textContent} · ${state.width}`;
+  const label = () => state.erasing ? tr('reader_stroke_eraser') : tr('reader_tool_width',$('pen').selectedOptions[0].textContent,number(state.width));
   async function setTool(erasing) {
     if (busy || !getEdit()?.attached) return;
     const width = Number($('width').value), pen = $('pen').value;
-    if (!Number.isInteger(width) || width < 7 || width > 250) { report('Thickness Must Be 7–250'); return; }
+    if (!Number.isInteger(width) || width < 7 || width > 250) { report(tr('reader_thickness_must_be_7_250')); return; }
     const old = state;
     state = { pen, width, erasing, widths: { ...state.widths, [pen]: width } }; sync(); lock(true);
     try { await call('editTools', { pen, width, erasing }); report(label()); }
@@ -58,7 +59,7 @@ export function setupEditorTools(reader, $, { rpc, current, getEdit, attachEdit,
   async function resize() {
     if (busy || !getEdit()) return;
     const height = Number($('height').value);
-    if (!Number.isInteger(height) || height < 200 || height > 60000) { report('Height Must Be 200–60000'); return; }
+    if (!Number.isInteger(height) || height < 200 || height > 60000) { report(tr('reader_height_must_be_200_60000')); return; }
     resizeIntent ??= { command: crypto.randomUUID(), height };
     lock(true); resizing = true;
     try {
@@ -70,9 +71,9 @@ export function setupEditorTools(reader, $, { rpc, current, getEdit, attachEdit,
       await reader.reflow({ section: edit.annotation.anchor.section, annotation: edit.annotation.id, canvasY: 0 });
       popups.close($('spaceOptions')); menu = false;
       await attachEdit(); $('editBackdrop').hidden = true;
-      report(edit.annotation.height > resizeIntent.height ? 'Space Kept Large Enough For Existing Ink' : 'Writing Space Updated');
+      report(edit.annotation.height > resizeIntent.height ? tr('reader_space_kept_large_enough_for_existing_ink') : tr('reader_writing_space_updated'));
       resizeIntent = null;
-    } catch (error) { $('retryInk').hidden = false; report(`${error.message} · Retry Writing Space`); }
+    } catch (error) { $('retryInk').hidden = false; report(tr('reader_error_retry_space',error.message)); }
     finally { resizing = false; lock(false); }
   }
   popups.register($('penOptions'), { closeButton: $('closePenOptions') });

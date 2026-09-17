@@ -106,27 +106,40 @@ Verification against that source tree:
 - These are isolated local checks. No paid recognition request, APK installation,
   live database replacement or production route activation was performed.
 
-## Remaining host work
+## Production assembly checkpoint — 2026-09-17
 
-1. **Extraction complete.** Connect the shared host to the production source behind an explicit, default-off
-   source capability. Mount enrollment, bounded mixed rows/assets, search and restore
-   together; do not expose restore against the old ungated row endpoint.
-2. **Admission primitives complete; production assembly remains.** Coordinate writer bridge/backfill/compaction, reader projection and reader search
-   under one replacement lifetime. Stop/join all workers before commit; replace
-   in-memory cursors/queues afterward. Include manual server mutations/reprocessing
-   in admission so an in-flight old request cannot write into the new library.
-3. **Transactional/cache hooks qualified; production wiring remains.** Preserve unrelated UB sources/settings/tasks/credentials. Invalidate or rebuild
-   only this library's rendered/search/embedding state, including any in-memory
-   embedding cache. Test failure before commit and worker restart after rollback.
-   Global embedding backfill is a separate participant: connect its new admission
-   callback before launching it. Rebuild saved search text without blanket OCR
-   uploads or re-authoring restored transcriptions. Do not enable old writer-only
-   compaction over the combined reader receipt log without explicit qualification.
-4. Qualify the actual production host with a disposable populated server database:
-   ordinary legacy notes while capability is off, explicit enrollment/cutover,
-   mixed library exchange, publication/adoption, restart and supersession. An old
-   unbound client must not bypass the generation fence through the legacy route.
-5. Only then plan backed-up live deployment and real Mini/Boox interoperability.
-   Do not silently activate destructive replacement on the live server as a test.
+Host work 1–4 is implemented. The existing source has an explicit default-off
+`shared_library` capability, mounts all enrolled routes together, and connects
+manual mutations, bridge workers and global embedding backfill to replacement
+admission. Writer-only compaction is refused. Derived cleanup is transaction-scoped;
+cache invalidation follows commit. Worker generations are fresh after success or
+rollback; saved text rebuild does not upload OCR or author synchronized text.
+
+The actual production executable now has an isolated TCP regression covering
+legacy-off sync, cutover, mixed row exchange, asset upload, search routing,
+publication, restart, receipt recovery, stale-peer rejection and adoption.
+Source tests separately qualify rollback, admitted backfill joining, cache scope,
+saved-text rebuild, closed-source rejection and sticky downgrade refusal.
+See [server configuration, tests and rollback rules](../../../ultrabridge/docs/sync/alexandria-production-cutover.md).
+
+Verification logs: `~/.cache/alexandria-production-binary.log`,
+`alexandria-production-host-final.log`, `alexandria-production-final-race.log`.
+Earlier three-repeat race qualification is retained in
+`alexandria-production-host-race.log`. No live deployment or activation occurred.
+Server checkpoint: `556d8ee` on `integration/forestread`.
+
+Final cross-repository report: `/tmp/forestread-stage-2-k6kdYZ/report.json` passes
+213 Kotlin tests, 53 shared-library scenarios with three crash repetitions,
+Go race checks and 13 independent HUFF/CDIC oracle vectors. All 336 recorded
+source hashes match. This uses synthetic fixtures (`corpus: 0`), not a new Downloads
+book-corpus pass. Log: `~/.cache/alexandria-production-wiring-e2e-verified.log`.
+An intermediate repeat overlapped Android/composite Rhizome builds and encountered
+a missing-output compilation error; the final repeat ran sequentially and passed
+without changing Rhizome source or dependencies.
+
+Remaining: fresh backed-up deployment with capability off, explicit coordinated
+live cutover, and actual Mini/Boox interoperability. The real tiny Go 6 II acceptance
+pass is next-to-last, release packaging/signing last, and README/license/branding
+housekeeping after the code is settled. Do not test destructive restore on live data.
 
 Rebranding, README polish, PDF and a web reader are not prerequisites for this gate.

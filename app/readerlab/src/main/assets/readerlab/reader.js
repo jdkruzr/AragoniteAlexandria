@@ -1,3 +1,4 @@
+import { tr } from './reader-locale.js';
 import { makeBook } from './vendor/foliate/view.js';
 import './vendor/foliate/paginator.js';
 import { TextIndex, highlight } from './anchors.js';
@@ -68,8 +69,8 @@ export class Reader extends EventTarget {
     }, { capture: true, passive: false });
   }
   async open(file, saved = {}, { hash, save } = {}) {
-    if(this.disposed)throw new Error('Reader Has Been Closed');
-    if (this.opening || this.navigationLocked) throw new Error('Finish the current action before opening a book');
+    if(this.disposed)throw new Error(tr('reader_reader_has_been_closed'));
+    if (this.opening || this.navigationLocked) throw new Error(tr('reader_finish_the_current_action_before_opening_a_book'));
     this.opening = true;
     await this.pageTurn.catch(() => {}); await this.reflowQueue.catch(() => {});
     const previous = Object.fromEntries(bookFields.map(key => [key, this[key]]));
@@ -79,8 +80,8 @@ export class Reader extends EventTarget {
       this.index = 0; this.location = null; this.lastPage = null;
       this.bookHash = hash ?? await bookHash(file);
       await this.loadBook(file, saved);
-      if(this.disposed)throw new Error('Reader Has Been Closed');
-      if (!this.doc?.body || !this.pristine.has(this.doc) || this.doc.querySelector('parsererror')) throw new Error('The opening chapter could not be rendered');
+      if(this.disposed)throw new Error(tr('reader_reader_has_been_closed'));
+      if (!this.doc?.body || !this.pristine.has(this.doc) || this.doc.querySelector('parsererror')) throw new Error(tr('reader_the_opening_chapter_could_not_be_rendered'));
       await Promise.all([...this.doc.images].map(img => img.decode().catch(() => {})));
       // Persist before publishing. An aborted transaction leaves the old book and
       // its exact live DOM in place, not a reconstructed approximation of the page.
@@ -101,8 +102,8 @@ export class Reader extends EventTarget {
     ensureBookRuntime();
     await ensureBookDecompression();
     this.book = await makeBook(file);
-    if (this.book.rendition?.layout === 'pre-paginated') throw new Error('Reader Lab currently requires a reflowable book');
-    if (!this.book.sections?.length) throw new Error('This book has no readable chapters');
+    if (this.book.rendition?.layout === 'pre-paginated') throw new Error(tr('reader_reader_lab_currently_requires_a_reflowable_book'));
+    if (!this.book.sections?.length) throw new Error(tr('reader_this_book_has_no_readable_chapters'));
     this.annotations = structuredClone(saved.annotations ?? []);
     this.anchorStates.clear();
     this.prefs = { ...this.prefs, ...saved.prefs };
@@ -367,8 +368,8 @@ export class Reader extends EventTarget {
   async updateAnnotationAnchor(id, anchor = this.selection, { reattach = false, save } = {}) {
     if (this.penDown) return;
     const annotation = this.annotations.find(a => a.id === id);
-    if (!annotation || !anchor) throw new Error('Choose an annotation and a highlight');
-    if (anchor.section !== this.index || (!reattach && anchor.section !== annotation.anchor?.section)) throw new Error('Keep the highlight in its original chapter');
+    if (!annotation || !anchor) throw new Error(tr('reader_choose_an_annotation_and_a_highlight'));
+    if (anchor.section !== this.index || (!reattach && anchor.section !== annotation.anchor?.section)) throw new Error(tr('reader_keep_the_highlight_in_its_original_chapter'));
     const index = new TextIndex(this.doc), bounds = index.resolve(anchor);
     const next = index.anchor(this.index, bounds.start, bounds.end);
     const previous = annotation.anchor;

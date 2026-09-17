@@ -20,7 +20,7 @@
         android:id="@+id/ocr_source_picker"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:contentDescription="Recognition source" />
+        android:contentDescription="@string/layout_recognition_source" />
 
     <!-- Meta row: model+timestamp on the left, refresh button on the right. Refresh
          re-reads page_text_from_server (in case sync delivered a new row mid-dialog). -->
@@ -48,14 +48,14 @@
             android:layout_height="40dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_refresh"
-            android:contentDescription="Refresh OCR text" />
+            android:contentDescription="@string/layout_refresh_ocr_text" />
 
         <Button
             android:id="@+id/ocr_device_run"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
             android:minWidth="72dp"
-            android:text="Run local"
+            android:text="@string/layout_run_local"
             android:visibility="gone" />
 
         <Button
@@ -64,7 +64,7 @@
             android:layout_height="40dp"
             android:layout_marginStart="6dp"
             android:minWidth="92dp"
-            android:text="Run endpoint"
+            android:text="@string/layout_run_endpoint"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -82,7 +82,7 @@
         android:background="@color/gray_light"
         android:textColor="@color/black"
         android:textSize="11sp"
-        android:text="OCR pending — page edited since last sync"
+        android:text="@string/layout_ocr_pending_page_edited_since_last_sync"
         android:visibility="gone" />
 
     <View

@@ -1,3 +1,4 @@
+import { tr } from './reader-locale.js';
 import { createSelectionHandles } from './selection-ui.js';
 import { TextIndex } from './anchors.js';
 
@@ -14,15 +15,15 @@ export function setupSharedSelection(reader, $, { rpc, current, editing, beginEd
     for (const id of ['highlight', 'write', 'cancel', 'boundaryMenu']) $(id).disabled = !!action || reader.selecting;
     $('retrySelection').hidden = !action || running;
     $('write').hidden = !!adjusting;
-    $('highlight').setAttribute('aria-label', adjusting ? 'Apply Highlight' : 'Accept Highlight');
-    $('highlight').title = adjusting ? 'Apply Highlight' : 'Accept Highlight';
+    $('highlight').setAttribute('aria-label', adjusting ? tr('reader_apply_highlight') : tr('reader_accept_highlight'));
+    $('highlight').title = adjusting ? tr('reader_apply_highlight') : tr('reader_accept_highlight');
     handles.update();
   }
   function clear() { reader.selection = null; reader.doc?.getSelection()?.removeAllRanges(); popups.close($('boundaryOptions')); chrome(); }
   reader.addEventListener('selection', chrome);
   reader.addEventListener('selectiondrag', chrome);
   reader.addEventListener('rects', () => handles.update());
-  $('cancel').onclick = () => { if (!action && !reader.selecting) { adjusting = null; clear(); report('Highlight Cancelled'); } };
+  $('cancel').onclick = () => { if (!action && !reader.selecting) { adjusting = null; clear(); report(tr('reader_highlight_cancelled')); } };
   $('boundaryMenu').onclick = () => { if (!action && !reader.selecting) popups.open($('boundaryOptions'), { anchor: $('boundaryMenu') }); };
   for (const [id, endpoint, direction] of [['startEarlier', 'start', -1], ['startLater', 'start', 1], ['endEarlier', 'end', -1], ['endLater', 'end', 1]]) {
     $(id).onclick = () => { if (!action && !reader.selecting) { reader.stepBoundary(endpoint, direction); handles.update(); } };
@@ -39,7 +40,7 @@ export function setupSharedSelection(reader, $, { rpc, current, editing, beginEd
     }
     running = true; chrome();
     try {
-      report('Saving Selection…');
+      report(tr('reader_saving_selection'));
       action.result ??= await rpc('selectionCommit', { token: current().token, command: action.command,
         anchor: action.anchor, height: action.height, existing: action.existing, inputHash: action.inputHash });
       const annotation = { ...action.result, strokes: [] };
@@ -52,10 +53,10 @@ export function setupSharedSelection(reader, $, { rpc, current, editing, beginEd
       const wrote = action.height > 0;
       action = null; reader.highlightMenuOpen = false; chrome();
       if (!wrote) {
-        report('Highlight Saved · Tap It To Add A Note');
-        await rpc('refresh').catch(() => report('Highlight Saved · Refresh Unavailable'));
+        report(tr('reader_highlight_saved_tap_it_to_add_a_note'));
+        await rpc('refresh').catch(() => report(tr('reader_highlight_saved_refresh_unavailable')));
       }
-    } catch (error) { report(`${error.message} · Retry Selection Save`); }
+    } catch (error) { report(tr('reader_error_retry_selection',error.message)); }
     finally { running = false; chrome(); }
   }
   $('highlight').onclick = () => void commit(false);
@@ -66,7 +67,7 @@ export function setupSharedSelection(reader, $, { rpc, current, editing, beginEd
       expected: structuredClone(adjusting.anchor), inputHash: adjusting.inputHash, anchor: structuredClone(reader.selection) };
     running = true; chrome();
     try {
-      report('Saving Highlight…');
+      report(tr('reader_saving_highlight'));
       action.result ??= await rpc('adjustHighlight', { token: current().token, command: action.command,
         annotation: action.annotation, expected: action.expected, inputHash: action.inputHash, anchor: action.anchor });
       const annotation = { ...action.result, strokes: [] };
@@ -76,12 +77,12 @@ export function setupSharedSelection(reader, $, { rpc, current, editing, beginEd
         : { section: annotation.anchor.section, offset: annotation.anchor.start });
       await settled();
       action = null; adjusting = null; reader.highlightMenuOpen = false; chrome();
-      report('Highlight Updated · Handwriting Preserved');
-      await rpc('refresh').catch(() => report('Highlight Updated · Refresh Unavailable'));
+      report(tr('reader_highlight_updated_handwriting_preserved'));
+      await rpc('refresh').catch(() => report(tr('reader_highlight_updated_refresh_unavailable')));
     } catch (error) {
       // A definite precondition rejection authored nothing. Ambiguous failures retain the intent.
       if (error.code === 'anchor_changed' && !action?.result) action = null;
-      report(`${error.message}${action ? ' · Retry Highlight Save' : ' · Cancel To Reopen'}`);
+      report(tr(action?'reader_error_retry_highlight':'reader_error_cancel_reopen',error.message));
     } finally { running = false; chrome(); }
   }
   popups.register($('savedHighlightOptions'), { closeButton: $('closeSavedHighlight') });
@@ -89,7 +90,7 @@ export function setupSharedSelection(reader, $, { rpc, current, editing, beginEd
   reader.addEventListener('highlightmenu', ({ detail: { annotation } }) => {
     if (action || editing() || reader.navigationLocked || reader.busy) return;
     savedHighlight = annotation;
-    $('writeSavedHighlight').textContent = annotation.height > 0 ? 'Edit Handwriting' : 'Write Note';
+    $('writeSavedHighlight').textContent = annotation.height > 0 ? tr('reader_edit_handwriting') : tr('reader_write_note');
     popups.open($('savedHighlightOptions'), { anchor: $('library') });
   });
   $('adjustSavedHighlight').onclick = () => {
@@ -99,8 +100,8 @@ export function setupSharedSelection(reader, $, { rpc, current, editing, beginEd
       const text = new TextIndex(reader.doc), bounds = text.resolve(annotation.anchor);
       adjusting = annotation; reader.propose(bounds.start, bounds.end, text);
       popups.close($('savedHighlightOptions'));
-      report('Adjust Highlight · Drag Handles Or Use Word Arrows · ✓ Applies · × Cancels');
-    } catch { report('Highlight Could Not Be Located · Stored Anchor Preserved'); }
+      report(tr('reader_adjust_highlight_drag_handles_or_use_word_arrows_applies_cancels'));
+    } catch { report(tr('reader_highlight_could_not_be_located_stored_anchor_preserved')); }
   };
   $('writeSavedHighlight').onclick = async () => {
     if (!savedHighlight || action) return;

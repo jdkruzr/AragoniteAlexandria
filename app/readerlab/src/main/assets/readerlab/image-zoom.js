@@ -1,3 +1,4 @@
+import { tr, percent } from './reader-locale.js';
 // Delegated handlers survive book-body reconstruction. Book markup stays in its frame.
 export function installImageLongPress(doc, reader) {
   let press, timer, suppressClickUntil = 0;
@@ -10,7 +11,7 @@ export function installImageLongPress(doc, reader) {
     const url = new URL(src, doc.baseURI);
     // Never move arbitrary book markup or external resources into the trusted document.
     if (!['blob:', 'data:'].includes(url.protocol)) return null;
-    return { src: url.href, alt: image.getAttribute('alt') || 'Book Image' };
+    return { src: url.href, alt: image.getAttribute('alt') || tr('reader_book_image') };
   };
   doc.addEventListener('pointerdown', event => {
     if (press) { cancel(); return; }
@@ -58,7 +59,7 @@ export function setupImageZoom(reader, { native, syncMenuInput }) {
     x = width * scale <= w ? (w - width * scale) / 2 : Math.min(0, Math.max(w - width * scale, x));
     y = height * scale <= h ? (h - height * scale) / 2 : Math.min(0, Math.max(h - height * scale, y));
     image.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
-    label.textContent = `${Math.round(scale * 100)}%`;
+    label.textContent = percent(scale * 100);
   };
   const fit = () => {
     if (!image.naturalWidth || !image.naturalHeight) return;
@@ -71,12 +72,12 @@ export function setupImageZoom(reader, { native, syncMenuInput }) {
     const token = ++generation;
     reader.imageZoomOpen = true; reader.emit('navigationlock'); pointers.clear();
     image.hidden = true; image.alt = detail.alt; image.src = detail.src;
-    label.textContent = 'Loading…'; dialog.showModal(); syncMenuInput();
+    label.textContent = tr('reader_loading'); dialog.showModal(); syncMenuInput();
     try {
       await image.decode();
       if (generation !== token || !dialog.open) return;
       fit(); image.hidden = false;
-    } catch { if (generation === token) label.textContent = 'Image Unavailable'; }
+    } catch { if (generation === token) label.textContent = tr('reader_image_unavailable'); }
   });
   document.getElementById('closeImageZoom').onclick = () => dialog.close();
   dialog.addEventListener('close', () => {

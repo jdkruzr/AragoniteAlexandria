@@ -1,0 +1,66 @@
+<resources>
+    <!-- Remaining writer dialogs. User text and protocol values are not resources. -->
+    <string name="writer_download_recognition_model">Download recognition model</string>
+    <string name="writer_download">Download</string>
+    <string name="writer_downloading">Downloading…</string>
+    <string name="writer_download_failed">Download failed</string>
+    <string name="writer_recognition_failed">Recognition failed</string>
+    <string name="writer_download_handwriting_model">Download handwriting model</string>
+    <string name="writer_device_ocr_failed">Device OCR failed</string>
+    <string name="writer_endpoint_transcription_failed">Endpoint transcription failed</string>
+    <string name="writer_replace_this_library">Replace this library?</string>
+    <string name="writer_restore_explanation">Restore replaces every notebook and local setting on this device. A copy of the current database will be kept beside it as a pre-restore backup. Passwords are not changed.</string>
+    <string name="writer_restore">Restore</string>
+    <string name="writer_delete">Delete</string>
+    <string name="writer_page_template">Page template</string>
+    <string name="writer_save">Save</string>
+    <string name="writer_delete_folder">Delete Folder</string>
+    <string name="writer_delete_notebook">Delete Notebook</string>
+    <string name="writer_delete_current_page">Delete Current Page</string>
+    <string name="writer_delete_this_page_and_its_contents">Delete this page and its contents?</string>
+    <string name="writer_allow_storage_access">Allow storage access</string>
+    <string name="writer_grant">Grant</string>
+    <string name="writer_keep_private">Keep private</string>
+    <string name="writer_model_download_prompt">On-device handwriting recognition for %1$s needs a one-time ~20 MB download. Continue?</string>
+    <string name="writer_model_name">%1$s Recognition Model</string>
+    <string name="writer_model_download_error">Could Not Download The Recognition Model.</string>
+    <string name="writer_endpoint_error">The Endpoint Request Failed.</string>
+    <string name="writer_nothing_to_export">Nothing To Export</string>
+    <string name="writer_exported">Exported %1$s</string>
+    <string name="writer_export_error">Export Failed: %1$s</string>
+    <string name="writer_unknown_error">Unknown Error</string>
+    <string name="writer_backup_created">Backup Created</string>
+    <string name="writer_move_count">Move %1$s To…</string>
+    <string name="writer_pitch_mm">%1$s mm</string>
+    <string name="writer_folder_delete_prompt">Move “%1$s” And Everything Inside It To The Recycle Bin?</string>
+    <string name="writer_notebook_delete_prompt">Move “%1$s” To The Recycle Bin?</string>
+    <string name="writer_zoom">Zoom %1$s</string>
+    <string name="writer_viewport_lock_on">Viewport Lock: On</string>
+    <string name="writer_viewport_lock_off">Viewport Lock: Off</string>
+    <string name="writer_zoom_out">− Zoom Out</string>
+    <string name="writer_zoom_in">+ Zoom In</string>
+    <string name="writer_fit">Fit</string>
+    <string name="writer_auto">Auto</string>
+    <string name="writer_storage_explanation">Alexandria Can Keep Your Notebook Library At %1$s So It Survives App Updates And Reinstalls. Grant “All Files Access” To Move It There. Until Then Your Notes Are Stored Privately And Work Normally.</string>
+    <string name="writer_cut">Cut</string>
+    <string name="writer_copy">Copy</string>
+    <string name="writer_copied">Copied</string>
+    <string name="writer_recognize">Recognize</string>
+    <string name="writer_to_do">To-Do</string>
+    <plurals name="writer_selected_count">
+        <item quantity="one">%1$s Selected</item>
+        <item quantity="other">%1$s Selected</item>
+    </plurals>
+    <plurals name="writer_export_notebooks">
+        <item quantity="one">Export %1$s Notebook</item>
+        <item quantity="other">Export %1$s Notebooks</item>
+    </plurals>
+    <plurals name="writer_delete_notebooks">
+        <item quantity="one">Delete %1$s Notebook</item>
+        <item quantity="other">Delete %1$s Notebooks</item>
+    </plurals>
+    <plurals name="writer_delete_notebooks_prompt">
+        <item quantity="one">Move %1$s Notebook To The Recycle Bin?</item>
+        <item quantity="other">Move %1$s Notebooks To The Recycle Bin?</item>
+    </plurals>
+</resources>

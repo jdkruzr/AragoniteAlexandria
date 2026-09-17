@@ -29,7 +29,7 @@
             android:id="@+id/btn_textbox_cancel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="←  Cancel"
+            android:text="@string/layout__cancel"
             android:textColor="@color/black"
             android:textSize="18sp"
             android:padding="8dp" />
@@ -40,7 +40,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="Edit text"
+            android:text="@string/layout_edit_text"
             android:textColor="@color/black"
             android:textSize="18sp"
             android:textStyle="bold" />
@@ -49,7 +49,7 @@
             android:id="@+id/btn_textbox_copy"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Copy"
+            android:text="@string/layout_copy"
             android:textColor="@color/black"
             android:textSize="18sp"
             android:padding="8dp"
@@ -59,7 +59,7 @@
             android:id="@+id/btn_textbox_done"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Done  →"
+            android:text="@string/layout_done_2"
             android:textColor="@color/black"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -95,7 +95,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Font"
+                android:text="@string/layout_font"
                 android:textColor="@color/black"
                 android:textSize="14sp"
                 android:layout_marginEnd="6dp" />
@@ -111,7 +111,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Size"
+                android:text="@string/layout_size"
                 android:textColor="@color/black"
                 android:textSize="14sp"
                 android:layout_marginEnd="6dp" />
@@ -147,7 +147,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Layer"
+                android:text="@string/layout_layer"
                 android:textColor="@color/black"
                 android:textSize="14sp"
                 android:layout_marginEnd="6dp" />
@@ -162,7 +162,7 @@
                     android:id="@+id/radio_textbox_zband_bottom"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Below ink"
+                    android:text="@string/layout_below_ink"
                     android:textColor="@color/black"
                     android:textSize="14sp" />
 
@@ -170,7 +170,7 @@
                     android:id="@+id/radio_textbox_zband_top"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Above ink"
+                    android:text="@string/layout_above_ink"
                     android:textColor="@color/black"
                     android:textSize="14sp" />
             </RadioGroup>

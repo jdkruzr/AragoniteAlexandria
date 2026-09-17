@@ -886,7 +886,7 @@ open class MainActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle(dialog.title)
                 .setMessage(dialog.message)
-                .setPositiveButton("OK", null)
+                .setPositiveButton(android.R.string.ok, null)
                 .show()
         }
     }
@@ -952,14 +952,14 @@ open class MainActivity : Activity() {
      * [onReady]; on failure, surfaces a defensive error dialog.
      */
     private fun promptModelDownload(langTag: String, onReady: () -> Unit, onCancel: () -> Unit = {}) {
-        val display = RecognitionModelManager.displayName(langTag)
+        val display = ReaderRecognitionText.language(this,langTag)
         AlertDialog.Builder(this)
-            .setTitle("Download recognition model")
-            .setMessage("On-device handwriting recognition for $display needs a one-time ~20 MB download. Continue?")
-            .setPositiveButton("Download") { _, _ ->
+            .setTitle(R.string.writer_download_recognition_model)
+            .setMessage(getString(R.string.writer_model_download_prompt,display))
+            .setPositiveButton(R.string.writer_download) { _, _ ->
                 val progress = AlertDialog.Builder(this)
-                    .setTitle("Downloading…")
-                    .setMessage("$display recognition model")
+                    .setTitle(R.string.writer_downloading)
+                    .setMessage(getString(R.string.writer_model_name,display))
                     .setCancelable(false)
                     .create()
                 progress.show()
@@ -970,15 +970,15 @@ open class MainActivity : Activity() {
                         onSuccess = { onReady() },
                         onFailure = { e ->
                             AlertDialog.Builder(this@MainActivity)
-                                .setTitle("Download failed")
-                                .setMessage(e.message ?: "Could not download the recognition model.")
-                                .setPositiveButton("OK", null)
+                                .setTitle(R.string.writer_download_failed)
+                                .setMessage(e.message ?: getString(R.string.writer_model_download_error))
+                                .setPositiveButton(android.R.string.ok, null)
                                 .show()
                         }
                     )
                 }
             }
-            .setNegativeButton("Cancel") { _, _ -> onCancel() }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> onCancel() }
             .show()
     }
 
@@ -1003,9 +1003,9 @@ open class MainActivity : Activity() {
                 )
                 is RecognizeFlowLogic.ResultUi.Error -> {
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Recognition failed")
+                        .setTitle(R.string.writer_recognition_failed)
                         .setMessage(ui.message)
-                        .setPositiveButton("OK", null)
+                        .setPositiveButton(android.R.string.ok, null)
                         .show()
                 }
             }
@@ -1625,15 +1625,15 @@ open class MainActivity : Activity() {
             if (!modelManager.isDownloaded(langTag)) {
                 if (!promptForModel) return@launch
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Download handwriting model")
+                    .setTitle(R.string.writer_download_handwriting_model)
                     .setMessage(getString(R.string.handwriting_model_required,ReaderRecognitionText.language(this@MainActivity,langTag)))
-                    .setPositiveButton("Download") { _, _ ->
+                    .setPositiveButton(R.string.writer_download) { _, _ ->
                         syncScope.launch {
                             val ok = modelManager.download(langTag).isSuccess
                             if (ok) runDeviceOcrForPage(pageId, promptForModel = false)
                         }
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(android.R.string.cancel, null)
                     .show()
                 return@launch
             }
@@ -1647,9 +1647,9 @@ open class MainActivity : Activity() {
             val recognized = result.getOrElse { e ->
                 if (e !is RecognizerError.ModelMissing) {
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Device OCR failed")
-                        .setMessage(e.message ?: "Recognition failed.")
-                        .setPositiveButton("OK", null)
+                        .setTitle(R.string.writer_device_ocr_failed)
+                        .setMessage(e.message ?: getString(R.string.writer_recognition_failed))
+                        .setPositiveButton(android.R.string.ok, null)
                         .show()
                 }
                 return@launch
@@ -1737,9 +1737,9 @@ open class MainActivity : Activity() {
     private fun showEndpointTranscriptionError(error: Throwable) {
         refreshOcrInDialog()
         AlertDialog.Builder(this)
-            .setTitle("Endpoint transcription failed")
-            .setMessage(error.message ?: "The endpoint request failed.")
-            .setPositiveButton("OK", null)
+            .setTitle(R.string.writer_endpoint_transcription_failed)
+            .setMessage(error.message ?: getString(R.string.writer_endpoint_error))
+            .setPositiveButton(android.R.string.ok, null)
             .show()
     }
 
@@ -1824,11 +1824,11 @@ open class MainActivity : Activity() {
 
     private fun chooseExportFormat(notebookIds: Set<String>) {
         AlertDialog.Builder(this)
-            .setTitle("Export ${notebookIds.size} notebook${if (notebookIds.size == 1) "" else "s"}")
+            .setTitle(uiQuantity(R.plurals.writer_export_notebooks,notebookIds.size))
             .setItems(arrayOf("PDF", "SVG")) { _, which ->
                 prepareExport(notebookIds, if (which == 0) ExportFormat.PDF else ExportFormat.SVG)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
@@ -1837,7 +1837,7 @@ open class MainActivity : Activity() {
             runCatching { store.exportSnapshots(notebookIds) }
                 .onSuccess { snapshots ->
                     if (snapshots.isEmpty()) {
-                        Toast.makeText(this@MainActivity, "Nothing to export", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, R.string.writer_nothing_to_export, Toast.LENGTH_SHORT).show()
                         return@onSuccess
                     }
                     val target = NotebookExporter.target(format, snapshots)
@@ -1878,7 +1878,7 @@ open class MainActivity : Activity() {
                     }
                 }
             }.onSuccess {
-                Toast.makeText(this@MainActivity, "Exported ${pending.target.fileName}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, getString(R.string.writer_exported,pending.target.fileName), Toast.LENGTH_LONG).show()
                 libraryView.exitSelectMode()
             }.onFailure { exportFailed(it) }
         }
@@ -1886,7 +1886,7 @@ open class MainActivity : Activity() {
 
     private fun exportFailed(error: Throwable) {
         fileLogger.log("Export", "failed: ${error.message}")
-        Toast.makeText(this, "Export failed: ${error.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, getString(R.string.writer_export_error,error.message ?: getString(R.string.writer_unknown_error)), Toast.LENGTH_LONG).show()
     }
 
     private fun createBackup() {
@@ -1924,7 +1924,7 @@ open class MainActivity : Activity() {
                     }
                 }
             }.onSuccess {
-                Toast.makeText(this@MainActivity, "Backup created", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, R.string.writer_backup_created, Toast.LENGTH_LONG).show()
             }.onFailure { exportFailed(it) }
             snapshot.delete()
         }
@@ -1932,10 +1932,10 @@ open class MainActivity : Activity() {
 
     private fun confirmRestore(uri: android.net.Uri) {
         AlertDialog.Builder(this)
-            .setTitle("Replace this library?")
-            .setMessage("Restore replaces every notebook and local setting on this device. A copy of the current database will be kept beside it as a pre-restore backup. Passwords are not changed.")
-            .setPositiveButton("Restore") { _, _ -> restoreBackup(uri) }
-            .setNegativeButton("Cancel", null)
+            .setTitle(R.string.writer_replace_this_library)
+            .setMessage(R.string.writer_restore_explanation)
+            .setPositiveButton(R.string.writer_restore) { _, _ -> restoreBackup(uri) }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
@@ -2167,7 +2167,7 @@ open class MainActivity : Activity() {
             val targets = MoveTargetLogic.targets(folders)
             val labels = targets.map { it.label }.toTypedArray()
             AlertDialog.Builder(this)
-                .setTitle("Move ${ids.size} to…")
+                .setTitle(getString(R.string.writer_move_count,uiNumber(ids.size)))
                 .setItems(labels) { _, which ->
                     store.bulkMoveNotebooks(ids.toList(), targets[which].folderId) { result ->
                         if (result.isFailure) {
@@ -2178,7 +2178,7 @@ open class MainActivity : Activity() {
                         libraryView.exitSelectMode()
                     }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
     }
@@ -2192,11 +2192,10 @@ open class MainActivity : Activity() {
     private fun confirmBulkDelete(ids: Set<String>) {
         if (ids.isEmpty()) return
         val n = ids.size
-        val what = if (n == 1) "notebook" else "notebooks"
         AlertDialog.Builder(this)
-            .setTitle("Delete $n $what")
-            .setMessage("Move $n $what to the Recycle Bin?")
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(uiQuantity(R.plurals.writer_delete_notebooks,n))
+            .setMessage(uiQuantity(R.plurals.writer_delete_notebooks_prompt,n))
+            .setPositiveButton(R.string.writer_delete) { _, _ ->
                 store.bulkDeleteNotebooks(ids.toList()) { result ->
                     if (result.isFailure) {
                         Toast.makeText(this, R.string.library_management_failed, Toast.LENGTH_LONG).show()
@@ -2212,7 +2211,7 @@ open class MainActivity : Activity() {
                     libraryView.exitSelectMode()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
@@ -2287,7 +2286,7 @@ open class MainActivity : Activity() {
                 val pitchButtons = SettingsFormLogic.pitchPresetsMm.mapIndexed { i, mm ->
                     RadioButton(this).apply {
                         id = PITCH_ID_BASE + i
-                        text = "$mm mm"
+                        text = getString(R.string.writer_pitch_mm,uiNumber(mm))
                     }
                 }
                 pitchButtons.forEach { rgPitch.addView(it) }
@@ -2319,9 +2318,9 @@ open class MainActivity : Activity() {
                 rgTemplate.setOnCheckedChangeListener { _, _ -> applyPitchVisibility() }
 
                 AlertDialog.Builder(this)
-                    .setTitle("Page template")
+                    .setTitle(R.string.writer_page_template)
                     .setView(view)
-                    .setPositiveButton("Save") { _, _ ->
+                    .setPositiveButton(R.string.writer_save) { _, _ ->
                         if (rgTemplate.checkedRadioButtonId == R.id.rb_pt_default) {
                             // Freeze-at-creation model: "Use default" snapshots the CURRENT
                             // global default onto the page (concrete), so the page won't
@@ -2339,7 +2338,7 @@ open class MainActivity : Activity() {
                             store.setPageTemplate(page.id, template, pitch) { refreshPageIndicator() }
                         }
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(android.R.string.cancel, null)
                     .show()
             }
         }
@@ -2447,9 +2446,9 @@ open class MainActivity : Activity() {
 
     private fun confirmDeleteFolder(folder: FolderCard) {
         AlertDialog.Builder(this)
-            .setTitle("Delete Folder")
-            .setMessage("Move \"${folder.name}\" and everything inside it to the Recycle Bin?")
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(R.string.writer_delete_folder)
+            .setMessage(getString(R.string.writer_folder_delete_prompt,folder.name))
+            .setPositiveButton(R.string.writer_delete) { _, _ ->
                 store.deleteFolder(folder.id) {
                     // Same defer-on-overlay rule as confirmBulkDelete — folder cascade may
                     // tombstone the active notebook, but we can't paint editor content while
@@ -2461,7 +2460,7 @@ open class MainActivity : Activity() {
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
@@ -2483,9 +2482,9 @@ open class MainActivity : Activity() {
 
     private fun confirmDeleteNotebook(notebook: NotebookMeta) {
         AlertDialog.Builder(this)
-            .setTitle("Delete Notebook")
-            .setMessage("Move \"${notebook.name}\" to the Recycle Bin?")
-            .setPositiveButton("Delete") { _, _ ->
+            .setTitle(R.string.writer_delete_notebook)
+            .setMessage(getString(R.string.writer_notebook_delete_prompt,notebook.name))
+            .setPositiveButton(R.string.writer_delete) { _, _ ->
                 store.deleteNotebook(notebook.id) {
                     // Repo already switched to a remaining/bootstrapped notebook. Defer the
                     // editor reload — see deferEditorReloadIfOverlayShowing.
@@ -2496,7 +2495,7 @@ open class MainActivity : Activity() {
                     }
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
@@ -2528,10 +2527,10 @@ open class MainActivity : Activity() {
 
     private fun confirmDeleteCurrentPageFromBrowser(pageId: String) {
         if (pageIds.size <= 1) return
-        AlertDialog.Builder(this).setTitle("Delete Current Page").setMessage("Delete this page and its contents?")
-            .setPositiveButton("Delete") { _, _ ->
+        AlertDialog.Builder(this).setTitle(R.string.writer_delete_current_page).setMessage(R.string.writer_delete_this_page_and_its_contents)
+            .setPositiveButton(R.string.writer_delete) { _, _ ->
                 store.deletePage(pageId) { deleted -> if (deleted) { pagesBrowserNeedsReload = true; pagesView.reload() } }
-            }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun setViewportLocked(locked: Boolean) {
@@ -2548,22 +2547,22 @@ open class MainActivity : Activity() {
         fun action(label: String, block: () -> Unit): TextView = TextView(this).apply {
             text = label; textSize = 16f; setTextColor(Color.BLACK); gravity = android.view.Gravity.CENTER_VERTICAL; minHeight = (44*density).toInt(); setPadding((12*density).toInt(), 0, (12*density).toInt(), 0); isClickable = true; setBackgroundResource(android.R.drawable.list_selector_background); setOnClickListener { block(); refresh() }
         }
-        val zoom = TextView(this).apply { text = "Zoom ${zoomPercent(drawView.currentZoom())}"; textSize = 15f; setTextColor(Color.BLACK); gravity = android.view.Gravity.CENTER; minHeight = (36*density).toInt() }
+        val zoom = TextView(this).apply { text = getString(R.string.writer_zoom,zoomPercent(drawView.currentZoom())); textSize = 15f; setTextColor(Color.BLACK); gravity = android.view.Gravity.CENTER; minHeight = (36*density).toInt() }
         lateinit var lock: TextView
         lateinit var auto: TextView
         refresh = {
-            zoom.text = "Zoom ${zoomPercent(drawView.currentZoom())}"
-            lock.text = if (drawView.isViewportLocked()) "Viewport lock: On" else "Viewport lock: Off"
+            zoom.text = getString(R.string.writer_zoom,zoomPercent(drawView.currentZoom()))
+            lock.setText(if (drawView.isViewportLocked()) R.string.writer_viewport_lock_on else R.string.writer_viewport_lock_off)
             auto.background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(if (drawView.isAutoZoom()) Color.LTGRAY else Color.WHITE)
                 setStroke(if (drawView.isAutoZoom()) 2 else 0, Color.BLACK)
             }
         }
         root.addView(zoom)
-        root.addView(action("−  Zoom Out") { persistEditorZoom(drawView.zoomOut()) })
-        root.addView(action("+  Zoom In") { persistEditorZoom(drawView.zoomIn()) })
-        root.addView(action("Fit") { persistEditorZoom(drawView.fitPage()) })
-        auto = action("Auto") { drawView.autoZoom(); persistEditorZoom(EditorZoomPolicy.AUTO_SETTING) }
+        root.addView(action(getString(R.string.writer_zoom_out)) { persistEditorZoom(drawView.zoomOut()) })
+        root.addView(action(getString(R.string.writer_zoom_in)) { persistEditorZoom(drawView.zoomIn()) })
+        root.addView(action(getString(R.string.writer_fit)) { persistEditorZoom(drawView.fitPage()) })
+        auto = action(getString(R.string.writer_auto)) { drawView.autoZoom(); persistEditorZoom(EditorZoomPolicy.AUTO_SETTING) }
         root.addView(auto)
         lock = action("") { setViewportLocked(!drawView.isViewportLocked()) }
         root.addView(lock); refresh()
@@ -2579,7 +2578,7 @@ open class MainActivity : Activity() {
         store.updateSettings({ it.copy(editorZoom = zoom) })
     }
 
-    private fun zoomPercent(zoom: Float): String = "${(zoom * 100f).toInt()}%"
+    private fun zoomPercent(zoom: Float): String = java.text.NumberFormat.getPercentInstance(resources.configuration.locales[0]).format(zoom)
 
     override fun onPause() {
         uiFrameRefresh.cancel()
@@ -2741,14 +2740,12 @@ open class MainActivity : Activity() {
         promptedStorage = true
         try {
             AlertDialog.Builder(this)
-                .setTitle("Allow storage access")
+                .setTitle(R.string.writer_allow_storage_access)
                 .setMessage(
-                    "ForestNote can keep your notebook library at /sdcard/AragoniteAlexandria so it survives " +
-                        "app updates and reinstalls. Grant “All files access” to move it there. " +
-                        "Until then your notes are stored privately and work normally.",
+                    getString(R.string.writer_storage_explanation,"/sdcard/AragoniteAlexandria"),
                 )
-                .setPositiveButton("Grant") { _, _ -> openAllFilesAccessSettings() }
-                .setNegativeButton("Keep private") { _, _ ->
+                .setPositiveButton(R.string.writer_grant) { _, _ -> openAllFilesAccessSettings() }
+                .setNegativeButton(R.string.writer_keep_private) { _, _ ->
                     getSharedPreferences(STORAGE_PREFS, MODE_PRIVATE).edit()
                         .putBoolean(KEY_KEEP_PRIVATE, true)
                         .apply()

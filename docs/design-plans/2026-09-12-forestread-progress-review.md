@@ -52,6 +52,20 @@ font browser run passes, including the four real font faces. No device install o
 
 ## Recommended next order
 
+**User ordering update, 2026-09-17:** finish production Server wiring and localization
+groundwork now. Keep the final physical/cross-device pass (especially the tiny Go 6 II)
+next-to-last; release packaging/signing last; README/licenses/branding housekeeping
+after the code is settled. The history below records earlier checkpoints, not competing
+instructions to polish documentation before functional work is complete.
+
+Current checkpoint: [production source and executable qualification](2026-09-16-alexandria-server-integration.md#production-assembly-checkpoint--2026-09-17)
+is implemented with the capability default-off; no live cutover occurred.
+[Localization groundwork](2026-09-14-forestread-internationalization.md) now covers the
+reader's generated Android resource boundary, writer dialogs/layout labels, plurals,
+locale display names and narrow expanded-text/RTL browser checks. Language packs,
+remaining inherited runtime presentation strings and physical RTL acceptance are not
+claimed complete. Device pseudo-locale instrumentation is built for the later pass.
+
 The first gate now has a focused [shared-library end-to-end plan](2026-09-12-forestread-shared-library-e2e.md).
 **D14 is complete:** `/tmp/forestread-stage-2-9nWM67/report.json` and its
 `shared-library/report.json` pass all 40 end-to-end scenarios (three crash-matrix repetitions,

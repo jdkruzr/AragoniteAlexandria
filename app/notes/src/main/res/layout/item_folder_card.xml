@@ -16,7 +16,7 @@
         android:padding="24dp"
         android:background="@color/card_placeholder"
         android:src="@drawable/ic_folder"
-        android:contentDescription="Folder" />
+        android:contentDescription="@string/layout_folder" />
 
     <TextView
         android:id="@+id/folder_name"

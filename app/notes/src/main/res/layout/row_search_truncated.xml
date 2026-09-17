@@ -10,7 +10,7 @@
     android:paddingEnd="16dp"
     android:paddingTop="14dp"
     android:paddingBottom="18dp"
-    android:text="Showing the first 200 matches. Refine your query to narrow down."
+    android:text="@string/layout_showing_the_first_200_matches_refine_your_query_to_narrow_down"
     android:textColor="@color/gray_dark"
     android:textSize="11sp"
     android:textStyle="italic" />

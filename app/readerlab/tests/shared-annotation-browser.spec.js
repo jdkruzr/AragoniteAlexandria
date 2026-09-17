@@ -39,7 +39,7 @@ async function ready(page,nativeLibrary=false) {
 }
 async function browse(page) {
   await page.locator('#library').click(); await page.locator('#browseAnnotations').click();
-  await expect(page.locator('#annotationCount')).toContainText('Results');
+  await expect(page.locator('#annotationCount')).toContainText('Result');
 }
 
 test('shared annotation cards overlay, search through the owner and navigate without editing', async ({ page }) => {

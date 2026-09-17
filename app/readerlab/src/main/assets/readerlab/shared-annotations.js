@@ -1,22 +1,23 @@
+import { tr } from './reader-locale.js';
 // Repository projections are read models. Never persist these objects or infer edits from them.
 export async function loadAnnotations(rpc, token) {
   const annotations = [], seen = new Set(); let after = '', count = 0, bytes = 0, extent = 0, unavailable = 0;
   do {
     const page = await rpc('annotations', { token, after });
-    if (!Array.isArray(page?.annotations)) throw new Error('Saved Annotations Unavailable');
+    if (!Array.isArray(page?.annotations)) throw new Error(tr('reader_saved_annotations_unavailable'));
     bytes += JSON.stringify(page).length;
-    if (bytes > 1024 * 1024) throw new Error('Annotations Exceed This Renderer’s Metadata Budget');
+    if (bytes > 1024 * 1024) throw new Error(tr('reader_annotations_exceed_this_renderer_s_metadata_budget'));
     for (const row of page.annotations) {
-      if (++count > 256 || typeof row.id !== 'string' || seen.has(row.id)) throw new Error('Annotations Exceed This Renderer’s Listing Budget');
+      if (++count > 256 || typeof row.id !== 'string' || seen.has(row.id)) throw new Error(tr('reader_annotations_exceed_this_renderer_s_listing_budget'));
       seen.add(row.id);
       if (row.status !== 'READY') { if (!['DELETED', 'CANCELLED'].includes(row.status)) unavailable++; continue; }
-      if (!Number.isSafeInteger(row.width) || row.width <= 0 || row.width > 10000000 || !Number.isSafeInteger(row.height) || row.height < 0 || row.height > 10000000 || typeof row.inputHash !== 'string') throw new Error('Saved Annotation Geometry Unavailable');
+      if (!Number.isSafeInteger(row.width) || row.width <= 0 || row.width > 10000000 || !Number.isSafeInteger(row.height) || row.height < 0 || row.height > 10000000 || typeof row.inputHash !== 'string') throw new Error(tr('reader_saved_annotation_geometry_unavailable'));
       // Bound DOM pagination as well as native bitmap allocation. Never silently truncate ink.
       extent += row.height / row.width;
-      if (extent > 256) throw new Error('Annotations Exceed This Renderer’s Layout Budget');
+      if (extent > 256) throw new Error(tr('reader_annotations_exceed_this_renderer_s_layout_budget'));
       annotations.push({ ...row, strokes: [] }); // Native pixels, not an empty authoritative ink snapshot.
     }
-    if (page.next != null && (!page.annotations.length || typeof page.next !== 'string' || page.next <= after)) throw new Error('Invalid Annotation Cursor');
+    if (page.next != null && (!page.annotations.length || typeof page.next !== 'string' || page.next <= after)) throw new Error(tr('reader_invalid_annotation_cursor'));
     after = page.next;
   } while (after != null);
   return { annotations, unavailable };
@@ -42,8 +43,8 @@ export function createInkSlices(reader, rpc, current, report, refresh = () => rp
             if (!valid()) continue;
             const tile = await rpc('inkSlice', job);
             if (!valid()) continue;
-            if (!tile?.image?.startsWith('data:image/png;base64,') || !Number.isInteger(tile.width) || tile.width <= 0 || !Number.isInteger(tile.height) || tile.height <= 0) throw new Error('Invalid Ink Preview');
-            const img = element.ownerDocument.createElement('img'); img.dataset.sharedInk = ''; img.alt = 'Saved Handwriting';
+            if (!tile?.image?.startsWith('data:image/png;base64,') || !Number.isInteger(tile.width) || tile.width <= 0 || !Number.isInteger(tile.height) || tile.height <= 0) throw new Error(tr('reader_invalid_ink_preview'));
+            const img = element.ownerDocument.createElement('img'); img.dataset.sharedInk = ''; img.alt = tr('reader_saved_handwriting');
             img.src = tile.image;
             // Uniform width scaling; clip the subpixel ceil at the bottom, never stretch to fill.
             img.style.cssText = `width:100%!important;height:auto!important;top:0!important;left:0!important`;
@@ -53,7 +54,7 @@ export function createInkSlices(reader, rpc, current, report, refresh = () => rp
           } catch {
             if (valid()) {
               remove(element); element.dataset.sharedInkKey = job.key; failures.add(job.key);
-              report('Saved Ink Preview Unavailable · Reopen Book To Retry');
+              report(tr('reader_saved_ink_preview_unavailable_reopen_book_to_retry'));
             }
           }
         }
@@ -84,7 +85,7 @@ export function createInkSlices(reader, rpc, current, report, refresh = () => rp
   }
   async function settled() {
     while(running) await new Promise(resolve=>waiting.add(resolve));
-    if([...desired.values()].some(job=>failures.has(job.key))) throw new Error('Saved Ink Preview Unavailable · Retry');
+    if([...desired.values()].some(job=>failures.has(job.key))) throw new Error(tr('reader_saved_ink_preview_unavailable_retry'));
   }
   return { update, settled, clear: () => update({ slots: [] }) };
 }

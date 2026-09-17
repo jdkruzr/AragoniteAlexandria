@@ -42,6 +42,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     private data class Message(val data:String,val reply:JavaScriptReplyProxy)
     private val messages=Channel<Message>(16)
     private val books=ConcurrentHashMap<String,PreparedReaderBook>()
+    private val localeResources=ReaderLocaleResources(context)
     @Volatile private var disposed=false
     internal var rendererUnavailable=false
         private set
@@ -59,7 +60,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 require(id.matches(Regex("[0-9]{1,12}")))
                 JSONObject().put("id",id).put("result",handle(request))
             } catch(e:CancellationException) {throw e}
-            catch(e:Exception) {JSONObject().put("id",id).put("error",if(e is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException) e.message else "Reader Action Failed. Reopen To Check Saved State.")
+            catch(e:Exception) {JSONObject().put("id",id).put("error",if(e is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException) e.message else context.getString(R.string.reader_action_failed))
                 .put("code",if(e is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException) "anchor_changed" else JSONObject.NULL)}
             withContext(Dispatchers.Main) {if(!disposed) runCatching {message.reply.postMessage(response.toString())}}
         }
@@ -101,7 +102,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 if(data.length<=32768) messages.trySend(Message(data,reply))
             }
             web.loadUrl(ReaderResourcePolicy.ENTRY)
-        } else web.loadData("Shared Reader Requires A WebView With Secure Messaging","text/plain","utf-8")
+        } else web.loadData(context.getString(R.string.reader_secure_messaging_required),"text/plain","utf-8")
         library.recognitionStatus()?.let {status -> scope.launch {
             status.collect {value -> withContext(Dispatchers.Main) {
                 if(!disposed && resumed) web.evaluateJavascript("window.forestReadRecognitionChanged?.(${recognitionJson(value)})",null)
@@ -112,6 +113,8 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
         .put("revision",value.revision).put("retryable",value.retryable)
     private suspend fun handle(request:JSONObject):Any {
         return when(request.getString("action")) {
+            "localeConfig" -> localeResources.configuration()
+            "localeQuantities" -> localeResources.quantities(request.getJSONObject("samples"))
             "libraryConfig" -> openLibrary!=null
             "settingsConfig" -> JSONObject().put("enabled",openSettings!=null).put("label",context.getString(R.string.settings_title))
             "settings" -> {

@@ -22,7 +22,7 @@
             android:layout_height="match_parent"
             android:scaleType="centerCrop"
             android:background="@color/card_placeholder"
-            android:contentDescription="Notebook thumbnail" />
+            android:contentDescription="@string/layout_notebook_thumbnail" />
 
         <ImageView
             android:id="@+id/card_check"

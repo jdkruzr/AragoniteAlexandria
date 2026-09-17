@@ -141,7 +141,7 @@ test('saved shared annotations compose into the book with native tiles and width
   await page.waitForFunction(() => forestReadState().inkTiles === 1 && forestReadState().prefs.fontSize === 28);
   state = await rendered(); expect(state.width).toBeLessThanOrEqual(360); expect(state.width / state.height).toBeCloseTo(state.naturalAspect, 2);
   const actions = await page.evaluate(() => calls.map(c => c.action));
-  expect(actions.every(a => ['libraryConfig', 'settingsConfig', 'list', 'open', 'annotations', 'inkSlice', 'refresh', 'rendered', 'preferences'].includes(a))).toBe(true);
+  expect(actions.every(a => ['localeConfig', 'libraryConfig', 'settingsConfig', 'list', 'open', 'annotations', 'inkSlice', 'refresh', 'rendered', 'preferences'].includes(a))).toBe(true);
   const beforeSettings=await page.evaluate(()=>forestReadState());
   await page.locator('#appSettings').click();
   expect(await page.evaluate(()=>calls.filter(c=>c.action==='settings').length)).toBe(1);

@@ -35,7 +35,7 @@
             android:gravity="center_vertical"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
-            android:text="Library"
+            android:text="@string/layout_library"
             android:textSize="20sp"
             android:textStyle="bold"
             android:textColor="@color/black"
@@ -59,7 +59,7 @@
             android:paddingEnd="0dp"
             android:clickable="true"
             android:focusable="true"
-            android:contentDescription="Settings"
+            android:contentDescription="@string/layout_settings"
             android:background="?attr/selectableItemBackground">
             <ImageButton
                 android:layout_width="wrap_content"
@@ -74,7 +74,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Settings"
+                android:text="@string/layout_settings"
                 android:textSize="@dimen/eink_ui_caption_text"
                 android:textColor="@color/black"
                 android:maxLines="1"
@@ -93,7 +93,7 @@
             android:paddingEnd="0dp"
             android:clickable="true"
             android:focusable="true"
-            android:contentDescription="Sync now"
+            android:contentDescription="@string/layout_sync_now"
             android:background="?attr/selectableItemBackground">
             <ImageButton
                 android:layout_width="wrap_content"
@@ -109,7 +109,7 @@
                 android:id="@+id/text_library_sync_caption"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Sync"
+                android:text="@string/layout_sync"
                 android:textSize="@dimen/eink_ui_caption_text"
                 android:textColor="@color/black"
                 android:maxLines="1"
@@ -131,7 +131,7 @@
             android:paddingEnd="0dp"
             android:clickable="true"
             android:focusable="true"
-            android:contentDescription="Search"
+            android:contentDescription="@string/layout_search"
             android:background="?attr/selectableItemBackground">
             <ImageButton
                 android:layout_width="wrap_content"
@@ -146,7 +146,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Search"
+                android:text="@string/layout_search"
                 android:textSize="@dimen/eink_ui_caption_text"
                 android:textColor="@color/black"
                 android:maxLines="1"
@@ -231,7 +231,7 @@
             android:paddingEnd="8dp"
             android:clickable="true"
             android:focusable="true"
-            android:contentDescription="Up one level"
+            android:contentDescription="@string/layout_up_one_level"
             android:background="?attr/selectableItemBackground"
             android:visibility="gone">
             <ImageButton
@@ -247,7 +247,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Up"
+                android:text="@string/layout_up"
                 android:textSize="@dimen/eink_ui_caption_text"
                 android:textColor="@color/black"
                 android:maxLines="1"
@@ -277,7 +277,7 @@
             android:gravity="center"
             android:paddingStart="0dp"
             android:paddingEnd="0dp"
-            android:contentDescription="Select"
+            android:contentDescription="@string/layout_select"
             android:enabled="false"
             android:alpha="0.3">
             <ImageButton
@@ -294,7 +294,7 @@
                 android:id="@+id/text_library_select_caption"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Select"
+                android:text="@string/layout_select"
                 android:textSize="@dimen/eink_ui_caption_text"
                 android:textColor="@color/black"
                 android:maxLines="1"
@@ -310,7 +310,7 @@
             android:gravity="center"
             android:paddingStart="0dp"
             android:paddingEnd="0dp"
-            android:contentDescription="Recycle bin"
+            android:contentDescription="@string/layout_recycle_bin"
             android:enabled="false"
             android:alpha="0.3">
             <ImageButton
@@ -327,7 +327,7 @@
                 android:id="@+id/text_recycle_bin_caption"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Recycle"
+                android:text="@string/layout_recycle"
                 android:textSize="@dimen/eink_ui_caption_text"
                 android:textColor="@color/black"
                 android:maxLines="1"
@@ -345,7 +345,7 @@
             android:paddingEnd="0dp"
             android:clickable="true"
             android:focusable="true"
-            android:contentDescription="New folder"
+            android:contentDescription="@string/layout_new_folder"
             android:background="?attr/selectableItemBackground">
             <ImageButton
                 android:layout_width="wrap_content"
@@ -360,7 +360,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Folder"
+                android:text="@string/layout_folder"
                 android:textSize="@dimen/eink_ui_caption_text"
                 android:textColor="@color/black"
                 android:maxLines="1"
@@ -378,7 +378,7 @@
             android:paddingEnd="0dp"
             android:clickable="true"
             android:focusable="true"
-            android:contentDescription="New notebook"
+            android:contentDescription="@string/layout_new_notebook"
             android:background="?attr/selectableItemBackground">
             <ImageButton
                 android:layout_width="wrap_content"
@@ -393,7 +393,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Notebook"
+                android:text="@string/layout_notebook"
                 android:textSize="@dimen/eink_ui_caption_text"
                 android:textColor="@color/black"
                 android:maxLines="1"
@@ -452,7 +452,7 @@
             android:gravity="center"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            android:text="Move"
+            android:text="@string/layout_move"
             android:textColor="@color/black"
             android:textSize="@dimen/eink_ui_label_text"
             android:textStyle="bold"
@@ -467,7 +467,7 @@
             android:gravity="center"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            android:text="Export"
+            android:text="@string/layout_export"
             android:textColor="@color/black"
             android:textSize="@dimen/eink_ui_label_text"
             android:textStyle="bold"
@@ -482,7 +482,7 @@
             android:gravity="center"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            android:text="Delete"
+            android:text="@string/layout_delete"
             android:textColor="@color/black"
             android:textSize="@dimen/eink_ui_label_text"
             android:textStyle="bold"
@@ -497,7 +497,7 @@
             android:gravity="center"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            android:text="Done"
+            android:text="@string/layout_done"
             android:textColor="@color/black"
             android:textSize="@dimen/eink_ui_label_text"
             android:textStyle="bold"

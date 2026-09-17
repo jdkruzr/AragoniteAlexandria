@@ -1,3 +1,4 @@
+import { tr, plural, number, percent, configureLocale } from './reader-locale.js';
 import { Reader } from './reader.js';
 import { createPopupHost } from './popups.js';
 import { setupImageZoom } from './image-zoom.js';
@@ -21,9 +22,9 @@ let remainingProgress=false;
 const pagination=setupScreenPagination(reader,{blocked:()=>opening || !!editing || nativeLibraryOpen,
   changed:({state,progress})=>{
     $('bookProgress').disabled=!progress;
-    $('progressPages').textContent=progress?`${remainingProgress?progress.remaining:progress.page}/${progress.total}`:state==='calculating'?'Calculating…':'— / —';
-    $('progressPercent').textContent=progress?`${remainingProgress?100-progress.percent:progress.percent}% ${remainingProgress?'Rem.':'Comp.'}`:remainingProgress?'Rem.':'Comp.';
-    $('bookProgress').setAttribute('aria-label',progress?`${remainingProgress?progress.remaining:progress.page} of ${progress.total} Screen Pages ${remainingProgress?'Remaining':'Completed'}; Tap To Switch`:'Calculating Screen Pages');
+    $('progressPages').textContent=progress?tr('reader_pages_fraction',number(remainingProgress?progress.remaining:progress.page),number(progress.total)):state==='calculating'?tr('reader_calculating'):'— / —';
+    $('progressPercent').textContent=progress?tr(remainingProgress?'reader_progress_remaining':'reader_progress_completed',percent(remainingProgress?100-progress.percent:progress.percent)):tr(remainingProgress?'reader_rem':'reader_comp');
+    $('bookProgress').setAttribute('aria-label',progress?tr(remainingProgress?'reader_pages_remaining_description':'reader_pages_completed_description',number(remainingProgress?progress.remaining:progress.page),number(progress.total)):tr('reader_calculating_screen_pages'));
   }});
 $('bookProgress').onclick=()=>{remainingProgress=!remainingProgress;pagination.update();};
 window.forestReadPagination=()=>pagination.state();
@@ -33,7 +34,7 @@ reader.addEventListener('navigated',()=>{
   const key=JSON.stringify([current.book,value]);if(key===lastPosition)return;
   const token=current.token,command=crypto.randomUUID();lastPosition=key;
   positionWrites=positionWrites.then(()=>rpc('position',{token,command,value})).catch(()=>{
-    if(lastPosition===key)lastPosition='';report('Could Not Save Reading Position');
+    if(lastPosition===key)lastPosition='';report(tr('reader_could_not_save_reading_position'));
   });
 });
 // During terminal readback the native surface remains visible. Intermediate page/tile
@@ -54,11 +55,11 @@ new ResizeObserver(() => {
 reader.addEventListener('rects', ({ detail }) => { inkSlices.update(detail); reflowAfterResize(); });
 reader.addEventListener('navigationlock', reflowAfterResize);
 function rpc(action, args = {}) {
-  if (!window.ForestRead) return Promise.reject(new Error('Shared Library Bridge Unavailable'));
-  if (pending.size >= 16) return Promise.reject(new Error('Reader Is Busy'));
+  if (!window.ForestRead) return Promise.reject(new Error(tr('reader_shared_library_bridge_unavailable')));
+  if (pending.size >= 16) return Promise.reject(new Error(tr('reader_reader_is_busy')));
   const id = String(++sequence);
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error('Reader Action Timed Out')); }, 120000);
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(tr('reader_reader_action_timed_out'))); }, 120000);
     pending.set(id, { resolve, reject, timer });
     ForestRead.postMessage(JSON.stringify({ id, action, ...args }));
   });
@@ -69,6 +70,7 @@ if (window.ForestRead) ForestRead.onmessage = ({ data }) => {
   clearTimeout(request.timer); pending.delete(message.id);
   message.error ? request.reject(Object.assign(new Error(message.error), { code: message.code })) : request.resolve(message.result);
 };
+await configureLocale(rpc);
 const popups = createPopupHost({ onChange: () => { reader.highlightMenuOpen = nativeLibraryOpen || !!document.querySelector('dialog[open]'); reflowAfterResize(); void toolsUI?.popupChanged(); } });
 for (const [dialog, closeButton] of [['shelves', 'closeShelves'], ['settings', 'closeSettings']]) popups.register($(dialog), { closeButton: $(closeButton) });
 setupImageZoom(reader, { native: () => rpc('refresh').catch(() => {}), syncMenuInput: () => {} });
@@ -77,13 +79,13 @@ async function shelves(after = null) {
   $('browseAnnotations').hidden = !current;
   const page = await rpc('list', { after });
   if (!after) $('bookRows').replaceChildren();
-  if (!page.books.length && !after) $('bookRows').append(text('p', 'No Books Yet. Import An EPUB Or MOBI To Begin.'));
+  if (!page.books.length && !after) $('bookRows').append(text('p', tr('reader_no_books_yet_import_an_epub_or_mobi_to_begin')));
   for (const book of page.books) {
-    const row = text('button', `${book.title}${book.ready ? '' : ' · Content Pending'}`);
+    const row = text('button', book.ready ? book.title : tr('reader_content_pending',book.title));
     row.className = 'contentsEntry'; row.disabled = !book.ready; row.dataset.book = book.id;
     row.onclick = run(() => open(book.id)); $('bookRows').append(row);
   }
-  if (page.next) { const more = text('button', 'Show More'); more.onclick = run(async () => { more.remove(); await shelves(page.next); }); $('bookRows').append(more); }
+  if (page.next) { const more = text('button', tr('reader_show_more')); more.onclick = run(async () => { more.remove(); await shelves(page.next); }); $('bookRows').append(more); }
   return page.editing || page.resumeBook;
 }
 async function open(book) {
@@ -97,7 +99,7 @@ async function open(book) {
       const frozen = { ...prepared.editing.metadata, strokes: [] };
       saved.annotations = saved.annotations.filter(a => a.id !== frozen.id); saved.annotations.push(frozen);
     }
-    const response = await fetch(prepared.url); if (!response.ok) throw new Error('Book Content Unavailable');
+    const response = await fetch(prepared.url); if (!response.ok) throw new Error(tr('reader_book_content_unavailable'));
     const file = new File([await response.blob()], prepared.title, { type: prepared.mediaType });
     popups.close($('shelves')); reader.highlightMenuOpen = false;
     await reader.open(file, { annotations: saved.annotations, prefs: { ...defaults, ...prepared.preferences }, location:prepared.location }, { hash: book });
@@ -105,7 +107,7 @@ async function open(book) {
     const old = current; current = prepared; prepared = null;
     $('title').textContent = current.title;
     if (old) await rpc('release', { token: old.token });
-    report(saved.unavailable ? `${saved.unavailable} Annotations Pending Or Unsupported · Stored Data Preserved` : 'Shared Library · Saved Annotations Loaded');
+    report(saved.unavailable ? plural('reader_unavailable_annotations',saved.unavailable) : tr('reader_shared_library_saved_annotations_loaded'));
     reader.reportRects();
     await rpc('rendered', { book });
     if (current.editing) {
@@ -136,10 +138,10 @@ window.forestReadLibraryClosed = () => {
 window.forestReadLibraryTitle = (book,title) => {if(current?.book===book && typeof title==='string') {current.title=title;$('title').textContent=title;}};
 window.forestReadLibraryOpen = async (book,annotations=false) => {
   try {
-    if(editing || opening || selectionUI.pending || reader.selection || annotationNavigation) throw new Error('Finish The Current Action First');
+    if(editing || opening || selectionUI.pending || reader.selection || annotationNavigation) throw new Error(tr('reader_finish_the_current_action_first'));
     nativeLibraryOpen=false;reader.highlightMenuOpen=false;
     if(current?.book!==book) await open(book);
-    if(current?.book!==book) throw new Error('Book Could Not Be Opened');
+    if(current?.book!==book) throw new Error(tr('reader_book_could_not_be_opened'));
     await inkSlices.settled();
     if(annotations) $('browseAnnotations').click();
     await rpc('libraryOpened',{ok:true});
@@ -148,9 +150,9 @@ window.forestReadLibraryOpen = async (book,annotations=false) => {
   }
 };
 $('import').onclick = run(async () => { if(!editing) await rpc('import'); });
-window.forestReadImported = run(async () => { await shelves(); report('Book Imported Into Shared Library'); });
+window.forestReadImported = run(async () => { await shelves(); report(tr('reader_book_imported_into_shared_library')); });
 $('prev').onclick = run(() => reader.turn(-1)); $('next').onclick = run(() => reader.turn(1));
-reader.addEventListener('page', ({ detail }) => { $('page').textContent = `Ch. ${detail.index + 1}`; refreshReading().catch(() => {}); });
+reader.addEventListener('page', ({ detail }) => { $('page').textContent = tr('reader_chapter_short',number(detail.index + 1)); refreshReading().catch(() => {}); });
 reader.addEventListener('error', ({ detail }) => report(detail.message));
 const selectionUI = setupSharedSelection(reader, $, { rpc, current: () => current, editing: () => editing, beginEdit, report, popups, settled: () => inkSlices.settled() });
 toolsUI = setupEditorTools(reader, $, { rpc, current: () => current, getEdit: () => editing, attachEdit, report, popups });
@@ -163,7 +165,7 @@ const annotationBrowser = setupSharedAnnotationBrowser($, { rpc, current: () => 
     try {
       const saved = await loadAnnotations(rpc, current.token);
       const a = saved.annotations.find(a => a.id === id);
-      if (!a || !Number.isInteger(a.anchor?.section) || !reader.book.sections[a.anchor.section]) throw new Error('Annotation Unavailable · Stored Data Preserved');
+      if (!a || !Number.isInteger(a.anchor?.section) || !reader.book.sections[a.anchor.section]) throw new Error(tr('reader_annotation_unavailable_stored_data_preserved'));
       reader.annotations = saved.annotations;
       // Host-owned navigation holds the input lock across fresh readback, chapter load and tiles.
       await reader.pageTurn;
@@ -171,11 +173,11 @@ const annotationBrowser = setupSharedAnnotationBrowser($, { rpc, current: () => 
       await reader.reflow(a.height > 0 ? { section: a.anchor.section, annotation: a.id, canvasY: 0 }
         : { section: a.anchor.section, offset: a.anchor.start });
       await inkSlices.settled();
-      report(reader.anchorState(a).status === 'unresolved' ? 'Passage Could Not Be Located · Stored Annotation Preserved' : 'Annotation · Tap The Highlight Or Writing To Edit');
+      report(reader.anchorState(a).status === 'unresolved' ? tr('reader_passage_could_not_be_located_stored_annotation_preserved') : tr('reader_annotation_tap_the_highlight_or_writing_to_edit'));
     } finally {
       reader.highlightMenuOpen = false; annotationNavigation = false;
       for (const key of ['library', 'contents', 'reading', 'prev', 'next', 'appSettings']) $(key).disabled = false;
-      await rpc('refresh').catch(() => report('Refresh Unavailable'));
+      await rpc('refresh').catch(() => report(tr('reader_refresh_unavailable')));
     }
   },
 });
@@ -192,28 +194,28 @@ function visibleSlot(annotation) {
 async function beginEdit({annotation,slot}) {
   if(editing || !current) return;
   slot ??= visibleSlot(annotation);
-  if(!slot) throw new Error('Tap A Visible Writing Region To Edit');
+  if(!slot) throw new Error(tr('reader_tap_a_visible_writing_region_to_edit'));
   editing = { annotation, slot, command: crypto.randomUUID(), attached:false, ending:null };
   reader.setEditing(annotation.id); editChrome(true); $('retryInk').hidden=true;
   try {await attachEdit();} catch(error) {$('retryInk').hidden=false;report(error.message);}
 }
 async function attachEdit() {
   const edit=editing; if(!edit) return;
-  report('Opening Writing Region…');
+  report(tr('reader_opening_writing_region'));
   await toolsUI.load();
   edit.slot=visibleSlot(edit.annotation) ?? edit.slot;
   await rpc('editBegin',{token:current.token,annotation:edit.annotation.id,inputHash:edit.annotation.inputHash,
     command:edit.command,slot:edit.slot,viewportWidth:innerWidth,viewportHeight:innerHeight});
   if(editing!==edit) return;
-  edit.attached=true;report(`Writing · ${toolsUI.label()} · Saves After Each Stroke`);
+  edit.attached=true;report(tr('reader_writing_with_tool',toolsUI.label()));
 }
 window.forestReadEditStatus = state => {
   if(!editing || state.token!==current?.token || state.annotation!==editing.annotation.id) return;
   $('retryInk').hidden=!state.failed;
-  report(state.failed ? 'Ink Not Saved Yet · Retry' : editing.warning ?? (state.pending ? `Saving In Order · ${state.pending} Queued` : `Ink Saved In Shared Library · ${toolsUI.label()}`));
+  report(state.failed ? tr('reader_ink_not_saved_yet_retry') : editing.warning ?? (state.pending ? plural('reader_queued_saves',state.pending) : tr('reader_saved_with_tool',toolsUI.label())));
 };
 window.forestReadEditUnavailable = message => { if(editing) {editing.warning=message;report(message);} };
-window.forestReadEditViewportChanged = () => window.forestReadEditUnavailable('Screen Size Changed · Finish Or Cancel Before Continuing');
+window.forestReadEditViewportChanged = () => window.forestReadEditUnavailable(tr('reader_screen_size_changed_finish_or_cancel_before_continuing'));
 async function finishEdit(cancel) {
   if(!editing) return;
   if(editing.ending!=null && editing.ending!==cancel) return;
@@ -229,7 +231,7 @@ async function finishEdit(cancel) {
     await inkSlices.settled();
     if(!editing.detached) {await rpc('editDetach',{token:current.token});editing.detached=true;}
     editing=null;toolsUI.reset();editChrome(false);reader.reportRects();reflowAfterResize();
-    report(cancel ? 'Edit Cancelled · Earlier Ink Preserved' : 'Writing Saved'); await rpc('refresh');
+    report(cancel ? tr('reader_edit_cancelled_earlier_ink_preserved') : tr('reader_writing_saved')); await rpc('refresh');
   } catch(error) { if(editing) reader.setEditing(editing.annotation.id);$('retryInk').hidden=false;report(error.message); }
 }
 $('finishInk').onclick=run(()=>finishEdit(false));$('cancelInk').onclick=run(()=>finishEdit(true));
@@ -259,12 +261,12 @@ async function openNavigation(tab) {
   const rows = [];
   function visit(items, depth = 0) { for (const item of items ?? []) { rows.push({ ...item, depth }); visit(item.subitems, depth + 1); } }
   visit(book.toc);
-  if (!rows.length) book.sections.forEach((_, index) => rows.push({ label: `Chapter ${index + 1}`, target: { index }, depth: 0 }));
+  if (!rows.length) book.sections.forEach((_, index) => rows.push({ label: tr('reader_chapter',number(index + 1)), target: { index }, depth: 0 }));
   for (const item of rows.slice(0, 1000)) {
     let target = item.target;
     try { if (!target && item.href != null && !book.isExternal?.(item.href)) target = await book.resolveHref(item.href); } catch { /* Keep malformed entries visible as headings. */ }
     if(generation!==navigationGeneration || book!==reader.book || !$('chapters').open) return;
-    const row = text(target ? 'button' : 'h3', item.label || 'Untitled Section'); row.className = target ? 'contentsEntry' : 'contentsGroup';
+    const row = text(target ? 'button' : 'h3', item.label || tr('reader_untitled_section')); row.className = target ? 'contentsEntry' : 'contentsGroup';
     row.style.paddingInlineStart = `${10 + Math.min(item.depth, 5) * 14}px`;
     if (target) row.onclick = run(async () => { popups.close($('chapters')); await reader.navigateResolved(target); });
     $('chapterRows').append(row);
@@ -286,9 +288,9 @@ $('reading').onclick = () => { if (!current || opening || editing) return; for (
 $('apply').onclick = run(async () => {
   if (!current || editing) return;
   const prefs = { version: 1 };
-  for (const [key, [min, max]] of Object.entries(settings)) { const value = Number($(key).value); if (!Number.isFinite(value) || value < min || value > max) throw new Error('Reading Setting Out Of Range'); prefs[key] = value; }
+  for (const [key, [min, max]] of Object.entries(settings)) { const value = Number($(key).value); if (!Number.isFinite(value) || value < min || value > max) throw new Error(tr('reader_reading_setting_out_of_range')); prefs[key] = value; }
   await rpc('preferences', { book: current.book, value: prefs });
-  popups.close($('settings')); await reader.setPreferences(prefs); report('Reading Settings Applied');
+  popups.close($('settings')); await reader.setPreferences(prefs); report(tr('reader_reading_settings_applied'));
 });
 $('refresh').onclick = run(async () => { popups.close($('settings')); await rpc('refresh'); });
 window.forestReadSettingsReturned = run(async () => {
@@ -310,7 +312,7 @@ let resumeError;
 if(resumeBook) {try {await open(resumeBook);} catch(error) {resumeError=error;}}
 if(!resumeBook || resumeError) {
   if(nativeLibrary) await $('library').onclick();else popups.open($('shelves'), { anchor: $('library') });
-  report(resumeError ? 'Previous Book Could Not Be Opened · Stored Data Preserved' : 'Shared Library Ready');
+  report(resumeError ? tr('reader_previous_book_could_not_be_opened_stored_data_preserved') : tr('reader_shared_library_ready'));
 }
 // Do not advertise readiness while startup can still open a shelf over a requested book.
 window.forestReadOpen = open;

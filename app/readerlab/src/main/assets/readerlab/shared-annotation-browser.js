@@ -1,3 +1,4 @@
+import { tr, plural, number } from './reader-locale.js';
 // A transient view of the native owner's read-only search pages. No browser database.
 export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigate, report }) {
   const active = () => $('chapters').open && !$('annotationBrowser').hidden;
@@ -19,18 +20,20 @@ export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigat
   };
   const valid = s => state === s && s.generation === generation && active() && current()?.token === s.token;
   function count(s, searching = false) {
-    $('annotationCount').textContent = `${searching ? 'Searching · ' : ''}${s.matches} Results · ${s.scanned} Checked` +
-      (s.unavailable ? ` · ${s.unavailable} Could Not Be Searched` : '');
+    let message = tr('reader_search_counts',plural('reader_search_results',s.matches),plural('reader_search_checked',s.scanned));
+    if(searching) message=tr('reader_searching_counts',message);
+    if(s.unavailable) message=tr('reader_status_detail',message,plural('reader_search_unavailable',s.unavailable));
+    $('annotationCount').textContent = message;
   }
   function append(row) {
     const a = row.annotation, note = a.height > 0;
     const article = text('article', '', 'annotationEntry'); article.dataset.annotationId = a.id;
     const jump = text('button', '', 'annotationJump');
-    jump.append(text('strong', row.recognized || (note ? row.recognitionAvailable ? 'No Recognized Words' : 'No Recognized Text Yet' : 'Highlight'), 'annotationText'));
+    jump.append(text('strong', row.recognized || (note ? row.recognitionAvailable ? tr('reader_no_recognized_words') : tr('reader_no_recognized_text_yet') : tr('reader_highlight')), 'annotationText'));
     if (a.anchor?.quote) jump.append(text('span', a.anchor.quote, 'annotationQuote'));
-    jump.append(text('small', `Chapter ${(a.anchor?.section ?? 0) + 1} · ${note ? 'Handwritten Note' : 'Highlight'}`));
-    if (row.recognitionTruncated) jump.append(text('small', 'Text Preview Shortened · Full Text Searched'));
-    jump.title = 'Go To Annotation';
+    jump.append(text('small', tr('reader_annotation_location',number((a.anchor?.section ?? 0) + 1),tr(note?'reader_handwritten_note':'reader_highlight'))));
+    if (row.recognitionTruncated) jump.append(text('small', tr('reader_text_preview_shortened_full_text_searched')));
+    jump.title = tr('reader_go_to_annotation');
     jump.onclick = async () => {
       if (blocked()) return;
       jump.disabled = true;
@@ -52,15 +55,15 @@ export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigat
             page.scanned < 0 || page.scanned > 16 || !Number.isInteger(page.unavailable) || page.unavailable < 0 ||
             page.unavailable + page.entries.length > page.scanned ||
             (page.next != null && (typeof page.next !== 'string' || page.next <= (s.after ?? '') || !page.scanned))) {
-          throw new Error('Annotation Search Returned An Invalid Page');
+          throw new Error(tr('reader_annotation_search_returned_an_invalid_page'));
         }
         if (s.scanned + page.scanned > 4096 || s.bytes + JSON.stringify(page).length > 2 * 1024 * 1024) {
-          throw new Error('Search Limit Reached · Narrow The Search');
+          throw new Error(tr('reader_search_limit_reached_narrow_the_search'));
         }
         const ids = new Set();
         for (const row of page.entries) {
           if (typeof row.annotation?.id !== 'string' || typeof row.recognized !== 'string' ||
-              s.seen.has(row.annotation.id) || ids.has(row.annotation.id)) throw new Error('Annotation Search Returned A Duplicate Or Invalid Result');
+              s.seen.has(row.annotation.id) || ids.has(row.annotation.id)) throw new Error(tr('reader_annotation_search_returned_a_duplicate_or_invalid_result'));
           ids.add(row.annotation.id);
         }
         s.bytes += JSON.stringify(page).length;
@@ -74,12 +77,12 @@ export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigat
       } while (valid(s) && s.after != null && added < 64);
       if (!valid(s)) return;
       count(s);
-      if (!s.matches) $('annotationRows').append(text('p', s.unavailable ? 'Some Annotations Are Unavailable · Search Is Incomplete' : s.filters.query ? 'No Matches' : 'No Annotations Yet', 'listEmpty'));
-      $('moreAnnotations').textContent = 'Show More'; $('moreAnnotations').hidden = s.after == null;
+      if (!s.matches) $('annotationRows').append(text('p', s.unavailable ? tr('reader_some_annotations_are_unavailable_search_is_incomplete') : s.filters.query ? tr('reader_no_matches') : tr('reader_no_annotations_yet'), 'listEmpty'));
+      $('moreAnnotations').textContent = tr('reader_show_more'); $('moreAnnotations').hidden = s.after == null;
     } catch (error) {
       if (valid(s)) {
-        count(s); $('annotationCount').textContent += ` · ${error.message}`;
-        $('moreAnnotations').textContent = 'Retry Search'; $('moreAnnotations').hidden = false;
+        count(s); $('annotationCount').textContent = tr('reader_status_detail',$('annotationCount').textContent,error.message);
+        $('moreAnnotations').textContent = tr('reader_retry_search'); $('moreAnnotations').hidden = false;
       }
     } finally { s.running = false; }
   }

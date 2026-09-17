@@ -3,9 +3,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { generateFixtures } from './fixtures.mjs';
+import { generateReaderResources } from './reader-resources.mjs';
 
 export const commit = '78914aef4466eb960965702401634c2cb348e9b1';
 const root = new URL('../build/generated/readerAssets/readerlab/', import.meta.url);
+await generateReaderResources(root);
 const files = ['LICENSE', 'README.md', 'view.js', 'paginator.js', 'epub.js', 'epubcfi.js',
   'mobi.js', 'progress.js', 'overlayer.js', 'text-walker.js', 'uri-template.js',
   'vendor/zip.js', 'vendor/fflate.js'];

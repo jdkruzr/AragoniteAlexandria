@@ -12,6 +12,7 @@ android {
     buildTypes {
         create("qualification") {
             initWith(getByName("debug"))
+            isPseudoLocalesEnabled = true
             applicationIdSuffix = ".qualification"
             matchingFallbacks += "debug"
         }
@@ -70,9 +71,9 @@ val prepareSharedReaderAssets by tasks.registering(Sync::class) {
     from("../readerlab/src/main/assets") {
         include("readerlab/shared-reader.*","readerlab/shared-annotations.js","readerlab/shared-annotation-browser.js","readerlab/shared-selection.js","readerlab/selection-ui.js","readerlab/selection-handles.css","readerlab/icons.js","readerlab/penu.js","readerlab/shared-tools.js","readerlab/screen-pagination.js","readerlab/reader.js","readerlab/anchors.js","readerlab/image-zoom.js",
             "readerlab/book-images.js","readerlab/book-runtime.js","readerlab/decompression.js","readerlab/popups.js",
-            "readerlab/menu-tokens.css","readerlab/lab.css")
+            "readerlab/menu-tokens.css","readerlab/lab.css","readerlab/reader-locale.js")
     }
-    from("../readerlab/build/generated/readerAssets") {include("readerlab/vendor/**")}
+    from("../readerlab/build/generated/readerAssets") {include("readerlab/vendor/**","readerlab/reader-strings.js","readerlab/reader-strings.json")}
 }
 tasks.matching {it.name=="preQualificationBuild"}.configureEach {dependsOn(prepareSharedReaderAssets)}
 

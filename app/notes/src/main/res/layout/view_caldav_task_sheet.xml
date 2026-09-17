@@ -30,7 +30,7 @@
             android:id="@+id/btn_caldav_cancel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Cancel"
+            android:text="@string/layout_cancel"
             android:textColor="@color/black"
             android:textSize="18sp"
             android:padding="8dp" />
@@ -40,7 +40,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="Create task"
+            android:text="@string/layout_create_task"
             android:textColor="@color/black"
             android:textSize="18sp"
             android:textStyle="bold" />
@@ -49,7 +49,7 @@
             android:id="@+id/btn_caldav_send"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Send"
+            android:text="@string/layout_send"
             android:textColor="@color/black"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -76,12 +76,12 @@
             android:paddingTop="20dp"
             android:paddingBottom="32dp">
 
-            <TextView style="@style/SettingsLabel" android:text="Summary" />
+            <TextView style="@style/SettingsLabel" android:text="@string/layout_summary" />
 
             <EditText
                 android:id="@+id/input_caldav_summary"
                 style="@style/SettingsInput"
-                android:hint="Task title"
+                android:hint="@string/layout_task_title"
                 android:inputType="textCapSentences"
                 android:singleLine="true"
                 android:textColor="@color/black"
@@ -89,7 +89,7 @@
 
             <TextView
                 style="@style/SettingsLabel"
-                android:text="Due date"
+                android:text="@string/layout_due_date"
                 android:paddingTop="16dp" />
 
             <!-- Five chips: None (default) / Today / Tomorrow / +1 week / Pick… The
@@ -102,27 +102,27 @@
                 <TextView
                     android:id="@+id/chip_due_none"
                     style="@style/CalDavDueChip"
-                    android:text="None" />
+                    android:text="@string/layout_none" />
 
                 <TextView
                     android:id="@+id/chip_due_today"
                     style="@style/CalDavDueChip"
-                    android:text="Today" />
+                    android:text="@string/layout_today" />
 
                 <TextView
                     android:id="@+id/chip_due_tomorrow"
                     style="@style/CalDavDueChip"
-                    android:text="Tomorrow" />
+                    android:text="@string/layout_tomorrow" />
 
                 <TextView
                     android:id="@+id/chip_due_plus_week"
                     style="@style/CalDavDueChip"
-                    android:text="+1 week" />
+                    android:text="@string/layout__1_week" />
 
                 <TextView
                     android:id="@+id/chip_due_pick"
                     style="@style/CalDavDueChip"
-                    android:text="Pick…" />
+                    android:text="@string/layout_pick" />
             </LinearLayout>
 
             <TextView
@@ -135,13 +135,13 @@
 
             <TextView
                 style="@style/SettingsLabel"
-                android:text="Note (optional)"
+                android:text="@string/layout_note_optional"
                 android:paddingTop="16dp" />
 
             <EditText
                 android:id="@+id/input_caldav_note"
                 style="@style/SettingsInput"
-                android:hint="Extra details"
+                android:hint="@string/layout_extra_details"
                 android:inputType="textMultiLine|textCapSentences"
                 android:minLines="2"
                 android:maxLines="6"
@@ -155,7 +155,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="Attach page image"
+                android:text="@string/layout_attach_page_image"
                 android:textColor="@color/black"
                 android:textSize="16sp" />
         </LinearLayout>
