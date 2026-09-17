@@ -59,11 +59,13 @@ class MixedSyncStoreTest {
         val requests=mutableListOf<SyncRequest>()
         var block:suspend ()->Unit={}
         var incoming:List<WireOp> = emptyList()
+        var hasMore=false
+        var cursor=42L
         override suspend fun capabilities()=discovery
         override suspend fun post(request:SyncRequest):SyncOutcome=error("No legacy post")
         override suspend fun postBounded(request:SyncRequest,limits:RowLimits):SyncOutcome {
             requests+=request;block()
-            return SyncOutcome.Ok(SyncResponse(acceptedThrough=request.ops.maxOfOrNull {it.opSeq} ?: 0,cursor=42,ops=incoming))
+            return SyncOutcome.Ok(SyncResponse(acceptedThrough=request.ops.maxOfOrNull {it.opSeq} ?: 0,cursor=cursor,ops=incoming,hasMore=hasMore))
         }
     }
     @Test fun openingStatusDoesNotEnrollActivateOrWriteAndTracksTheSameOwner()=runBlocking<Unit> {
@@ -223,6 +225,95 @@ class MixedSyncStoreTest {
             assertTrue(t.requests.last().ops.isEmpty());assertTrue(sql(file,"SELECT * FROM rhizome_outbox").isEmpty())
         } finally {next.shutdown()}
     }
+    @Test fun populatedLibraryJoinMergesAcrossInterruptedPullWithoutReauthoringServerRows()=runBlocking<Unit> {
+        val file=File(temp.root,"populated-join.db")
+        val remoteFile=File(temp.root,"populated-server.db")
+        var local=open(file);val remote=open(remoteFile)
+        val serverTransport=Transport();val joinTransport=Transport()
+        val localInk=Stroke(points=listOf(StrokePoint(11,12,500,0)))
+        val serverInk=Stroke(points=listOf(StrokePoint(21,22,600,0)))
+        try {
+            local.save(localInk);remote.save(serverInk)
+            val localBook=publish(local,"local-only-book".toByteArray())
+            val sharedBook=publish(local,"same-book-on-both".toByteArray())
+            publish(remote,"same-book-on-both".toByteArray())
+            val serverBook=publish(remote,"server-only-book".toByteArray())
+            val identity=local.readerIdentity()
+            val localHistory=sql(file,"SELECT * FROM rhizome_outbox ORDER BY op_seq")
+
+            // Obtain real writer/reader envelopes from another application owner.
+            enroll(remote)
+            val producer=remote.mixedSyncForQualification({_,_->serverTransport})
+            repeat(3) {producer.exchange(server,"author")}
+            val serverOps=serverTransport.requests.flatMap {it.ops}
+            assertTrue(serverOps.any {it.pk==serverInk.id})
+            val pages=serverOps.chunked(2);assertTrue(pages.size>1)
+
+            enroll(local)
+            // Enrollment authorizes the device; it neither exchanges nor replaces content.
+            assertEquals(localHistory,sql(file,"SELECT * FROM rhizome_outbox ORDER BY op_seq"))
+            assertTrue(joinTransport.requests.isEmpty())
+            joinTransport.incoming=pages.first();joinTransport.hasMore=true;joinTransport.cursor=1
+            local.mixedSyncForQualification({_,_->joinTransport}).exchange(server,"author")
+            assertTrue(joinTransport.requests.single().ops.isEmpty())
+            assertFalse(local.syncHistorySnapshot().initialPullComplete)
+            assertEquals(localHistory,sql(file,"SELECT * FROM rhizome_outbox ORDER BY op_seq"))
+
+            // Restart during the initial pull, then keep writing before it finishes.
+            local.shutdown();local=open(file)
+            assertEquals(identity,local.readerIdentity())
+            val duringJoin=Stroke(points=listOf(StrokePoint(31,32,700,0)))
+            local.save(duringJoin);local.readerIdentity()
+            val offlineHistory=sql(file,"SELECT * FROM rhizome_outbox ORDER BY op_seq")
+            val consumer=local.mixedSyncForQualification({_,_->joinTransport})
+            for(index in 1 until pages.size) {
+                joinTransport.incoming=pages[index]
+                joinTransport.cursor=(index+1).toLong()
+                joinTransport.hasMore=index<pages.lastIndex
+                consumer.exchange(server,"author")
+                assertTrue(joinTransport.requests.last().ops.isEmpty())
+            }
+            assertEquals(1L,joinTransport.requests[1].cursor)
+            assertTrue(local.syncHistorySnapshot().initialPullComplete)
+            // Join may append previously untracked notebook/page rows, not rewrite queued edits.
+            assertEquals(offlineHistory,sql(file,"SELECT * FROM rhizome_outbox ORDER BY op_seq LIMIT ${offlineHistory.size}"))
+            assertEquals(setOf(localInk.id,serverInk.id,duringJoin.id),
+                sql(file,"SELECT id FROM stroke").map {it.single()}.toSet())
+            // Reader receipts materialize off the sync path, through the foreground worker.
+            local.resumeReaderWork()
+            withTimeout(5000) {while(sql(file,"SELECT id FROM reader_book").size!=3) delay(10)}
+            assertEquals(setOf(localBook.id,sharedBook.id,serverBook.id),
+                sql(file,"SELECT id FROM reader_book").map {it.single()}.toSet())
+            assertEquals(2,sql(file,"SELECT id FROM notebook").size)
+
+            joinTransport.incoming=emptyList()
+            repeat(3) {consumer.exchange(server,"author")}
+            val uploads=joinTransport.requests.flatMap {it.ops}
+            assertTrue(uploads.any {it.pk==localInk.id})
+            assertTrue(uploads.any {it.pk==duringJoin.id})
+            assertTrue(uploads.any {it.pk==localBook.id})
+            assertTrue(uploads.none {it.pk==serverInk.id || it.pk==serverBook.id})
+            val remoteOnlyKeys=serverOps.filter {it.pk!=sharedBook.id}.map {it.table to it.pk}.toSet()
+            assertTrue(uploads.none {(it.table to it.pk) in remoteOnlyKeys})
+            assertTrue(uploads.all {it.siteId==identity.second})
+            assertTrue(sql(file,"SELECT * FROM rhizome_outbox").isEmpty())
+
+            // Deliver the uploaded local content back to the other owner: both converge.
+            serverTransport.incoming=uploads
+            producer.exchange(server,"author")
+            remote.resumeReaderWork()
+            withTimeout(5000) {while(sql(remoteFile,"SELECT id FROM reader_book").size!=3) delay(10)}
+            for(table in listOf("notebook","page","stroke","reader_book")) {
+                assertEquals(sql(file,"SELECT id FROM $table ORDER BY id"),
+                    sql(remoteFile,"SELECT id FROM $table ORDER BY id"))
+            }
+            local.shutdown();local=open(file)
+            local.mixedSyncForQualification({_,_->joinTransport}).exchange(server,"author")
+            assertTrue(joinTransport.requests.last().ops.isEmpty())
+            assertEquals(identity,local.readerIdentity())
+        } finally {local.shutdown();remote.shutdown()}
+    }
+
     @Test fun networkWaitDoesNotBlockInkAndShutdownDiscardsLateResponse()=runBlocking<Unit> {
         val file=File(temp.root,"close.db");val s=open(file);val t=Transport();enroll(s)
         val entered=CompletableDeferred<Unit>();val release=CompletableDeferred<Unit>()

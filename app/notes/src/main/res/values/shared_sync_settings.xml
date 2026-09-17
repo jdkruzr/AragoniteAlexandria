@@ -7,12 +7,12 @@
     <string name="sync_setup_title">Connect This Device</string>
     <string name="sync_setup_extra_title">Additional Sync Triggers</string>
     <string name="sync_setup_extra">The old Sync On Close option still needs a shared-library policy. Saved edits already wake the shared worker; the interval above checks for remote changes.</string>
-    <string name="sync_setup_description">Connect this device to your Alexandria Server. Connecting does not upload your library. Enable Sync separately when you are ready. Use the server base URL, not its /sync/v1 endpoint.</string>
+    <string name="sync_setup_description">Connect this device to your Alexandria Server. Connecting alone does not transfer content. When you enable sync, server content is downloaded first, then local content is uploaded to combine your books and notebooks. Neither whole library is replaced. Use the server base URL, not its /sync/v1 endpoint.</string>
     <string name="sync_setup_server">HTTPS Server URL</string>
     <string name="sync_setup_account">Server Username</string>
     <string name="sync_setup_password">Server Password (Not Saved)</string>
     <string name="sync_setup_connect">Connect Device</string>
-    <string name="sync_setup_bound">The first connection attempt fixes this library’s server and username. Retries reuse the same device identity. Changing servers requires recovery; connecting does not adopt an existing server library.</string>
+    <string name="sync_setup_bound">The first connection attempt fixes this library’s server and username. Retries reuse the same device identity. Changing servers requires recovery. Reconnecting after a backup restore is separate and requires explicit confirmation before replacing the shared library.</string>
     <string name="sync_setup_enable">Enable Sync</string>
     <string name="sync_setup_minutes">Check Other Devices Every (Minutes)</string>
     <string name="sync_setup_schedule">While the app is open, saved edits already queue sync automatically. This interval also checks for changes from other devices. 0 disables periodic checks; 1–1440 minutes is supported. Sync pauses when the app is not in the foreground. Disabling sync keeps local data and queued changes.</string>

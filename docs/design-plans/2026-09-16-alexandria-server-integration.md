@@ -7,6 +7,39 @@ One author, multiple devices. No new administrator role or backup wizard. All
 destructive qualification uses isolated databases, not the live server or tablet
 library. Default production routes remain unchanged until the full host is qualified.
 
+## Ordinary enrollment merges; restore replaces
+
+Confirmed 2026-09-17: keep ForestNote's ordinary join behavior. Do not add a
+choose-which-library-wins prompt or invoke publication/adoption during normal join.
+
+- Connecting authorizes this device only. Sync stays separately opt-in.
+- Enabling sync completes the initial, potentially paginated server pull before
+  uploading pending local content. A failed/interrupted pull resumes from its
+  durable cursor without uploading early or replacing either library.
+- Keep existing local operation identities/versions. Capture only genuinely
+  untracked local rows after pulling; never re-author downloaded rows as local work.
+  Edits made while joining remain queued. Discard only an untouched starter notebook
+  when real server notebook content arrives.
+- Books, notebooks and annotations share the existing Rhizome merge rules. Same
+  row IDs converge under those rules; matching display names are not identities.
+  Importing identical book bytes uses the same content-addressed book ID.
+- Deliberate backup restore remains the separate, explicitly confirmed authoritative
+  replacement flow. Ordinary merge must not bypass the restored-library fence.
+
+The current mixed coordinator and repository already implement this ordering; reuse
+them in production integration rather than introducing another merge engine.
+Sync Settings now explains it. `MixedSyncStoreTest` adds a populated-device/populated-
+server regression covering a paginated pull interrupted by owner restart, new ink
+during joining, shared book deduplication, bidirectional content convergence and no
+re-authoring of downloaded rows. Existing restore/recovery tests retain their
+separate destructive-operation boundaries.
+
+Verification: `:app:notes:testDebugUnitTest` passes all 531 tests across 80 suites,
+with zero skips; `:app:notes:assembleQualification` passes. Log:
+`~/.cache/alexandria-merge-join-verified.log`. The new regression uses real local
+SQLite owners and an in-process transport fixture, not a live-server join. No
+device install or production route change was needed for this policy checkpoint.
+
 ## First prerequisite: complete worker shutdown
 
 Implemented in `UltraBridge/internal/source/forestnote`: source-owned auxiliary work
