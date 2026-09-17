@@ -478,6 +478,15 @@ the headless result does not activate production integration.
    also cover reading-order annotations, screen-sized whole-book progress, reading-position
    save/resume, count-row view controls and long-press multi-selection. Production routes
    remain unchanged; no user provider choice is silently activated.
+   **Shared server host/admission checkpoint, 2026-09-16:**
+   [production-host progress](2026-09-16-alexandria-server-integration.md#shared-host-and-admission-checkpoint)
+   extracts the enrolled host out of assetlab, shares normal/restore request admission,
+   recreates projection/search workers, and prevents late shutdown resurrection.
+   Manual writer mutations join the source lifetime. Transactional derived cleanup,
+   post-commit cache invalidation and global embedding-backfill admission are qualified
+   with isolated data, including rollback and unrelated-source preservation. Production
+   source capability, complete worker/cache assembly and executable route cutover remain
+   open; no live route or deployment changes are implied.
 4. Deploy in the agreed order only after those gates: backed-up UB first, verify legacy notes,
    then signed in-place FN builds and cross-device testing. The live service was not inspected here.
 

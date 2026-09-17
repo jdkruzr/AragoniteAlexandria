@@ -27,19 +27,68 @@ This is a prerequisite, **not** a production restore endpoint or a safe mid-requ
 replacement boundary by itself. Source Stop must still be combined with admission
 control and new worker instances before publication can be enabled.
 
+## Shared-host and admission checkpoint
+
+Implemented after the Reader/Library recognition follow-up:
+
+- `UltraBridge/internal/libraryhost` now owns the enrolled row/asset/search/restore
+  assembly. Assetlab uses that exact host; fixture credentials remain exclusively
+  in the fixture adapter. Its public account login cannot bypass device binding.
+- Projection and search workers are recreated together after replacement; auxiliary
+  source workers have a shared cancellation/join seam. Normal/manual requests join
+  before publication, and shutdown cancels/joins restore staging as well.
+- A late publication can no longer restart workers after their owner has closed.
+  Parent cancellation while joining old workers also prevents publication. Socket
+  read/write deadlines unblock a stalled authenticated body during host shutdown;
+  a real TCP test covers this separately from cooperative coroutine cancellation.
+- Source manual text edits, notebook reprocessing, device pruning/labeling and
+  compaction now use the same admission/join lifetime as its auxiliary jobs. A
+  stopped source refuses these mutations before SQL or queue work begins.
+- Host-supplied derived cleanup runs within the replacement SQL transaction;
+  in-memory cache invalidation runs only after successful commit and before restart.
+- Global embedding backfill has an admission seam and re-reads page text after
+  admission, skipping removed pages. Prefix-scoped cache invalidation preserves
+  other sources. These seams are **not yet connected to production replacement**.
+- Host tests use real notedb migrations and actual publication/adoption. They
+  inject a failure after derived cleanup, verify full rollback and unchanged cache,
+  then verify a successful replacement preserves unrelated-source rows/vectors.
+
+No tablet APK change, user-data migration, server deployment or live route change
+is part of this checkpoint. Source configuration/cutover and the full production
+worker/cache assembly remain the next gate, not a completed activation claim.
+
+Saved server checkpoint: `3e1dd5c` on `integration/forestread`, pushed to origin.
+Verification against that source tree:
+
+- `go test ./...`: all 63 tested packages pass; `go vet ./...` and the production
+  executable build pass. Logs: `~/.cache/alexandria-shared-host-{all,vet}.log`.
+- Three race-enabled repetitions of libraryhost, libraryrestore, ForestNote source,
+  RAG and logging tests pass. Log: `~/.cache/alexandria-host-race-repeat.log`.
+- Full headless regression passes: 213 Kotlin tests, zero skips, 53 shared-library
+  scenarios with three crash repetitions, Go race/vet checks and 13 independent
+  HUFF/CDIC oracle vectors. All 316 recorded source hashes match the final tree.
+  Report: `/tmp/forestread-stage-2-Z7FILy/report.json`; log:
+  `~/.cache/alexandria-shared-host-verified.log`. This run uses synthetic fixtures,
+  not a fresh Downloads book-corpus run (`corpus: 0`).
+- These are isolated local checks. No paid recognition request, APK installation,
+  live database replacement or production route activation was performed.
+
 ## Remaining host work
 
-1. Extract/reuse the mixed-library host from assetlab instead of maintaining a second
-   implementation. Put production installation behind an explicit, default-off
+1. **Extraction complete.** Connect the shared host to the production source behind an explicit, default-off
    source capability. Mount enrollment, bounded mixed rows/assets, search and restore
    together; do not expose restore against the old ungated row endpoint.
-2. Coordinate writer bridge/backfill/compaction, reader projection and reader search
+2. **Admission primitives complete; production assembly remains.** Coordinate writer bridge/backfill/compaction, reader projection and reader search
    under one replacement lifetime. Stop/join all workers before commit; replace
    in-memory cursors/queues afterward. Include manual server mutations/reprocessing
    in admission so an in-flight old request cannot write into the new library.
-3. Preserve unrelated UB sources/settings/tasks/credentials. Invalidate or rebuild
+3. **Transactional/cache hooks qualified; production wiring remains.** Preserve unrelated UB sources/settings/tasks/credentials. Invalidate or rebuild
    only this library's rendered/search/embedding state, including any in-memory
    embedding cache. Test failure before commit and worker restart after rollback.
+   Global embedding backfill is a separate participant: connect its new admission
+   callback before launching it. Rebuild saved search text without blanket OCR
+   uploads or re-authoring restored transcriptions. Do not enable old writer-only
+   compaction over the combined reader receipt log without explicit qualification.
 4. Qualify the actual production host with a disposable populated server database:
    ordinary legacy notes while capability is off, explicit enrollment/cutover,
    mixed library exchange, publication/adoption, restart and supersession. An old
