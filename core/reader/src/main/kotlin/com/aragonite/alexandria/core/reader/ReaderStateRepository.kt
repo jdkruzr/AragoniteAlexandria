@@ -11,6 +11,13 @@ data class ReaderTrashItem(val kind:String,val id:String,val book:String,val tit
 
 /** Storage primitives only: no navigation, typography application or synthesized OCR author. */
 class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
+    suspend fun setBooksDeleted(command:String,books:Set<String>,deleted:Boolean)=
+        s.command(command,"books_lifecycle",listOf(books.sorted(),deleted)) {
+            require(books.isNotEmpty() && books.size<=256)
+            books.forEach {require(isAssetDigest(it) && s.row("reader_book",it)!=null)}
+            books.forEach {s.put(LifecycleTarget.BOOK.table,it,mapOf("deleted" to if(deleted) 1L else 0L,"changed_at" to s.clock()))}
+            null
+        }
     suspend fun trash(after:String="",limit:Int=32):List<ReaderTrashItem> = withContext(s.dispatcher) {
         require(limit in 1..64)
         s.db.query("""SELECT kind,id,book,title,changed_at FROM (
@@ -44,14 +51,14 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
      * authoring after another device already supplied a current ready recognition.
      */
     suspend fun publishRecognitionIfCurrent(command:String,annotation:String,inputHash:String,
-        engine:String,model:String?,language:String?,text:String,replaceExisting:Boolean=false):Boolean {
+        engine:String,model:String?,language:String?,text:String,replaceExisting:Boolean=false,publicationAllowed:()->Boolean={true}):Boolean {
         require(isAssetDigest(inputHash) && engine.isNotBlank())
         val snapshot=s.projections.snapshot(annotation)
         val projection=withContext(Dispatchers.Default) {snapshot?.let(ReaderProjection::reduce)}
         if(projection?.visible!=true || projection.status!=ProjectionStatus.READY || projection.inputHash!=inputHash) return false
         return try {
             s.command(command,"recognition_current",listOf(annotation,inputHash,engine,model,language,text)) {
-                if(snapshot.versionStamp()!=s.projections.snapshotOnWriter(annotation).versionStamp() ||
+                if(!publicationAllowed() || snapshot.versionStamp()!=s.projections.snapshotOnWriter(annotation).versionStamp() ||
                     (!replaceExisting && s.db.query("SELECT 1 AS present FROM reader_recognition WHERE annotation_id=? AND input_hash=? AND status='ready' LIMIT 1",
                         listOf(annotation,inputHash)) {true}.isNotEmpty())) throw RecognitionChanged()
                 val producer="client:${s.actor}"
@@ -92,6 +99,24 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
         s.db.query("SELECT id FROM reader_position WHERE book_id=? AND site_id>? ORDER BY site_id LIMIT ?",
             listOf(book, afterSite, limit.toLong())) { it.getString("id")!! }.mapNotNull { s.row("reader_position", it) }
     }
+
+    /** Single author's most recent device position. Opening/reflowing never authors
+     * a copy of a pulled position; only deliberate navigation calls savePosition. */
+    suspend fun resumePosition(book:String):VersionedJson? {
+        val candidates=mutableListOf<StoredRecord>();var after=""
+        do {val page=positions(book,after,64);candidates+=page;after=page.lastOrNull()?.columns?.get("site_id") as? String ?: ""
+            require(candidates.size<=4096)
+        } while(page.size==64)
+        return candidates.sortedWith(compareByDescending<StoredRecord> {it.version?.opTs ?: 0}
+            .thenByDescending {it.version?.opSeq ?: 0}.thenByDescending {it.version?.siteId.orEmpty()})
+            .firstOrNull {!isDismissed(it) && validPosition(it.columns["locator_json"] as String)}
+            ?.let {VersionedJson(it.columns["locator_json"] as String)}
+    }
+    private fun validPosition(raw:String)=runCatching {
+        val value=Json.parseToJsonElement(raw).jsonObject
+        value["version"]?.jsonPrimitive?.int==1 && (value["section"]?.jsonPrimitive?.int ?: -1)>=0 &&
+            (value["offset"]?.jsonPrimitive?.int ?: -1)>=0
+    }.getOrDefault(false)
 
     suspend fun dismissPosition(position: StoredRecord) = withContext(s.dispatcher) {
         val version = requireNotNull(position.version) { "Only a versioned foreign position can be dismissed" }

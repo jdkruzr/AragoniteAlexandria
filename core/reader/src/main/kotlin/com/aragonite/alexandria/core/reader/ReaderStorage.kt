@@ -26,6 +26,7 @@ class ReaderStorage private constructor(
     val references = ReferenceRepository(this)
     val projections = ReaderProjectionRepository(this)
     val incoming = ReaderIngress(this)
+    val recognitionJobs = RecognitionQueue(db,dispatcher,actor)
     val requiredAssets: AssetReferenceProvider = SqliteAssetReferences(db, dispatcher, "reader_required_assets")
 
     /** Local-only durable progress, scoped by the host's non-secret endpoint/account/library key.
@@ -55,6 +56,7 @@ class ReaderStorage private constructor(
             onLocalCommit: () -> Unit = {}): ReaderStorage {
             site(actor)
             ReaderSchema.install(db)
+            RecognitionQueue.install(db)
             // Never invent chronology for unversioned experimental rows.
             for (table in ReaderSchema.registry.tables) {
                 require(db.query("SELECT 1 AS present FROM ${table.name} r WHERE NOT EXISTS " +

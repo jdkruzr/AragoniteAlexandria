@@ -17,9 +17,10 @@ internal object ReaderAnnotationBrowser {
         require(kind in setOf("all","notes","highlights") && scope in setOf("all","handwriting","passage"))
         check(s.books.open(book)?.deleted==false) {"Book unavailable"}
         val terms=fold(query).trim().split(Regex("\\s+")).filter {it.isNotEmpty()}
-        val ids=s.projections.list(book,after,limit+1)
+        val ids=s.projections.readingOrder(book,after,limit+1)
         val entries=mutableListOf<JsonObject>();var unavailable=0
-        for(id in ids.take(limit)) {
+        for(entry in ids.take(limit)) {
+            val id=entry.id
             try {
                 val a=s.projections.read(id) ?: continue
                 if(a.status in setOf(ProjectionStatus.DELETED,ProjectionStatus.CANCELLED)) continue
@@ -58,7 +59,7 @@ internal object ReaderAnnotationBrowser {
         check(s.books.open(book)?.deleted==false) {"Book unavailable"}
         return buildJsonObject {
             put("entries",JsonArray(entries));put("scanned",minOf(ids.size,limit));put("unavailable",unavailable)
-            put("next",if(ids.size>limit) JsonPrimitive(ids[limit-1]) else JsonNull)
+            put("next",if(ids.size>limit) JsonPrimitive(ids[limit-1].cursor) else JsonNull)
         }
     }
 }

@@ -9,8 +9,17 @@ import kotlinx.coroutines.*
 internal class RecognitionSettingsForm(context:Context,store:NotebookStore,books:ReaderLibraryAccess,ready:()->Unit):SettingsForm(context,ready) {
     private val preferences=HandwritingPreferences.shared(context)
     private val jobs=store.recognitionJobs(context)
+    private val endpoint=store.endpointJobs(context)
     private var dialog:AlertDialog?=null
     init {
+        val useEndpoint=check(R.string.recognition_use_endpoint,"recognitionEndpoint",false)
+        label(R.string.recognition_endpoint_disclosure)
+        scope.launch {useEndpoint.isChecked=preferences.usesEndpoint()}
+        action(R.string.settings_save,"recognitionProviderSave") {val enabled=useEndpoint.isChecked;work({
+            check(!enabled || endpoint.isConfigured()) {"Configure the endpoint first"}
+            preferences.saveEndpoint(enabled)
+        }) {jobs.cancel();jobs.start();books.resumeRecognition();books.retryRecognition();endpoint.changed()}}
+        val queue=RecognitionQueueSection(this,endpoint,scope)
         val rows=LinearLayout(context).apply {orientation=VERTICAL}
         fun refresh() {work({withContext(Dispatchers.IO) {RecognitionModelManager().installedLanguages()} to preferences.current()}) {(installed,current) ->
             rows.removeAllViews()
@@ -37,6 +46,7 @@ internal class RecognitionSettingsForm(context:Context,store:NotebookStore,books
         label(R.string.settings_installed_languages);fields.addView(rows)
         action(R.string.settings_refresh_models,"modelsRefresh") {refresh()}
         refresh()
+        scope.launch {while(busy)delay(50);queue.refresh()}
     }
     override fun close() {dialog?.dismiss();super.close()}
 }

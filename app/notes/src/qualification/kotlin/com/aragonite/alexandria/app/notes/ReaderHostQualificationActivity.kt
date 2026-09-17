@@ -61,7 +61,8 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 ui.launch {exports!!.state.collect {if(resumed) presentExport(it)}}
                 // Explicit instrumentation owners inject their own deterministic recognition engine.
                 if(ReaderHostQualificationSession.store==null) {
-                    library.enableRecognition {AndroidReaderRecognitionEngine(applicationContext)}
+                    val endpoint=owner.endpointJobs(applicationContext)
+                    library.enableRecognition {RoutingReaderRecognitionEngine(applicationContext,endpoint)}
                     owner.recognitionJobs(applicationContext).start()
                 }
                 backend=BackendDetector.detect(this@ReaderHostQualificationActivity).backend.also {it.setInputSuspended(true)}

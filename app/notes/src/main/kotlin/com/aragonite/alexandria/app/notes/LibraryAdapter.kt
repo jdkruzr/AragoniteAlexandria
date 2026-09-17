@@ -28,6 +28,7 @@ class LibraryAdapter(
     private val onNotebookProperties: (NotebookCard) -> Unit,
     private val onToggleNotebook: (NotebookCard) -> Unit,
     private val sharedSurfaces: Boolean = false,
+    private val onSelectNotebook: ((NotebookCard)->Unit)?=null,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val items = mutableListOf<LibraryItem>()
@@ -190,7 +191,7 @@ class LibraryAdapter(
         } else {
             holder.check.visibility = View.GONE
             holder.itemView.setOnClickListener { onOpenNotebook(card) }
-            holder.itemView.setOnLongClickListener { onNotebookProperties(card); true }
+            holder.itemView.setOnLongClickListener { (onSelectNotebook ?: onNotebookProperties)(card); true }
         }
     }
 

@@ -11,11 +11,12 @@ import kotlin.math.roundToInt
 /** Renders the exact portable page compositor to the image sent by a transcription request. */
 object TranscriptionPageRenderer {
     fun renderJpeg(notebook: ExportNotebookSnapshot, page: ExportPageSnapshot): ByteArray {
-        val height = (WIDTH_PX.toFloat() * notebook.pageHeight / notebook.pageWidth)
-            .roundToInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(WIDTH_PX, height, Bitmap.Config.ARGB_8888)
+        val scale=minOf(WIDTH_PX.toDouble()/notebook.pageWidth,4096.0/notebook.pageHeight)
+        val width=(notebook.pageWidth*scale).roundToInt().coerceAtLeast(1)
+        val height=(notebook.pageHeight*scale).roundToInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         return try {
-            DocumentPageRenderer.draw(Canvas(bitmap), WIDTH_PX, height, notebook, page)
+            DocumentPageRenderer.draw(Canvas(bitmap), width, height, notebook, page)
             ByteArrayOutputStream().use { output ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
                 output.toByteArray()

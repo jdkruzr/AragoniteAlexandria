@@ -137,6 +137,14 @@ class NotebookStore(
     private val serviceScope=CoroutineScope(serviceJob+Dispatchers.IO)
     private var sharedCalDav:com.aragonite.alexandria.app.notes.caldav.CalDavOutboxDrainer?=null
     private var recognitionJobs:SharedRecognitionJobs?=null
+    private var endpointRecognition:EndpointRecognitionJobs?=null
+    internal fun endpointRecognitionPublished() {readerLibrary?.endpointRecognitionPublished()}
+    internal fun endpointJobs(context:android.content.Context):EndpointRecognitionJobs=synchronized(lifecycleLock) {
+        check(!closing)
+        endpointRecognition ?: EndpointRecognitionJobs(context.applicationContext,this,serviceScope).also {
+            endpointRecognition=it;if(readerForeground)it.resume()
+        }
+    }
     @Volatile private var diagnostics:FileLogger?=null
     internal fun enableDiagnostics(context:android.content.Context)=synchronized(lifecycleLock) {
         if(diagnostics==null && !closing) {
@@ -152,8 +160,10 @@ class NotebookStore(
         check(!closing)
         recognitionJobs ?: SharedRecognitionJobs(context.applicationContext,this,serviceScope).also {recognitionJobs=it}
     }
-    internal suspend fun recognitionPages(notebook:String,replace:Boolean):List<String> = onDb {
-        if(replace)it.listPagesForNotebook(notebook).map {p->p.id} else it.listPagesWithMissingOrStaleClientText(notebook)
+    internal suspend fun recognitionPages(notebook:String,replace:Boolean,endpoint:Boolean=false):List<String> = onDb {r ->
+        if(replace)r.listPagesForNotebook(notebook).map {p->p.id}
+        else if(endpoint)r.listPagesForNotebook(notebook).filter {p->r.loadPageTextFromClient(p.id)?.isStale!=false}.map {it.id}
+        else r.listPagesWithMissingOrStaleClientText(notebook)
     }
     internal suspend fun saveRecognitionIfUnchanged(notebook:String,page:String,strokes:List<Stroke>,previous:RecognizedText?,text:String,model:String):Boolean=onDb {r ->
         if(r.notebook(notebook)==null || r.listPagesForNotebook(notebook).none {it.id==page} ||
@@ -264,12 +274,13 @@ class NotebookStore(
         notebookExport ?: NotebookExportSession(File(cacheDirectory,"notebook-exports"),::exportSnapshots).also {notebookExport=it}
     }
     fun resumeReaderWork() = synchronized(lifecycleLock) {
-        if (!closing) { readerForeground=true; readerRuntime?.resume();readerLibrary?.resumeRecognition();mixedSync?.foregroundChanged(true);sharedCalDav?.resume() }
+        if (!closing) { readerForeground=true; readerRuntime?.resume();readerLibrary?.resumeRecognition();mixedSync?.foregroundChanged(true);sharedCalDav?.resume();endpointRecognition?.resume() }
     }
     fun pauseReaderWork() = synchronized(lifecycleLock) {
         readerForeground=false; readerRuntime?.pause();readerLibrary?.pauseRecognition()
         mixedSync?.foregroundChanged(false)
         sharedCalDav?.pause()
+        endpointRecognition?.pause()
     }
     /** Observation is inert, including when no mixed coordinator exists yet. */
     private val sharedSyncObservation=SharedSyncAccess()
@@ -562,18 +573,23 @@ class NotebookStore(
     }
 
     /** Immutable, arbitrary-notebook read used by SAF export; never changes editor context. */
-    suspend fun exportSnapshots(notebookIds: Set<String>): List<ExportNotebookSnapshot> =
+    suspend fun exportSnapshots(notebookIds: Set<String>): List<ExportNotebookSnapshot> = exportSnapshotsForPages(notebookIds,null)
+    internal suspend fun exportRecognitionPage(notebook:String,page:String):ExportNotebookSnapshot? =
+        onDb {r->if(r.listNotebooks().none {it.id==notebook})null else exportSnapshot(r,notebook,setOf(page)).takeIf {it.pages.size==1}}
+    private suspend fun exportSnapshotsForPages(notebookIds:Set<String>,pageIds:Set<String>?):List<ExportNotebookSnapshot> =
         onDb { r ->
             requireLiveNotebooks(r,notebookIds.toList())
-            val settings = r.settings()
-            notebookIds.map { id ->
+            notebookIds.map { id -> exportSnapshot(r,id,pageIds) }
+        }
+    private fun exportSnapshot(r:NotebookRepository,id:String,pageIds:Set<String>?):ExportNotebookSnapshot {
+                val settings=r.settings()
                 val notebook = checkNotNull(r.notebook(id))
                 val geometry = NotebookAspectPolicy.resolve(notebook)
-                ExportNotebookSnapshot(
+                return ExportNotebookSnapshot(
                     notebook = notebook,
                     pageWidth = geometry.width,
                     pageHeight = geometry.height,
-                    pages = r.listPagesForNotebook(id).map { page ->
+                    pages = r.listPagesForNotebook(id).filter {pageIds==null || it.id in pageIds}.map { page ->
                         ExportPageSnapshot(
                             page = page,
                             strokes = r.loadStrokesForPage(page.id),
@@ -583,8 +599,14 @@ class NotebookStore(
                         )
                     },
                 )
-            }
-        }
+    }
+    internal suspend fun saveEndpointPageIfUnchanged(expected:ExportNotebookSnapshot,previous:RecognizedText?,text:String,model:String,publicationAllowed:()->Boolean={true}):Boolean=onDb {r ->
+        val id=expected.notebook.id;val page=expected.pages.single().page.id
+        val live=r.listNotebooks().any {it.id==id}
+        if(!publicationAllowed() || !live || r.listPagesForNotebook(id).none {it.id==page} ||
+            exportSnapshot(r,id,setOf(page))!=expected || r.loadPageTextFromClient(page)!=previous) false
+        else {r.upsertPageTextFromClient(page,text,model);true}
+    }
 
     suspend fun writeDatabaseSnapshot(destination: File) = onDb { it.writeSnapshot(destination) }
 

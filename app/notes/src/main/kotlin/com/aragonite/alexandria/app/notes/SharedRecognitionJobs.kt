@@ -21,13 +21,15 @@ internal class SharedRecognitionJobs(private val context:Context,private val sto
             val recognizer=MlKitRecognizer()
             try {
                 val language=HandwritingPreferences.shared(context).current()
+                val endpoint=HandwritingPreferences.shared(context).usesEndpoint()
                 val models=RecognitionModelManager()
-                if(!models.isDownloaded(language))models.download(language).getOrThrow()
+                if(!endpoint && !models.isDownloaded(language))models.download(language).getOrThrow()
                 for(notebook in store.syncNotebookIds()) {
-                    for(page in store.recognitionPages(notebook,replace)) {
+                    for(page in store.recognitionPages(notebook,replace,endpoint)) {
                         ensureActive()
-                        if(language!=HandwritingPreferences.shared(context).current())break
+                        if(language!=HandwritingPreferences.shared(context).current() || endpoint!=HandwritingPreferences.shared(context).usesEndpoint())break
                         try {
+                            if(endpoint) {store.endpointJobs(context).enqueuePage(notebook,page,true,replace);continue}
                             val strokes=store.loadStrokesForPageSync(page)
                             if(strokes.isEmpty())continue
                             val previous=store.loadPageTextFromClientSync(page)
@@ -40,7 +42,7 @@ internal class SharedRecognitionJobs(private val context:Context,private val sto
                                     if(result.exceptionOrNull() is RecognizerError.Empty) "" else result.getOrThrow().text.trim()
                                 }.filter {it.isNotEmpty()}.joinToString("\n")
                             }
-                            if(language==HandwritingPreferences.shared(context).current() &&
+                            if(!HandwritingPreferences.shared(context).usesEndpoint() && language==HandwritingPreferences.shared(context).current() &&
                                 store.saveRecognitionIfUnchanged(notebook,page,strokes,previous,text,"mlkit-digital-ink:$language")) {
                                 mutable.value=mutable.value.copy(completed=mutable.value.completed+1)
                             }

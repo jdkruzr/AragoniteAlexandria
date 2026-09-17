@@ -6,15 +6,36 @@ import { setupSharedSelection } from './shared-selection.js';
 import { moreIcon } from './icons.js';
 import { setupEditorTools } from './shared-tools.js';
 import { setupSharedAnnotationBrowser } from './shared-annotation-browser.js';
+import { setupScreenPagination } from './screen-pagination.js';
 const $ = id => document.getElementById(id);
 const reader = new Reader($('reader'));
 reader.savedHighlightActions = true;
 for (const button of document.querySelectorAll('[data-icon="more"]')) button.append(moreIcon());
 const defaults = { ...reader.prefs };
 const pending = new Map(); let sequence = 0, current, opening = false;
+let positionWrites=Promise.resolve(),lastPosition='';
 let editing = null, toolsUI, annotationNavigation = false, nativeLibrary = false, nativeLibraryOpen = false;
 const report = message => { $('status').textContent = message; };
 const run = fn => async () => { try { await fn(); } catch (error) { report(error.message); } };
+let remainingProgress=false;
+const pagination=setupScreenPagination(reader,{blocked:()=>opening || !!editing || nativeLibraryOpen,
+  changed:({state,progress})=>{
+    $('bookProgress').disabled=!progress;
+    $('progressPages').textContent=progress?`${remainingProgress?progress.remaining:progress.page}/${progress.total}`:state==='calculating'?'Calculating…':'— / —';
+    $('progressPercent').textContent=progress?`${remainingProgress?100-progress.percent:progress.percent}% ${remainingProgress?'Rem.':'Comp.'}`:remainingProgress?'Rem.':'Comp.';
+    $('bookProgress').setAttribute('aria-label',progress?`${remainingProgress?progress.remaining:progress.page} of ${progress.total} Screen Pages ${remainingProgress?'Remaining':'Completed'}; Tap To Switch`:'Calculating Screen Pages');
+  }});
+$('bookProgress').onclick=()=>{remainingProgress=!remainingProgress;pagination.update();};
+window.forestReadPagination=()=>pagination.state();
+reader.addEventListener('navigated',()=>{
+  if(opening || editing || !current || !reader.location)return;
+  const value={version:1,section:reader.index,offset:Math.max(0,reader.location.offset??0)};
+  const key=JSON.stringify([current.book,value]);if(key===lastPosition)return;
+  const token=current.token,command=crypto.randomUUID();lastPosition=key;
+  positionWrites=positionWrites.then(()=>rpc('position',{token,command,value})).catch(()=>{
+    if(lastPosition===key)lastPosition='';report('Could Not Save Reading Position');
+  });
+});
 // During terminal readback the native surface remains visible. Intermediate page/tile
 // notifications must not request display-wide flashes; Finish publishes one settled frame.
 const refreshReading = () => editing || selectionUI.pending || annotationNavigation || nativeLibraryOpen ? Promise.resolve() : rpc('refresh');
@@ -69,6 +90,7 @@ async function open(book) {
   if (opening || editing || reader.selection || selectionUI.pending) return;
   opening = true; let prepared;
   try {
+    await positionWrites;
     prepared = await rpc('open', { book });
     const saved = await loadAnnotations(rpc, prepared.token);
     if (prepared.editing && !prepared.editing.terminal) {
@@ -78,7 +100,8 @@ async function open(book) {
     const response = await fetch(prepared.url); if (!response.ok) throw new Error('Book Content Unavailable');
     const file = new File([await response.blob()], prepared.title, { type: prepared.mediaType });
     popups.close($('shelves')); reader.highlightMenuOpen = false;
-    await reader.open(file, { annotations: saved.annotations, prefs: { ...defaults, ...prepared.preferences } }, { hash: book });
+    await reader.open(file, { annotations: saved.annotations, prefs: { ...defaults, ...prepared.preferences }, location:prepared.location }, { hash: book });
+    lastPosition=JSON.stringify([book,{version:1,section:reader.index,offset:Math.max(0,reader.location?.offset??0)}]);
     const old = current; current = prepared; prepared = null;
     $('title').textContent = current.title;
     if (old) await rpc('release', { token: old.token });
@@ -127,7 +150,7 @@ window.forestReadLibraryOpen = async (book,annotations=false) => {
 $('import').onclick = run(async () => { if(!editing) await rpc('import'); });
 window.forestReadImported = run(async () => { await shelves(); report('Book Imported Into Shared Library'); });
 $('prev').onclick = run(() => reader.turn(-1)); $('next').onclick = run(() => reader.turn(1));
-reader.addEventListener('page', ({ detail }) => { $('page').textContent = `${detail.index + 1} · ${Math.round((detail.fraction ?? 0) * 100)}%`; refreshReading().catch(() => {}); });
+reader.addEventListener('page', ({ detail }) => { $('page').textContent = `Ch. ${detail.index + 1}`; refreshReading().catch(() => {}); });
 reader.addEventListener('error', ({ detail }) => report(detail.message));
 const selectionUI = setupSharedSelection(reader, $, { rpc, current: () => current, editing: () => editing, beginEdit, report, popups, settled: () => inkSlices.settled() });
 toolsUI = setupEditorTools(reader, $, { rpc, current: () => current, getEdit: () => editing, attachEdit, report, popups });

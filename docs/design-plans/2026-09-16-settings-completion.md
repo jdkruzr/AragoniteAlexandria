@@ -7,7 +7,8 @@ User scope: Library is home (no close button). Complete the Settings checklist u
 the existing shared owner, not a second notebook-only store or sync controller.
 Startup: Library / last notebook / last book. Manual full-page notebook transcription
 with OpenAI-compatible and Anthropic-compatible model discovery and manual model entry.
-Reader annotations remain ML Kit only. Calendar connection and Queued Jobs. Recycle
+Reader annotations remain ML Kit only in this checkpoint (the queued extension below
+supersedes that scope for future work). Calendar connection and Queued Jobs. Recycle
 retention/recovery. Device section contains debug logs only. Reading/annotation defaults;
 image zoom and navigation are inherent behavior, not additional settings. About stays as is.
 
@@ -73,6 +74,30 @@ qualification. Use fixture endpoints/databases. Preserve device libraries and si
 
 ## Deliberate limits and follow-up
 
+- [x] **Shared durable endpoint-recognition queue (user-approved, 2026-09-16).**
+  Implemented in the [reader/library follow-up](2026-09-16-reader-library-recognition.md).
+  One app-side queue serves full-page transcription, reader annotations and
+  lasso-selected handwriting, reusing the existing endpoint client, provider/model
+  configuration and encrypted credentials. Before this follow-up, the full-page endpoint
+  action was a direct request with an error on failure; the integrated app now queues it.
+  UltraBridge's server OCR queue is separate and does not cover an offline tablet.
+  - Choose on-device ML Kit or endpoint recognition in Settings, not a separate
+    endpoint action for every annotation/selection. Keep ML Kit as the default;
+    clearly disclose handwriting uploads when endpoint mode is selected.
+  - Persist pending work across process death/restart. Unreachable endpoints leave
+    work queued for retry on connectivity/foreground recovery with backoff; no
+    silent fallback to ML Kit. Show queued/retry/error states and allow cancellation.
+  - Capture target identity and ink revision; deduplicate work and reject stale
+    results after edits/deletion. Recheck provider choice before upload/publication.
+    Keep credentials out of job payloads. Preserve client-authored recognition
+    provenance rather than turning results into server OCR.
+  - Retain selection-job results without applying them to a different or vanished
+    lasso selection. Define result retrieval before wiring deferred selection actions.
+  - Verify offline enqueue, restart, successful retry, duplicate suppression,
+    cancellation, provider changes and stale-result guards using fixture endpoints;
+    no real handwriting uploads or paid requests are needed for qualification.
+  The user's active recognizer is not changed by installing this implementation.
+  Return to the larger integration plan after this slice.
 - Notebook/folder permanent deletion and retention use the existing writer implementation.
   Reader books/annotations remain recoverable; safe shared permanent purge is **not** added.
   This limitation is stated in the UI, not hidden behind a nonfunctional button.

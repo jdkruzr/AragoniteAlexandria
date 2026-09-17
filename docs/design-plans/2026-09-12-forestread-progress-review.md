@@ -468,6 +468,16 @@ the headless result does not activate production integration.
    covers Library-as-home, startup destinations, provider model discovery, local ML Kit jobs,
    shared CalDAV jobs, recycle recovery/retention, debug logs, storage and reading defaults.
    Reader permanent purge remains explicitly deferred; originals stay available offline.
+   **Shared endpoint recognition and reader/library follow-up, 2026-09-16:** the
+   [Settings follow-up checklist](2026-09-16-settings-completion.md#deliberate-limits-and-follow-up)
+   now implements one durable app-side queue shared by full-page transcription, reader
+   annotations and selected handwriting. Settings selects the normal recognizer;
+   endpoint outages queue work for retry, without silently falling back to ML Kit.
+   Reuse the existing provider transport and credentials; preserve ink-revision guards
+   and client-authored provenance. [Implementation and qualification](2026-09-16-reader-library-recognition.md)
+   also cover reading-order annotations, screen-sized whole-book progress, reading-position
+   save/resume, count-row view controls and long-press multi-selection. Production routes
+   remain unchanged; no user provider choice is silently activated.
 4. Deploy in the agreed order only after those gates: backed-up UB first, verify legacy notes,
    then signed in-place FN builds and cross-device testing. The live service was not inspected here.
 

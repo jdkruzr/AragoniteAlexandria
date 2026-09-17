@@ -68,6 +68,9 @@ internal class SharedLibraryView(
     private val viewChoice=button("") {bookViewMenu()}.apply {tag="bookView";contentDescription=context.getString(R.string.library_book_view)}
     private val notebookViewChoice=button("") {notebookViewMenu()}.apply {tag="notebookView";contentDescription=context.getString(R.string.library_notebook_view)}
     private val importButton=button(context.getString(R.string.shared_library_import)) {onImport()}
+    private var selectingBooks=false
+    private val selectedBooks=linkedSetOf<String>()
+    private val bookSelection=button("") {bookSelectionMenu()}.apply {tag="bookSelection";visibility=GONE}
     private val more=button(context.getString(R.string.shared_library_more)) {load(false)}
     private var fetch:Job?=null
     private var generation=0L
@@ -101,6 +104,7 @@ internal class SharedLibraryView(
             context.getString(R.string.shared_library_books) to {state.trash=false;load(true)},
             context.getString(R.string.shared_library_trash) to {state.trash=true;load(true)}),R.string.library_filter_menu_heading)}
         actions.addView(filter)
+        actions.addView(bookSelection,LayoutParams(-2,-2).apply {marginStart=gap})
         updateBookViewLabel()
         bookHost.addView(HorizontalScrollView(context).apply {isHorizontalScrollBarEnabled=false;addView(actions)},LayoutParams(-1,-2))
         configureQuery(query,"bookQuery",R.string.shared_library_search,state.query)
@@ -116,7 +120,7 @@ internal class SharedLibraryView(
                 isHorizontalScrollBarEnabled=false;addView(actionsRow)
             },LayoutParams(-1,-2))
         }
-        notebookPanel.addView(searchRow(notebookQuery,notebookViewChoice,notebookSearchChoice).apply {
+        notebookPanel.addView(searchRow(notebookQuery,notebookSearchChoice).apply {
             setPadding(inset,0,inset,0)
         },LayoutParams(-1,-2))
         notebookPanel.addView(notebookSearchStatus,LayoutParams(-1,-2).apply {marginStart=inset;marginEnd=inset})
@@ -261,7 +265,7 @@ internal class SharedLibraryView(
         relayoutBooks()
     }
     private fun select(shelf:SharedLibraryState.Shelf) {
-        if(state.shelf!=shelf) {dismissNotebookPrompt();notebooks.exitSelectMode();hideKeyboard()}
+        if(state.shelf!=shelf) {dismissNotebookPrompt();notebooks.exitSelectMode();finishBookSelection();hideKeyboard()}
         state.shelf=shelf
         if(shelf==SharedLibraryState.Shelf.NOTEBOOKS) hideKeyboard()
         notebookPanel.visibility=if(shelf==SharedLibraryState.Shelf.NOTEBOOKS) VISIBLE else GONE
@@ -289,6 +293,7 @@ internal class SharedLibraryView(
                         notebookSelection.text=context.getString(R.string.library_manage_selection,ids.size)
                     })
             } else notebooks.show(notebookHost,store,callbacks,state.notebooks,sharedSurfaces=true)
+            notebooks.attachShelfViewControl(notebookViewChoice)
         }
     }
     fun changed() {load(true)}
@@ -356,6 +361,7 @@ internal class SharedLibraryView(
     }
     private fun load(reset:Boolean,delayMillis:Long=0,preserveScroll:Boolean=false) {
         fetch?.cancel();val epoch=++generation
+        if(reset)finishBookSelection()
         if(reset) {after=null;scanned=0;shown=0;bookAdapter.clear();if(!preserveScroll) {restoreScroll=false;state.bookScroll=0;state.bookItem=0;bookLayout.scrollToPositionWithOffset(0,0)}}
         filter.text=context.getString(R.string.shared_library_filter,context.getString(if(state.trash) R.string.shared_library_trash else R.string.shared_library_books))
         more.visibility=GONE;more.setText(R.string.shared_library_more);status.setText(R.string.shared_library_loading)
@@ -405,14 +411,14 @@ internal class SharedLibraryView(
         if(tiles) {
             artwork.id=R.id.book_cover_thumbnail
             artwork.clearColorFilter()
-            artwork.isEnabled=book.contentReady && !book.deleted
-            artwork.setOnClickListener {if(artwork.isEnabled) onOpenBook(book.book.id,false)}
+            artwork.isEnabled=selectingBooks || book.contentReady && !book.deleted
+            artwork.setOnClickListener {if(selectingBooks)toggleBookSelection(book.book.id) else if(artwork.isEnabled) onOpenBook(book.book.id,false)}
             row.addView(artwork,LayoutParams(-1,pixels(if(compact) 128 else 200)))
             if(book.contentReady) covers.load(book.book.id,artwork)
         } else row.addView(artwork,LayoutParams(pixels(28),pixels(36)).apply {marginEnd=inset})
-        val open=button(SharedBookPresentation.title(book)) {onOpenBook(book.book.id,false)}.apply {
+        val open=button(SharedBookPresentation.title(book)) {if(selectingBooks)toggleBookSelection(book.book.id) else onOpenBook(book.book.id,false)}.apply {
             gravity=Gravity.START or Gravity.CENTER_VERTICAL;maxLines=3;ellipsize=TextUtils.TruncateAt.END
-            isEnabled=book.contentReady && !book.deleted;tag="book:${book.book.id}"
+            isEnabled=selectingBooks || book.contentReady && !book.deleted;tag="book:${book.book.id}"
             LibrarySurfaceStyle.action(this,outlined=false,compact=compact)
             gravity=Gravity.START or Gravity.CENTER_VERTICAL
             setPadding(0,0,0,0)
@@ -428,7 +434,13 @@ internal class SharedLibraryView(
         if(tiles) row.addView(open,LayoutParams(-1,-2))
         else {details.addView(open,LayoutParams(-1,-2));details.addView(metadata);row.addView(details,LayoutParams(0,-2,1f))}
         val options=button("⋯") {}.apply {contentDescription=context.getString(R.string.library_options_for,SharedBookPresentation.title(book));tag="actions:${book.book.id}"}
+        if(selectingBooks) {
+            options.text=if(book.book.id in selectedBooks) "✓" else "□"
+            options.contentDescription=context.getString(R.string.library_select_book,SharedBookPresentation.title(book))
+            options.isSelected=book.book.id in selectedBooks
+        }
         options.setOnClickListener {
+            if(selectingBooks) {toggleBookSelection(book.book.id);return@setOnClickListener}
             val choices=mutableListOf<Pair<String,()->Unit>>()
             if(book.deleted) choices+=context.getString(R.string.shared_library_restore) to {mutate {books.setDeleted(UUID.randomUUID().toString(),book.book.id,false)}}
             else {
@@ -448,7 +460,39 @@ internal class SharedLibraryView(
             footer.addView(metadata,LayoutParams(0,-2,1f));footer.addView(options,LayoutParams(pixels(44),controlHeight).apply {marginStart=gap})
             row.addView(footer,LayoutParams(-1,-2))
         } else row.addView(options,LayoutParams(pixels(44),controlHeight).apply {marginStart=gap})
+        val select=View.OnLongClickListener {selectingBooks=true;toggleBookSelection(book.book.id);true}
+        row.setOnLongClickListener(select);open.setOnLongClickListener(select);artwork.setOnLongClickListener(select)
+        if(selectingBooks)row.setOnClickListener {toggleBookSelection(book.book.id)}
         return row
+    }
+    private fun toggleBookSelection(id:String) {
+        if(!selectedBooks.add(id))selectedBooks.remove(id)
+        bookSelection.visibility=VISIBLE
+        bookSelection.text=context.getString(R.string.library_books_selected,selectedBooks.size)
+        bookAdapter.restyle()
+    }
+    private fun finishBookSelection() {
+        selectingBooks=false;selectedBooks.clear();bookSelection.visibility=GONE;bookAdapter.restyle()
+    }
+    private fun bookSelectionMenu() {
+        val choices=mutableListOf<Pair<String,()->Unit>>()
+        if(selectedBooks.isNotEmpty()) {
+            val ids=selectedBooks.toSet();val deleted=!state.trash
+            fun change() {mutate {
+                books.setBooksDeleted(UUID.randomUUID().toString(),ids,deleted)
+                ids.forEach {onBookChanged(it,deleted,null)}
+            }}
+            choices+=context.getString(if(deleted) R.string.shared_library_move_trash else R.string.shared_library_restore) to {
+                if(!deleted)change() else {
+                    prompt=AlertDialog.Builder(context).setTitle(R.string.shared_library_move_trash)
+                        .setMessage(context.getString(R.string.library_selection_trash_warning,ids.size))
+                        .setNegativeButton(R.string.shared_library_cancel,null)
+                        .setPositiveButton(R.string.shared_library_move_trash) {_,_->change()}.show().also {NotebookLibraryDialogs.style(it)}
+                }
+            }
+        }
+        choices+=context.getString(R.string.library_finish_selection) to {finishBookSelection()}
+        menu(bookSelection,choices)
     }
     private fun menu(anchor:View,choices:List<Pair<String,()->Unit>>,heading:Int=R.string.library_book_menu_heading,selectedLabel:String?=null) {
         popup?.dismiss();val content=LinearLayout(context).apply {orientation=VERTICAL;setPadding(gap,gap,gap,gap)}

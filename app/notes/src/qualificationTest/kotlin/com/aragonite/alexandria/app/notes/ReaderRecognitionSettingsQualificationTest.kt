@@ -25,6 +25,7 @@ class ReaderRecognitionSettingsQualificationTest {
         val id="recognition-settings-${UUID.randomUUID()}"
         val main=Handler(Looper.getMainLooper())
         val opens=AtomicInteger();val prepares=AtomicInteger();val factories=AtomicInteger()
+        val allowPreparation=java.util.concurrent.atomic.AtomicBoolean(false)
         val store=NotebookStore(repoProvider={opens.incrementAndGet();NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
         var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
@@ -37,7 +38,8 @@ class ReaderRecognitionSettingsQualificationTest {
                     override val language="en-US";override val model="fixture"
                     override suspend fun prepare(downloading:()->Unit) {
                         check(Looper.myLooper()!=Looper.getMainLooper())
-                        if(prepares.incrementAndGet()==1) throw java.io.IOException("Deliberate first preparation failure")
+                        prepares.incrementAndGet()
+                        if(!allowPreparation.get()) throw java.io.IOException("Deliberate preparation failure until retry")
                     }
                     override suspend fun recognize(ink:List<StoredRecord>):String=error("No annotation fixture needed")
                 }
@@ -45,22 +47,27 @@ class ReaderRecognitionSettingsQualificationTest {
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
             scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
             waitUntil {worker.status.value.phase==ReaderRecognitionPhase.MODEL_UNAVAILABLE}
-            ComposeChromeTest.click("sharedSettings")
-            waitUntil {
-                instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(context.getString(R.string.recognition_settings_title))
-                    ?.firstOrNull {it.isClickable}?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true
+            // Viwoods reserves UiAutomation for its firmware FocusMonitorService.
+            // Exercise the same borrowed-owner Settings route without that service.
+            withContext(Dispatchers.Main) {
+                scenario.onActivity {it.startActivity(android.content.Intent(it,SettingsQualificationActivity::class.java))}
             }
+            SharedSettingsTestUi.click("settingsSection:RECOGNITION")
             val page=SharedSettingsTestUi.page()
+            waitUntil {withContext(Dispatchers.Main) {page.contentReady}}
+            waitUntil {worker.status.value.phase==ReaderRecognitionPhase.MODEL_UNAVAILABLE}
+            val preparesBeforeRetry=prepares.get()
             withContext(Dispatchers.Main) {
                 val content=page
                 assertEquals(context.getString(R.string.recognition_model_unavailable),content.findViewWithTag<TextView>("recognitionStatus").text)
                 assertTrue(content.findViewWithTag<View>("recognitionRetry").isEnabled)
+                allowPreparation.set(true)
                 content.findViewWithTag<View>("recognitionRetry").performClick()
             }
             waitUntil {withContext(Dispatchers.Main) {
                 page.findViewWithTag<TextView>("recognitionStatus").text==context.getString(R.string.recognition_up_to_date)
             }}
-            assertEquals(2,prepares.get());assertEquals(1,factories.get())
+            assertEquals(preparesBeforeRetry+1,prepares.get());assertEquals(1,factories.get())
             withContext(Dispatchers.Main) {
                 assertFalse(page.findViewWithTag<View>("recognitionRetry").isEnabled)
             }

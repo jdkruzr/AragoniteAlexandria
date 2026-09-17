@@ -26,7 +26,7 @@
     <string name="settings_reader_pen_width">Pen Thickness (7–250)</string>
     <string name="settings_darker_highlights">Darker Highlights</string>
     <string name="settings_apply_reading">Apply Reading Settings</string>
-    <string name="settings_recognition_scope">Recognition Stays On This Device. Backfill Preserves Existing Text; Re-Recognize Replaces Transcriptions Using The Selected Language. The Active Language Model Cannot Be Removed.</string>
+    <string name="settings_recognition_scope">Backfill Preserves Existing Text; Re-Recognize Replaces Transcriptions Using The Selected Recognizer And Language. The Active On-Device Language Model Cannot Be Removed.</string>
     <string name="settings_model_installed">%1$s · Installed</string>
     <string name="settings_model_missing">%1$s · Not Downloaded</string>
     <string name="settings_remove_model">Remove Model</string>
@@ -52,7 +52,7 @@
     <string name="settings_debug_description">Write Bounded Diagnostic Logs To Downloads/alexandria.log (Private App Storage If Downloads Is Unavailable). No Page Content Or Credentials Are Included.</string>
     <string name="settings_fetch_models">Load Available Models</string>
     <string name="settings_models_hint">Choose A Vision-Capable Model. A Model Listing Does Not Guarantee Image Support. You Can Also Enter A Model Name Manually.</string>
-    <string name="settings_transcription_scope">Only An Explicit Full-Page Transcription Action In A Notebook Uploads A Page. Reader Annotations Use On-Device ML Kit. Test Endpoint Sends A Short Text Probe And May Incur Provider Charges.</string>
+    <string name="settings_transcription_scope">Shared Endpoint Configuration For Full-Page Transcription And Optional Endpoint Handwriting Recognition. Automatic Handwriting Uploads Require Selecting Endpoint Mode In Handwriting Recognition Settings. Test Endpoint Sends A Short Text Probe And May Incur Provider Charges.</string>
     <string name="settings_models_failed">Model Listing Is Unavailable. You Can Still Enter A Model Name Manually.</string>
     <string name="settings_retention_description">Days To Keep Deleted Items. Zero Means Never Automatically Empty. Permanent Removal Cannot Be Undone.</string>
     <string name="settings_save_retention">Save Retention</string>

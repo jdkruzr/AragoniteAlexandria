@@ -68,6 +68,7 @@ export class Reader extends EventTarget {
     }, { capture: true, passive: false });
   }
   async open(file, saved = {}, { hash, save } = {}) {
+    if(this.disposed)throw new Error('Reader Has Been Closed');
     if (this.opening || this.navigationLocked) throw new Error('Finish the current action before opening a book');
     this.opening = true;
     await this.pageTurn.catch(() => {}); await this.reflowQueue.catch(() => {});
@@ -78,6 +79,7 @@ export class Reader extends EventTarget {
       this.index = 0; this.location = null; this.lastPage = null;
       this.bookHash = hash ?? await bookHash(file);
       await this.loadBook(file, saved);
+      if(this.disposed)throw new Error('Reader Has Been Closed');
       if (!this.doc?.body || !this.pristine.has(this.doc) || this.doc.querySelector('parsererror')) throw new Error('The opening chapter could not be rendered');
       await Promise.all([...this.doc.images].map(img => img.decode().catch(() => {})));
       // Persist before publishing. An aborted transaction leaves the old book and
@@ -314,6 +316,7 @@ export class Reader extends EventTarget {
     await this.pageTurn;
     if (this.navigationLocked) return;
     await this.renderer.goTo(target); await this.reflow();
+    this.emit('navigated');
   }
   async goTo(location) {
     await this.pageTurn;
@@ -326,7 +329,14 @@ export class Reader extends EventTarget {
     const old = this.doc;
     await (direction > 0 ? this.renderer.next() : this.renderer.prev());
     if (this.doc !== old) await this.reflow(direction > 0 ? { section: this.index, offset: 0 } : { section: this.index, end: true });
-    this.reportRects();
+    this.location=this.readingLocation();this.reportRects();this.emit('navigated');
+  }
+  readingLocation() {
+    const range=this.lastPage?.range;
+    if(range && this.doc)try {
+      return {section:this.index,offset:new TextIndex(this.doc).position(range.startContainer,range.startOffset)};
+    } catch { /* Ink-only pages retain their nearest source anchor. */ }
+    return this.location??{section:this.index,offset:0};
   }
   async setPreferences(prefs) {
     if (this.navigationLocked) return;
@@ -508,7 +518,7 @@ export class Reader extends EventTarget {
         this.location = location;
       }
       this.metrics.push({ kind: 'reflow', ms: performance.now() - started, annotations: annotations.length, width: this.host.clientWidth, height: this.host.clientHeight });
-    } finally { this.busy = false; this.reportRects(); }
+    } finally { this.busy = false; this.reportRects(); this.emit('layout'); }
   }
   slotRect(slot) {
     const r = slot.getBoundingClientRect();
@@ -525,6 +535,7 @@ export class Reader extends EventTarget {
     this.emit('rects', { slots, viewport: rect(viewport) });
   }
   snapshot() { return { version: 1, bookHash: this.bookHash, name: this.name, annotations: this.annotations, prefs: this.prefs, location: this.location }; }
+  dispose() {this.disposed=true;const renderer=this.renderer,book=this.book;this.renderer=null;this.book=null;disposeBook(renderer,book);}
   inspect() {
     const doc = this.doc, idx = new TextIndex(doc);
     return { text: idx.text, section: this.index, prefs: this.prefs, metrics: this.metrics,

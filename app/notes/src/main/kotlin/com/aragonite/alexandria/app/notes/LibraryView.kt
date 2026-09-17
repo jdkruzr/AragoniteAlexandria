@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.LinearLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.aragonite.alexandria.core.format.FolderCard
@@ -199,6 +200,7 @@ class LibraryView {
             onNotebookProperties = { card -> if(!selectMode) callbacks.onNotebookProperties(card) },
             onToggleNotebook = { card -> if(selectMode) toggleSelection(card.id) else callbacks.onOpenNotebook(card) },
             sharedSurfaces = sharedSurfaces,
+            onSelectNotebook = if(sharedSurfaces) ({card -> if(!selectMode)enterSelectMode();toggleSelection(card.id)}) else null,
         )
         adapter = libraryAdapter
         grid.adapter = libraryAdapter
@@ -351,6 +353,12 @@ class LibraryView {
         selectMode = true
         selectedIds.clear()
         renderSelectChrome()
+    }
+
+    internal fun attachShelfViewControl(control:View) {
+        val row=root?.findViewById<LinearLayout>(R.id.library_breadcrumb_row) ?: return
+        (control.parent as? android.view.ViewGroup)?.removeView(control)
+        row.addView(control,LinearLayout.LayoutParams(-2,-1).apply {marginStart=(8*control.resources.displayMetrics.density).toInt()})
     }
 
     /** Leave select mode and clear the selection. Safe to call when not in select mode. */

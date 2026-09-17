@@ -81,6 +81,42 @@ class ReaderStorageTest {
     private val anchor = VersionedJson("""{"version":1,"section":0,"start":0,"end":4,"quote":"text","prefix":"","suffix":""}""")
     private fun ink(id: String = "stroke-uuid") = sampleInk(id)
 
+    @Test fun annotationNavigationUsesCurrentReadingOrderAndStableCursors()=runBlocking<Unit> {
+        Library(File(temp.root,"reading-order.db")).use {lib ->
+            val book=lib.book()
+            fun at(section:Int,start:Int)=VersionedJson("""{"version":1,"section":$section,"start":$start,"end":${start+4},"quote":"text","prefix":"","suffix":""}""")
+            for((id,position) in listOf("z-first" to at(0,5),"a-last" to at(12,0),"m-middle" to at(2,0))) {
+                lib.s.edits.createAnnotation("create-$id",id,book.id,"session-$id",position,10000,1000)
+                lib.s.edits.finish("finish-$id","session-$id")
+            }
+            val first=lib.s.projections.readingOrder(book.id,limit=1).single()
+            assertEquals("z-first",first.id)
+            assertEquals(listOf("m-middle","a-last"),lib.s.projections.readingOrder(book.id,first.cursor).map {it.id})
+            lib.s.edits.beginSession("adjust","adjust-session","a-last")
+            lib.s.edits.setProperty("move","adjust-session",AnnotationProperty.ANCHOR,at(0,0))
+            assertEquals("a-last",lib.s.projections.readingOrder(book.id).first().id)
+            lib.s.edits.cancel("cancel","adjust-session")
+            assertEquals("a-last",lib.s.projections.readingOrder(book.id).last().id)
+            assertTrue(lib.s.projections.readingOrder(book.id,lib.s.projections.readingOrder(book.id).last().cursor).isEmpty())
+        }
+    }
+
+    @Test fun bulkBookLifecycleIsAtomicAndRetryable()=runBlocking<Unit> {
+        Library(File(temp.root,"bulk-books.db")).use {lib ->
+            val a=lib.book();val b=lib.book("Other book".toByteArray())
+            assertFails {lib.s.state.setBooksDeleted("invalid",setOf(a.id,"0".repeat(64)),true)}
+            assertFalse(lib.s.books.open(a.id)!!.deleted)
+            val ids=setOf(a.id,b.id)
+            lib.s.state.setBooksDeleted("delete",ids,true)
+            lib.s.state.setBooksDeleted("delete",ids,true)
+            assertTrue(ids.all {lib.s.books.open(it)!!.deleted})
+            assertFails {lib.s.state.setBooksDeleted("delete",ids,false)}
+            lib.s.state.setBooksDeleted("restore",ids,false)
+            assertTrue(ids.all {!lib.s.books.open(it)!!.deleted})
+            assertTrue(ids.all {lib.s.books.open(it)!!.contentReady})
+        }
+    }
+
     @Test fun recycleInventoryIsBoundedAndStaleEntriesCannotAuthorizeRestore()=runBlocking<Unit> {
         Library(File(temp.root,"trash.db")).use {lib ->
             val book=lib.book()
@@ -302,9 +338,12 @@ class ReaderStorageTest {
             assertNull(b.s.state.preferences(book.id))
             assertTrue(a.ops().none { it.table.contains("preferences") })
             val old = b.s.state.positions(book.id).single()
+            assertEquals(12,Json.parseToJsonElement(b.s.state.resumePosition(book.id)!!.raw).jsonObject["offset"]!!.jsonPrimitive.int)
             b.s.state.dismissPosition(old); assertTrue(b.s.state.isDismissed(old))
+            assertNull(b.s.state.resumePosition(book.id))
             a.s.state.savePosition("position-next", book.id, VersionedJson("""{"version":1,"section":0,"offset":24}"""))
             b.apply(a.ops()); assertFalse(b.s.state.isDismissed(b.s.state.positions(book.id).single()))
+            assertEquals(24,Json.parseToJsonElement(b.s.state.resumePosition(book.id)!!.raw).jsonObject["offset"]!!.jsonPrimitive.int)
             assertEquals("client:${Library.A}", b.s.state.matchingRecognition("n", book.id).single().columns["producer_id"])
             assertTrue(b.s.state.matchingRecognition("n", assetDigest(byteArrayOf(1))).isEmpty())
             assertTrue(b.ops().isEmpty())

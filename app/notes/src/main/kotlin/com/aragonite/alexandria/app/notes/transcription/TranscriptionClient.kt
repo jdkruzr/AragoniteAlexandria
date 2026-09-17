@@ -3,6 +3,10 @@ package com.aragonite.alexandria.app.notes.transcription
 import com.aragonite.alexandria.core.format.TranscriptionProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -41,8 +45,7 @@ data class TranscriptionConfig(
 }
 
 /**
- * Manual full-page transcription client. No background component owns this class: a request is
- * made only after the user taps Run endpoint in the OCR dialog (or Test in Settings).
+ * Shared provider transport. Callers own upload consent and durable scheduling.
  */
 class TranscriptionClient(private val http: OkHttpClient) {
 
@@ -68,18 +71,31 @@ class TranscriptionClient(private val http: OkHttpClient) {
                 TranscriptionProvider.ANTHROPIC_COMPATIBLE -> anthropicRequest(config, jpeg, prompt)
                 TranscriptionProvider.OFF -> error("Endpoint transcription is disabled.")
             }
-            http.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw TranscriptionException(errorMessage(body) ?: "Endpoint returned HTTP ${response.code}.")
+            val (code,body,retryAfter)=response(http.newCall(request))
+                if (code !in 200..299) {
+                    throw TranscriptionException(errorMessage(body) ?: "Endpoint returned HTTP $code.",httpCode=code,retryAfterMillis=retryAfter)
                 }
                 when (config.provider) {
                     TranscriptionProvider.OPENAI_COMPATIBLE -> parseOpenAi(body)
                     TranscriptionProvider.ANTHROPIC_COMPATIBLE -> parseAnthropic(body)
                     TranscriptionProvider.OFF -> error("Endpoint transcription is disabled.")
                 }
+        }.onFailure {if(it is CancellationException)throw it}
+    }
+
+    private suspend fun response(call:okhttp3.Call):Triple<Int,String,Long> = suspendCancellableCoroutine {continuation ->
+        continuation.invokeOnCancellation {call.cancel()}
+        call.enqueue(object:okhttp3.Callback {
+            override fun onFailure(call:okhttp3.Call,error:java.io.IOException) {if(continuation.isActive)continuation.resumeWithException(error)}
+            override fun onResponse(call:okhttp3.Call,response:okhttp3.Response) {
+                try {response.use {
+                    val bytes=it.body?.source()?.let {source->source.request(1024*1024L+1);source.buffer.readByteArray(minOf(source.buffer.size,1024*1024L+1))} ?: byteArrayOf()
+                    if(bytes.size>1024*1024)throw TranscriptionException("Endpoint response is too large")
+                    val wait=it.header("Retry-After")?.toLongOrNull()?.coerceIn(0,86400)?.times(1000) ?: 0L
+                    if(continuation.isActive)continuation.resume(Triple(it.code,String(bytes,Charsets.UTF_8),wait))
+                }} catch(error:Exception) {if(continuation.isActive)continuation.resumeWithException(error)}
             }
-        }
+        })
     }
 
     private fun openAiRequest(config: TranscriptionConfig, jpeg: ByteArray?, prompt: String): Request {
@@ -214,4 +230,4 @@ class TranscriptionClient(private val http: OkHttpClient) {
     }
 }
 
-class TranscriptionException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class TranscriptionException(message: String, cause: Throwable? = null,val httpCode:Int?=null,val retryAfterMillis:Long=0) : Exception(message, cause)

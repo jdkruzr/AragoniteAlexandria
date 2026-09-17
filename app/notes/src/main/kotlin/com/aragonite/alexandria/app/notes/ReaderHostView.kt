@@ -144,6 +144,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 JSONObject().put("book",book).put("token",token).put("url","${ReaderResourcePolicy.ORIGIN}/book/$token")
                     .put("title",title(prepared.snapshot)).put("mediaType",prepared.snapshot.book.mediaType)
                     .put("preferences",prepared.preferences?.let {JSONObject(it.raw)} ?: JSONObject.NULL)
+                    .put("location",library.resumePosition(book)?.let {JSONObject(it.raw)} ?: JSONObject.NULL)
                     .put("editing",library.documentEdit?.let {JSONObject().put("metadata",JSONObject(it.metadata))
                         .put("canvasY",it.canvasY).put("terminal",it.queue.state.value.terminalCommitted)} ?: JSONObject.NULL)
             }
@@ -154,6 +155,13 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 JSONObject.NULL
             }
             "preferences" -> {check(!editing);library.applyPreferences(request.getString("book"),VersionedJson(request.getJSONObject("value").toString()));JSONObject.NULL}
+            "position" -> {
+                check(!editing)
+                val book=checkNotNull(books[request.getString("token")]).snapshot.book.id
+                val value=request.getJSONObject("value")
+                require(value.getInt("version")==1 && value.getInt("section")>=0 && value.getInt("offset")>=0)
+                library.savePosition(request.getString("command"),book,VersionedJson(value.toString()));JSONObject.NULL
+            }
             "preferencesCurrent" -> {check(!editing);library.preferences(request.getString("book"))?.let {JSONObject(it.raw)} ?: JSONObject.NULL}
             "adjustHighlight" -> {
                 val book=checkNotNull(books[request.getString("token")]).snapshot.book.id

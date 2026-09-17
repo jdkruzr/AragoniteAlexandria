@@ -1,0 +1,6 @@
+<resources>
+    <string name="library_books_selected">%1$d Selected ▾</string>
+    <string name="library_finish_selection">Finish Selection</string>
+    <string name="library_selection_trash_warning">Move These %1$d Books To The Recycle Bin? Their Annotations Will Be Preserved.</string>
+    <string name="library_select_book">Select %1$s</string>
+</resources>

@@ -84,6 +84,7 @@ internal class ReaderLibraryAccess(
     fun resumeRecognition() {recognition?.resume()}
     fun pauseRecognition() {recognition?.pause()}
     fun recognitionChanged() {recognition?.changed()}
+    fun endpointRecognitionPublished() {recognition?.externallyPublished()}
     fun recognitionStatus()=recognition?.status
     fun retryRecognition() {recognition?.retry()}
     fun replaceRecognitions() {recognition?.replaceRecognitions()}
@@ -137,6 +138,7 @@ internal class ReaderLibraryAccess(
     }}
     suspend fun abortImport(command:String) = request {it.imports.abort(command)}
     suspend fun rename(command:String,book:String,title:String) = request {it.books.rename(command,book,title)}
+    suspend fun setBooksDeleted(command:String,books:Set<String>,deleted:Boolean)=request {it.state.setBooksDeleted(command,books,deleted)}
     suspend fun setDeleted(command:String,book:String,deleted:Boolean) = request {s ->
         requireNotNull(s.books.open(book)) {"Book not found"}
         s.setDeleted(command,LifecycleTarget.BOOK,book,deleted)
@@ -150,6 +152,7 @@ internal class ReaderLibraryAccess(
         s.state.effectivePreferences(book)
     }
     suspend fun savePosition(command:String,book:String,locator:VersionedJson) = request {it.state.savePosition(command,book,locator)}
+    suspend fun resumePosition(book:String) = request {it.state.resumePosition(book)}
 
     suspend fun annotations(book:String,after:String="",limit:Int=32):ReaderIdPage = request {s ->
         require(limit in 1..64)

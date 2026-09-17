@@ -17,6 +17,7 @@ internal object ReaderRecognitionText {
             ReaderRecognitionPhase.DOWNLOADING_MODEL -> R.string.recognition_downloading_model
             ReaderRecognitionPhase.MODEL_UNAVAILABLE -> R.string.recognition_model_unavailable
             ReaderRecognitionPhase.RECOGNIZING -> R.string.recognition_running
+            ReaderRecognitionPhase.QUEUED -> R.string.recognition_queued
             ReaderRecognitionPhase.UP_TO_DATE -> R.string.recognition_up_to_date
             ReaderRecognitionPhase.UNAVAILABLE -> R.string.recognition_unavailable
             ReaderRecognitionPhase.CLOSED -> R.string.recognition_closed

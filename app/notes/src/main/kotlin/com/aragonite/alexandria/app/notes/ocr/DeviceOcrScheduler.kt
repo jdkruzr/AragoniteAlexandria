@@ -21,6 +21,8 @@ class DeviceOcrScheduler(
     private val requestSync: () -> Unit,
     private val langTag: String = DEFAULT_LANG,
     private val language: suspend () -> String = {langTag},
+    private val useEndpoint:suspend ()->Boolean={false},
+    private val enqueueEndpoint:suspend (String,String)->Unit={_,_->},
 ) {
     private val pending = ArrayDeque<Pair<String,String>>()
     private var running = false
@@ -28,6 +30,11 @@ class DeviceOcrScheduler(
     fun enqueueNotebook(notebookId: String) {
         if (notebookId.isBlank()) return
         scope.launch {
+            if(useEndpoint()) {
+                runCatching {store.recognitionPages(notebookId,false,true).forEach {enqueueEndpoint(notebookId,it)}}
+                    .onFailure {if(it is kotlinx.coroutines.CancellationException)throw it;Log.w(TAG,"Could not queue endpoint recognition")}
+                return@launch
+            }
             val langTag=language()
             if (!modelManager.isDownloaded(langTag)) return@launch
             val pages = runCatching { store.pagesNeedingClientOcr(notebookId) }
@@ -47,6 +54,7 @@ class DeviceOcrScheduler(
             try {
                 while (pending.isNotEmpty()) {
                     val (notebookId,pageId) = pending.removeFirst()
+                    if(useEndpoint()) {enqueueEndpoint(notebookId,pageId);continue}
                     val langTag=language()
                     if (!modelManager.isDownloaded(langTag)) continue
                     val strokes = runCatching { store.loadStrokesForPageSync(pageId) }
@@ -63,7 +71,7 @@ class DeviceOcrScheduler(
                         continue
                     }
                     val text = recognized.text
-                    if(langTag==language() && store.saveRecognitionIfUnchanged(notebookId,pageId,strokes,existing,text,modelLabel(langTag))) wroteAny = true
+                    if(!useEndpoint() && langTag==language() && store.saveRecognitionIfUnchanged(notebookId,pageId,strokes,existing,text,modelLabel(langTag))) wroteAny = true
                 }
             } finally {
                 running = false

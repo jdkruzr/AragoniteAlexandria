@@ -20,6 +20,18 @@ class TranscriptionClientTest {
     private lateinit var server: MockWebServer
     private lateinit var client: TranscriptionClient
 
+    @Test fun `rate limit carries structured retry information`()=runTest {
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After","12").setBody("{}"))
+        val config=TranscriptionConfig(TranscriptionProvider.OPENAI_COMPATIBLE,server.url("/").toString(),"fixture","")
+        val failure=client.transcribe(config,byteArrayOf(1)).exceptionOrNull() as TranscriptionException
+        assertEquals(429,failure.httpCode);assertEquals(12000,failure.retryAfterMillis)
+    }
+    @Test fun `oversized provider response is rejected`()=runTest {
+        server.enqueue(MockResponse().setBody("x".repeat(1024*1024+1)))
+        val config=TranscriptionConfig(TranscriptionProvider.OPENAI_COMPATIBLE,server.url("/").toString(),"fixture","")
+        assertTrue(client.test(config).isFailure)
+    }
+
     @Before
     fun setUp() {
         server = MockWebServer()

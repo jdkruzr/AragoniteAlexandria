@@ -25,6 +25,43 @@ class ReaderAnnotationRenderingTest {
     private val instrumentation=InstrumentationRegistry.getInstrumentation()
     private val context get()=instrumentation.targetContext
 
+    @Test fun longPressStartsBookAndNotebookSelectionAndViewChoiceLivesWithCounts()=runBlocking<Unit> {
+        val id="selection-${UUID.randomUUID()}"
+        val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
+            executor=Executors.newSingleThreadExecutor(),poster={android.os.Handler(Looper.getMainLooper()).post(it)},qualifyReaderStorage=true)
+        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        suspend fun ui(block:(ReaderHostQualificationActivity)->Unit)=withContext(Dispatchers.Main) {scenario!!.onActivity(block)}
+        suspend fun until(check:(ReaderHostQualificationActivity)->Boolean)=withTimeout(15000) {
+            while(true) {var ok=false;ui {ok=check(it)};if(ok)break;delay(40)}
+        }
+        try {
+            val access=store.readerLibraryForQualification(context.cacheDir)
+            val book=access.importBook("book",{fixture().inputStream()}).book.id
+            ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
+            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            until {it.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.view.View>("book:$book")?.isShown==true}
+            ui {a ->
+                val root=a.findViewById<android.view.View>(android.R.id.content)
+                assertTrue(root.findViewWithTag<android.view.View>("book:$book").performLongClick())
+                assertTrue(root.findViewWithTag<android.widget.Button>("bookSelection").text.contains("1"))
+                root.findViewWithTag<android.view.View>("book:$book").performClick()
+                assertTrue(root.findViewWithTag<android.widget.Button>("bookSelection").text.contains("0"))
+            }
+            assertFalse(store.withReader {it.books.open(book)!!.deleted})
+            access.libraryUi.shelf=SharedLibraryState.Shelf.NOTEBOOKS
+            scenario.recreate()
+            until {it.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.library_grid)?.getChildAt(0)!=null}
+            ui {a ->
+                val root=a.findViewById<android.view.View>(android.R.id.content)
+                val choice=root.findViewWithTag<android.view.View>("notebookView")
+                assertSame(a.findViewById<android.view.View>(R.id.library_breadcrumb_row),choice.parent)
+                val grid=a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.library_grid)
+                assertTrue(grid.getChildAt(0).performLongClick())
+                assertTrue(root.findViewWithTag<android.widget.Button>("notebookSelection").isShown)
+            }
+        } finally {scenario?.close();ReaderHostQualificationSession.cleanup?.join();ReaderHostQualificationSession.store=null;ReaderHostQualificationSession.sharedLibrary=false;ReaderHostQualificationSession.writer=false;store.shutdown()}
+    }
+
     @Test fun sharedLibraryKeepsNotebookContextAndBookSearchAcrossTabsAndRecreation()=runBlocking<Unit> {
         val preference=DeviceUiDensityPreference(context)
         val savedDensity=CompletableDeferred<UiDensity>().also {result->preference.load {result.complete(it)}}.await()
@@ -100,7 +137,7 @@ class ReaderAnnotationRenderingTest {
                 val root=a.findViewById<android.view.View>(android.R.id.content)
                 val search=root.findViewWithTag<android.widget.EditText>("notebookQuery")
                 val choice=root.findViewWithTag<android.widget.Button>("notebookView")
-                assertTrue(kotlin.math.abs(search.top+search.height/2-choice.top-choice.height/2)<=1)
+                assertSame(root.findViewById<android.view.View>(R.id.library_breadcrumb_row),choice.parent)
                 assertEquals(42f*context.resources.displayMetrics.density,choice.minimumHeight.toFloat(),1f)
                 search.setText("missing folder")
             }
@@ -280,6 +317,8 @@ class ReaderAnnotationRenderingTest {
             withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(50)}
             waitFor("typeof forestReadOpen==='function'");js("forestReadOpen(${JSONObject.quote(book)});true")
             waitFor("forestReadState().inkTiles>0 && !forestReadState().opening")
+            waitFor("forestReadPagination().state==='ready'")
+            assertEquals("true",js("forestReadPagination().progress.total>=1 && document.querySelectorAll('[data-pagination-measurement]').length===0"))
             val bounds=js("JSON.stringify(document.getElementById('reader').getBoundingClientRect())")
             js("document.getElementById('contents').click();true");waitFor("document.getElementById('chapters').open")
             assertEquals("true",js("document.getElementById('annotationBrowser').hidden"))

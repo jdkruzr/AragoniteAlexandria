@@ -10,11 +10,13 @@ internal interface ReaderRecognitionEngine {
     val language:String
     val model:String
     val languageChanges:StateFlow<String>? get()=null
+    val endpointChanges:StateFlow<Boolean>? get()=null
     fun forLanguage(language:String):ReaderRecognitionEngine=this
     suspend fun prepare(downloading:()->Unit)
     suspend fun recognize(ink:List<StoredRecord>):String
+    suspend fun enqueue(annotation:AnnotationProjection,replace:Boolean):Boolean=false
 }
-internal enum class ReaderRecognitionPhase { PAUSED, WAITING_FOR_INK, CHECKING_MODEL, DOWNLOADING_MODEL, MODEL_UNAVAILABLE, RECOGNIZING, UP_TO_DATE, PARTIAL_FAILURE, UNAVAILABLE, CLOSED }
+internal enum class ReaderRecognitionPhase { PAUSED, WAITING_FOR_INK, CHECKING_MODEL, DOWNLOADING_MODEL, MODEL_UNAVAILABLE, RECOGNIZING, QUEUED, UP_TO_DATE, PARTIAL_FAILURE, UNAVAILABLE, CLOSED }
 internal data class ReaderRecognitionStatus(val phase:ReaderRecognitionPhase=ReaderRecognitionPhase.PAUSED,
     val revision:Long=0,val retryable:Boolean=false,val failures:Int=0,val language:String="")
 
@@ -43,7 +45,7 @@ internal class ReaderRecognitionWorker(
         currentCoroutineContext().ensureActive()
     }
     private val job=scope.launch {
-        combine(active,engine.languageChanges ?: flowOf(engine.language)) {enabled,language->enabled to language}.collectLatest { (enabled,language) ->
+        combine(active,engine.languageChanges ?: flowOf(engine.language),engine.endpointChanges ?: flowOf(false)) {enabled,language,_->enabled to language}.collectLatest { (enabled,language) ->
             mutableStatus.value=mutableStatus.value.copy(language=language)
             if(!enabled) {report(ReaderRecognitionPhase.PAUSED);return@collectLatest}
             if(language.isBlank()) {report(ReaderRecognitionPhase.CHECKING_MODEL);return@collectLatest}
@@ -63,7 +65,7 @@ internal class ReaderRecognitionWorker(
             }
             while(currentCoroutineContext().isActive) {
                 val replace=replacement.getAndSet(false)
-                var failures=0
+                var failures=0;var queued=0
                 try {
                     val s=storage();var afterBook:String?=null
                     do {
@@ -81,6 +83,7 @@ internal class ReaderRecognitionWorker(
                                         if(!a.visible || a.status!=ProjectionStatus.READY || a.strokes.isEmpty()) continue
                                         val hash=checkNotNull(a.inputHash)
                                         if(!replace && s.state.matchingRecognition(id,hash,1).isNotEmpty()) continue
+                                        if(engine.enqueue(a,replace)) {queued++;continue}
                                         report(ReaderRecognitionPhase.RECOGNIZING)
                                         val text=withTimeout(60_000) {engine.recognize(a.strokes)}
                                         currentCoroutineContext().ensureActive();awaitWriting()
@@ -97,7 +100,7 @@ internal class ReaderRecognitionWorker(
                         }
                         afterBook=books.lastOrNull()?.book?.id
                     } while(books.size==8)
-                    report(if(failures==0) ReaderRecognitionPhase.UP_TO_DATE else ReaderRecognitionPhase.PARTIAL_FAILURE,failures>0,failures)
+                    report(if(failures>0) ReaderRecognitionPhase.PARTIAL_FAILURE else if(queued>0) ReaderRecognitionPhase.QUEUED else ReaderRecognitionPhase.UP_TO_DATE,failures>0,failures)
                 } catch(e:CancellationException) {throw e}
                 catch(_:Exception) {report(ReaderRecognitionPhase.UNAVAILABLE,true)}
                 withTimeoutOrNull(idleMillis) {wake.receive()}
@@ -107,6 +110,7 @@ internal class ReaderRecognitionWorker(
     @Synchronized fun resume() {if(!closed && !active.value) {active.value=true;wake.trySend(Unit)}}
     @Synchronized fun pause() {if(!closed) active.value=false}
     fun changed() {wake.trySend(Unit)}
+    fun externallyPublished() {mutableStatus.value=mutableStatus.value.copy(revision=mutableStatus.value.revision+1);changed()}
     fun retry() {retry.trySend(Unit);wake.trySend(Unit)}
     fun replaceRecognitions() {replacement.set(true);retry()}
     fun cancelRequestedRecognition() {replacement.set(false);pause()}

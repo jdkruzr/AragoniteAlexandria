@@ -301,6 +301,8 @@ open class MainActivity : Activity() {
             scope = syncScope,
             requestSync = { requestWriterSync() },
             language = { handwritingLanguage() },
+            useEndpoint = { attachment!=null && HandwritingPreferences.shared(this).usesEndpoint() },
+            enqueueEndpoint = {notebook,page->store.endpointJobs(this).enqueuePage(notebook,page,true);Unit},
         )
         // Offline CalDAV queue. The drainer owns the network side of the outbox;
         // NotebookStore owns the durable side. Resume()/pause()/shutdown() in
@@ -831,8 +833,7 @@ open class MainActivity : Activity() {
     }
 
     /**
-     * Fallback dialog for To-do when CalDAV is not configured. Selection recognition no longer
-     * consults Settings; it always follows the local ML Kit path.
+     * Fallback dialog for To-do when CalDAV is not configured.
      */
     private fun showSelectionAction(build: (com.aragonite.alexandria.core.format.Settings) -> SelectionActionLogic.Dialog) {
         store.loadSettings { settings ->
@@ -846,9 +847,8 @@ open class MainActivity : Activity() {
     }
 
     /**
-     * Lasso-pill Recognize entry point. Selection recognition is always local ML Kit: a missing
-     * model prompts for download; an installed model runs immediately. Remote transcription is a
-     * separate, explicit full-page action in [OcrTextDialog].
+     * Lasso-pill Recognize entry point. Shared Settings selects ML Kit or the common
+     * endpoint queue. Deferred results never insert into a different selection/page.
      *
      * Defensive throughout: every async step's failure path becomes an AlertDialog so the
      * user never sees an empty UI or an unhandled crash. The original strokes are never
@@ -862,6 +862,25 @@ open class MainActivity : Activity() {
         if (strokes.isEmpty() || screenBounds == null) return
         syncScope.launch {
             if (attachment != null) {
+                if(HandwritingPreferences.shared(this@MainActivity).usesEndpoint()) {
+                    val notebook=activeNotebookId;val page=activePageId
+                    try {
+                        val jobs=store.endpointJobs(this@MainActivity)
+                        val request=jobs.enqueueSelection(notebook,page,strokes)
+                        val result=withTimeoutOrNull(1500) {
+                            var item=jobs.get(request.id)
+                            while(item?.result==null && item?.state !in setOf(com.aragonite.alexandria.core.reader.RecognitionJobState.BLOCKED,com.aragonite.alexandria.core.reader.RecognitionJobState.CANCELLED)) {
+                                kotlinx.coroutines.delay(100);item=jobs.get(request.id)
+                            }
+                            item?.result
+                        }
+                        if(result!=null && activeNotebookId==notebook && activePageId==page && drawView.getSelectedStrokes()==strokes)
+                            onText(result,screenBounds)
+                        else android.widget.Toast.makeText(this@MainActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
+                    } catch(e:kotlinx.coroutines.CancellationException) {throw e}
+                    catch(e:Exception) {showEndpointTranscriptionError(e)}
+                    return@launch
+                }
                 val language=handwritingLanguage()
                 if(modelManager.isDownloaded(language)) runRecognize(strokes,screenBounds,language,onText)
                 else promptModelDownload(language,{runRecognize(strokes,screenBounds,language,onText)})
@@ -1059,6 +1078,7 @@ open class MainActivity : Activity() {
      * runs afterward for local page search only; it is deliberately not attached to tasks.
      */
     private fun startTodoPagePreparation(pageId: String) {
+        val notebookId=activeNotebookId
         syncScope.launch {
             val langTag = handwritingLanguage()
             fileLogger.log("CalDAV", "todo page prep start page=$pageId")
@@ -1089,6 +1109,10 @@ open class MainActivity : Activity() {
                 fileLogger.log("CalDAV", "todo page image ready page=$pageId bytes=${jpeg.size}")
             }
 
+            if(attachment!=null && HandwritingPreferences.shared(this@MainActivity).usesEndpoint()) {
+                runCatching {store.endpointJobs(this@MainActivity).enqueuePage(notebookId,pageId,true)}
+                return@launch
+            }
             if (!modelManager.isDownloaded(langTag)) {
                 fileLogger.log("CalDAV", "todo page OCR skipped for local search; model missing page=$pageId lang=$langTag")
                 promptModelDownload(
@@ -1103,6 +1127,10 @@ open class MainActivity : Activity() {
 
     private fun startTodoLocalSearchOcr(pageId: String) {
         syncScope.launch {
+            if(attachment!=null && HandwritingPreferences.shared(this@MainActivity).usesEndpoint()) {
+                if(activePageId==pageId)store.endpointJobs(this@MainActivity).enqueuePage(activeNotebookId,pageId,true)
+                return@launch
+            }
             val langTag = handwritingLanguage()
             val result = withTimeoutOrNull(TODO_PAGE_OCR_TIMEOUT_MS) {
                 runFullPageDeviceOcr(
@@ -1167,6 +1195,7 @@ open class MainActivity : Activity() {
     }
 
     private suspend fun saveFullPageDeviceOcr(pageId: String, langTag: String, recognized: RecognizedText) {
+        if(attachment!=null && HandwritingPreferences.shared(this).usesEndpoint())return
         store.savePageTextFromClientSync(pageId, recognized.text, DeviceOcrScheduler.modelLabel(langTag))
         if (activePageId == pageId) refreshOcrInDialog()
         requestWriterSync()
@@ -1588,6 +1617,18 @@ open class MainActivity : Activity() {
     private fun runEndpointTranscriptionForActivePage() {
         val pageId = activePageId.takeIf { it.isNotEmpty() } ?: return
         val notebookId = activeNotebookId.takeIf { it.isNotEmpty() } ?: return
+        if(attachment!=null) {
+            syncScope.launch {
+                try {
+                    val jobs=store.endpointJobs(this@MainActivity)
+                    checkNotNull(jobs.enqueuePage(notebookId,pageId,replace=true))
+                    android.widget.Toast.makeText(this@MainActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
+                    refreshOcrInDialog()
+                } catch(e:kotlinx.coroutines.CancellationException) {throw e}
+                catch(e:Exception) {showEndpointTranscriptionError(e)}
+            }
+            return
+        }
         syncScope.launch {
             val settings = runCatching { store.syncSettings() }.getOrElse { e ->
                 showEndpointTranscriptionError(e)
