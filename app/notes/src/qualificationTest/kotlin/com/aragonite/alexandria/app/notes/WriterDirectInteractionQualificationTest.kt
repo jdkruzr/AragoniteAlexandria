@@ -79,7 +79,17 @@ class WriterDirectInteractionQualificationTest {
             gesture(MotionEvent.TOOL_TYPE_FINGER,listOf(6000 to 3200,6500 to 3700,6500 to 3700),cancel=true)
             assertEquals(moved,result<List<TextBox>>(store::loadTextBoxes).single())
 
-            withContext(Dispatchers.Main) {writer.findViewById<View>(R.id.cell_text).performClick()}
+            withContext(Dispatchers.Main) {
+                writer.findViewById<View>(R.id.cell_text).performClick()
+                writer.findViewById<View>(R.id.cell_text).performClick()
+                val toolbar=MainActivity::class.java.getDeclaredField("toolBar").apply {isAccessible=true}.get(writer)
+                val popup=ToolBar::class.java.getDeclaredField("openPopup").apply {isAccessible=true}.get(toolbar) as android.widget.PopupWindow
+                val toggle=popup.contentView.findViewWithTag<android.widget.CheckBox>("writerTextBorder")
+                assertTrue(toggle.isChecked);toggle.performClick()
+                assertFalse(draw.activeTextShowBorder)
+                popup.contentView.findViewWithTag<View>("writerTextClose").performClick()
+            }
+            assertFalse(store.syncSettings().textShowBorder)
             gesture(MotionEvent.TOOL_TYPE_STYLUS,listOf(1000 to 11000,5000 to 11800,5000 to 11800))
             fun editor()=writer.findViewById<View>(R.id.canvas_container).findViewWithTag<EditText>("inlineWriterText")
             waitFor {editor()?.hasFocus()==true && writer.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime())==true}
@@ -116,6 +126,34 @@ class WriterDirectInteractionQualificationTest {
             waitFor {editor()==null && writer.window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime())!=true}
             val saved=result<List<TextBox>>(store::loadTextBoxes)
             assertEquals(2,saved.size);assertEquals("Direct typing, no modal.",saved.single {it.id!=original.id}.text)
+            assertEquals(0,saved.single {it.id!=original.id}.borderWidth)
+            assertEquals(original.borderWidth,saved.single {it.id==original.id}.borderWidth)
+            // Per-box Options can turn it back on/off without changing the new-box default.
+            for (enabled in listOf(true,false)) {
+                val box=result<List<TextBox>>(store::loadTextBoxes).single {it.id!=original.id}
+                withContext(Dispatchers.Main) {
+                    draw.onBoxSelected?.invoke(box,draw.boxScreenRect(box))
+                    val menu=MainActivity::class.java.getDeclaredField("textBoxMenu").apply {isAccessible=true}.get(writer)
+                    val popup=TextBoxMenuView::class.java.getDeclaredField("popup").apply {isAccessible=true}.get(menu) as android.widget.PopupWindow
+                    (popup.contentView as android.view.ViewGroup).getChildAt(1).performClick() // Options
+                }
+                waitFor {writer.findViewById<View>(R.id.check_textbox_border)!=null}
+                withContext(Dispatchers.Main) {
+                    val border=writer.findViewById<android.widget.CheckBox>(R.id.check_textbox_border)
+                    assertEquals(!enabled,border.isChecked)
+                    assertEquals(context.getString(R.string.writer_text_show_border),border.text)
+                    border.performClick()
+                    writer.findViewById<View>(R.id.btn_textbox_done).performClick()
+                }
+                assertEquals(if(enabled) TextBox.DEFAULT_BORDER_WIDTH else 0,
+                    result<List<TextBox>>(store::loadTextBoxes).single {it.id==box.id}.borderWidth)
+                assertFalse(store.syncSettings().textShowBorder)
+            }
+            // The same default also seeds handwriting converted to a native text box.
+            withContext(Dispatchers.Main) {
+                val recognized=draw.prepareRecognizedTextBox(draw.boxScreenRect(original),"Recognized")!!
+                assertEquals(0,recognized.borderWidth);draw.discardPendingNewBox(recognized.id)
+            }
             assertEquals(1,result<List<Stroke>>(store::load).size) // Dismissal never made ink.
             withContext(Dispatchers.Main) {draw.editSelectedBox()}
             waitFor {editor()!=null}

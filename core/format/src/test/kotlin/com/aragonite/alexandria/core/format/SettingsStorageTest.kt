@@ -30,7 +30,8 @@ class SettingsStorageTest {
                 defaultTemplate = PageTemplate.RULED,
                 defaultPitchMm = 7,
                 startView = StartView.LIBRARY,
-                syncServerUrl = "https://sync.example"
+                syncServerUrl = "https://sync.example",
+                textShowBorder = false,
             )
         }
 
@@ -40,6 +41,7 @@ class SettingsStorageTest {
         assertEquals(7, s.defaultPitchMm)
         assertEquals(StartView.LIBRARY, s.startView)
         assertEquals("https://sync.example", s.syncServerUrl)
+        assertEquals(false, s.textShowBorder)
     }
 
     @Test

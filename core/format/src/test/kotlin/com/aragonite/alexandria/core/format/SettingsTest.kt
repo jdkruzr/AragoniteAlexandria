@@ -14,6 +14,14 @@ import kotlin.test.assertFalse
  * column-per-setting table.
  */
 class SettingsTest {
+    @Test fun textBorderDefaultsForOldLibrariesAndRoundTripsBothChoices() {
+        assertEquals(true, Settings.json.decodeFromString(Settings.serializer(), "{}").textShowBorder)
+        for (enabled in listOf(false, true)) {
+            val settings = Settings(textShowBorder = enabled)
+            assertEquals(settings, Settings.json.decodeFromString(Settings.serializer(),
+                Settings.json.encodeToString(Settings.serializer(), settings)))
+        }
+    }
 
     @Test fun writerPenChoiceDefaultsForOldLibrariesAndRoundTripsUnknownNames() {
         assertEquals("FOUNTAIN", Settings.json.decodeFromString(Settings.serializer(), "{}").writerPenVariant)

@@ -144,6 +144,7 @@ class DrawView @JvmOverloads constructor(
     var activeTextFontName: String = ""
     var activeTextFontSize: Int = DEFAULT_TEXT_SIZE_V
     var activeTextColor: Int = TextBox.COLOR_BLACK
+    var activeTextShowBorder: Boolean = true
 
     // Drag-to-draw placement state: the anchor (pen-down) screen point and the live preview rect.
     private var textDownScreenX = 0f
@@ -1575,6 +1576,7 @@ class DrawView @JvmOverloads constructor(
             fontName = activeTextFontName,
             fontSize = activeTextFontSize,
             color = activeTextColor,
+            borderWidth = if (activeTextShowBorder) TextBox.DEFAULT_BORDER_WIDTH else 0,
         )
         pendingNewBox = box
         clearLassoState() // dismiss the lasso action pill — the overlay owns the screen now
@@ -1604,7 +1606,8 @@ class DrawView @JvmOverloads constructor(
             text = "",
             fontName = activeTextFontName,
             fontSize = activeTextFontSize,
-            color = activeTextColor
+            color = activeTextColor,
+            borderWidth = if (activeTextShowBorder) TextBox.DEFAULT_BORDER_WIDTH else 0,
         )
         // Hold as pending — not yet in [textBoxes], not yet persisted. The overlay's Done path
         // (commitOverlayBox) promotes it; Cancel (discardPendingNewBox) drops it cleanly.

@@ -53,3 +53,20 @@ logic, rather than adding another persistence path.
 
 Build log: `~/.cache/alexandria-direct-writer-native-build.log`.
 Device log: `~/.cache/alexandria-direct-writer-mini.log`.
+
+## Optional text borders
+
+- Text Settings now has a `Show Border` checkbox alongside size/font controls.
+  It remembers the default for newly typed or recognized text boxes in the existing
+  Settings JSON. Old libraries default to enabled, preserving their previous behavior.
+- A selected box's Options screen uses the same `Show Border` label for that box only.
+  Existing boxes are never restyled by changing the new-box default. The existing
+  `borderWidth` storage/rendering/undo/sync path is unchanged; no schema migration.
+- The temporary editing outline and selection handles remain visible so a borderless
+  box can still be placed, selected and resized. They are not part of its saved border.
+- Regression coverage includes both choices, old settings defaults, DB reopen,
+  narrow-menu bounds, scroll retention and native create/Options/save interactions.
+  Logs: `~/.cache/alexandria-text-border-build.log` and
+  `~/.cache/alexandria-text-border-mini.log`.
+- Verified: 532 app + 310 format JVM tests passed; Mini native run passed all three
+  tests (59.423 seconds). Certificate-matched qualification upgrade installed in place.

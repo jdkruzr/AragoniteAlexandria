@@ -506,9 +506,10 @@ open class MainActivity : Activity() {
             drawView.activePenWidthValue = toolBar.activePenWidthValue()
             backend.updatePen(drawView.activePenParams())
             // Seed the active text-box style (font + size) from settings.
-            toolBar.loadTextStyle(settings.textFontName, settings.textFontSizeV)
+            toolBar.loadTextStyle(settings.textFontName, settings.textFontSizeV, settings.textShowBorder)
             drawView.activeTextFontName = settings.textFontName
             drawView.activeTextFontSize = settings.textFontSizeV
+            drawView.activeTextShowBorder = settings.textShowBorder
             // Startup settings can arrive after launch-into-Library has already covered the editor.
             // Updating the hidden editor's zoom must NOT recompose/push its bitmap through Viwoods'
             // hardware writing layer: that layer sits above the normal View hierarchy and would stamp
@@ -661,6 +662,10 @@ open class MainActivity : Activity() {
         toolBar.setOnTextSizeSelected { sizeV ->
             drawView.activeTextFontSize = sizeV
             store.updateSettings({ it.copy(textFontSizeV = sizeV) })
+        }
+        toolBar.setOnTextBorderSelected { show ->
+            drawView.activeTextShowBorder = show
+            store.updateSettings({ it.copy(textShowBorder = show) })
         }
 
         // Enumerate device fonts off the main thread, then wire the resolver + chooser list.

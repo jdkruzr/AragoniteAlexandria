@@ -15,11 +15,13 @@ internal class WriterTextMenuView(context:Context,
     private val fonts:()->List<String>,private val font:()->String,private val size:()->Int,
     private val preview:(String)->Typeface,private val pickFont:(String)->Unit,
     private val pickSize:(Int)->Unit,close:()->Unit,
+    private val showBorder:()->Boolean,private val pickBorder:(Boolean)->Unit,
 ):LinearLayout(context) {
     private val gap=resources.getDimensionPixelSize(R.dimen.library_compact_gap)
     private val sizes=mutableMapOf<Int,Button>()
     private val sizeLabel=TextView(context)
     private val selectedFont=TextView(context)
+    private val border=CheckBox(context)
     private var query=""
     private var entries=listOf<String>()
     private val adapter=object:BaseAdapter() {
@@ -68,6 +70,13 @@ internal class WriterTextMenuView(context:Context,
             strip.addView(button,LayoutParams(-2,-2).apply {marginEnd=gap})
         }
         addView(HorizontalScrollView(context).apply {isHorizontalScrollBarEnabled=false;addView(strip)},LayoutParams(-1,-2))
+        border.apply {
+            tag="writerTextBorder";setText(R.string.writer_text_show_border)
+            EinkUiStyle.text(this,R.dimen.eink_ui_meta_text)
+            buttonTintList=android.content.res.ColorStateList.valueOf(Color.BLACK)
+            setOnClickListener {pickBorder(isChecked);sync()}
+        }
+        addView(border,LayoutParams(-1,-2))
         addView(TextView(context).apply {
             setText(R.string.writer_text_fonts);EinkUiStyle.text(this,R.dimen.eink_ui_meta_text,true)
             isAccessibilityHeading=true;setPadding(0,gap,0,0)
@@ -104,6 +113,7 @@ internal class WriterTextMenuView(context:Context,
         adapter.notifyDataSetChanged();sync()
     }
     fun sync() {
+        border.isChecked=showBorder()
         sizeLabel.text=context.getString(R.string.writer_text_size_current,TextStylePresets.labelFor(size()))
         val name=font().ifEmpty {context.getString(R.string.writer_text_system_font)}
         selectedFont.text=context.getString(if(font().isNotEmpty() && font() !in fonts()) R.string.writer_text_font_unavailable else R.string.writer_text_current_font,name)

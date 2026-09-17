@@ -95,6 +95,8 @@ data class Settings(
     val textFontName: String = "",
     /** Active text-box font size in virtual units (short axis = 10,000). */
     val textFontSizeV: Int = 240,
+    /** Default for newly typed/recognized text boxes; existing boxes keep their own border. */
+    val textShowBorder: Boolean = true,
     /** Per-device editor viewport zoom. 0f means auto based on screen size. */
     val editorZoom: Float = 0f,
     /** Keep capacitive multi-touch from moving the editor viewport on this device. */

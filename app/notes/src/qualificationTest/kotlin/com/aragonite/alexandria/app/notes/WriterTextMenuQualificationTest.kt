@@ -19,7 +19,7 @@ class WriterTextMenuQualificationTest {
                 val config=android.content.res.Configuration(context.resources.configuration).apply {fontScale=scale}
                 val themed=android.view.ContextThemeWrapper(context.createConfigurationContext(config),android.R.style.Theme_Material_Light_NoActionBar)
                 var writes=0
-                val menu=WriterTextMenuView(themed,{listOf("Installed.ttf")},{"Unavailable.ttf"},{281},{Typeface.DEFAULT},{writes++},{writes++},{})
+                val menu=WriterTextMenuView(themed,{listOf("Installed.ttf")},{"Unavailable.ttf"},{281},{Typeface.DEFAULT},{writes++},{writes++},{},{false},{writes++})
                 layout(menu,width,480)
                 val current=menu.findViewWithTag<TextView>("writerTextCurrentFont")
                 assertTrue(current.text.contains("Unavailable.ttf"))
@@ -29,7 +29,8 @@ class WriterTextMenuQualificationTest {
                     assertFalse(button.isSelected)
                     assertEquals("Size label must not wrap at $width/$scale",1,button.layout.lineCount)
                 }
-                for(tag in listOf("writerTextClose","writerFontSearch","writerFonts")) {
+                assertFalse(menu.findViewWithTag<android.widget.CheckBox>("writerTextBorder").isChecked)
+                for(tag in listOf("writerTextClose","writerTextBorder","writerFontSearch","writerFonts")) {
                     val v=menu.findViewWithTag<View>(tag)
                     val r=android.graphics.Rect().also {v.getDrawingRect(it);menu.offsetDescendantRectToMyCoords(v,it)}
                     assertTrue("$tag bounds at $width/$scale: $r",r.left>=0 && r.right<=menu.width && r.top>=0 && r.bottom<=menu.height && r.height()>0)
@@ -45,14 +46,20 @@ class WriterTextMenuQualificationTest {
             val context=android.view.ContextThemeWrapper(instrumentation.targetContext,android.R.style.Theme_Material_Light_NoActionBar)
             val names=(0 until 500).map {"Font-%03d.ttf".format(it)}
             var font="";var size=240;var fontWrites=0;var sizeWrites=0;var previews=0
+            var border=true;var borderWrites=0
             val menu=WriterTextMenuView(context,{names},{font},{size},{previews++;Typeface.DEFAULT},
-                {font=it;fontWrites++},{size=it;sizeWrites++},{})
+                {font=it;fontWrites++},{size=it;sizeWrites++},{},{border},{border=it;borderWrites++})
             layout(menu,300,480)
             val list=menu.findViewWithTag<ListView>("writerFonts")
             assertEquals(501,list.adapter.count)
             assertTrue("Do not construct every font row",previews<100)
             list.setSelection(100);layout(menu,300,480)
             val first=list.firstVisiblePosition
+            val borderToggle=menu.findViewWithTag<android.widget.CheckBox>("writerTextBorder")
+            assertTrue(borderToggle.isChecked)
+            borderToggle.performClick();layout(menu,300,480)
+            assertFalse(border);assertEquals(first,list.firstVisiblePosition)
+            borderToggle.performClick();assertTrue(border);assertEquals(2,borderWrites)
             menu.findViewWithTag<View>("writerTextSize:480").performClick()
             layout(menu,300,480)
             assertEquals(first,list.firstVisiblePosition);assertEquals(480,size);assertEquals(1,sizeWrites)

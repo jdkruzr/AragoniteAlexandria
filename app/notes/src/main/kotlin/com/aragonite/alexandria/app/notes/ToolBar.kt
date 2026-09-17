@@ -52,6 +52,8 @@ class ToolBar(
     private var textMenu:WriterTextMenuView?=null
     private var textFontCallback: ((String) -> Unit)? = null
     private var textSizeCallback: ((Int) -> Unit)? = null
+    private var activeTextShowBorder = true
+    private var textBorderCallback: ((Boolean) -> Unit)? = null
 
     // Each tool's clickable hitbox is the whole cell (icon + word), not just the icon.
     private val btnFountain: View = root.findViewById(R.id.cell_fountain)
@@ -344,11 +346,13 @@ class ToolBar(
 
     /** Callback when a text size (virtual units) is chosen. */
     fun setOnTextSizeSelected(callback: (Int) -> Unit) { textSizeCallback = callback }
+    fun setOnTextBorderSelected(callback: (Boolean) -> Unit) { textBorderCallback = callback }
 
     /** Seed the active text font + size from persisted settings on launch. */
-    fun loadTextStyle(fontName: String, sizeV: Int) {
+    fun loadTextStyle(fontName: String, sizeV: Int, showBorder: Boolean = true) {
         activeTextFont = fontName
         activeTextSizeV = sizeV
+        activeTextShowBorder = showBorder
     }
 
     /** Bounded, recycled Text chooser; uses the same whole-contact modal tracker as Penu. */
@@ -365,7 +369,8 @@ class ToolBar(
         }
         textMenu=WriterTextMenuView(ctx,{fontNames},{activeTextFont},{activeTextSizeV},{fontPreview(it)},
             pickFont={activeTextFont=it;textFontCallback?.invoke(it)},
-            pickSize={activeTextSizeV=it;textSizeCallback?.invoke(it)},close={popup.dismiss()})
+            pickSize={activeTextSizeV=it;textSizeCallback?.invoke(it)},close={popup.dismiss()},
+            showBorder={activeTextShowBorder},pickBorder={activeTextShowBorder=it;textBorderCallback?.invoke(it)})
         popup.contentView=textMenu
         showTrackedPopup(popup,anchor)
     }
