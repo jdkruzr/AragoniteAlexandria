@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
-import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.SurfaceView
 import android.view.View
@@ -19,7 +18,6 @@ import android.widget.LinearLayout
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
-import android.widget.PopupWindow
 import com.aragonite.alexandria.core.format.FolderCard
 import com.aragonite.alexandria.core.format.NotebookMeta
 import com.aragonite.alexandria.core.format.PageTemplate
@@ -109,7 +107,6 @@ open class MainActivity : Activity() {
     private lateinit var btnNext: ImageButton
     private lateinit var btnUndo: ImageButton
     private lateinit var btnRedo: ImageButton
-    private var viewportPopup: PopupWindow? = null
     private var pagesBrowserNeedsReload = false
     private var pendingExport: PendingExport? = null
     private var storeClosedForRestore = false
@@ -2515,45 +2512,19 @@ open class MainActivity : Activity() {
     }
 
     private fun showViewportPopup(anchor: View) {
-        viewportPopup?.dismiss()
-        val density = resources.displayMetrics.density
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((8*density).toInt(), (8*density).toInt(), (8*density).toInt(), (8*density).toInt()); setBackgroundColor(Color.WHITE) }
-        lateinit var refresh: () -> Unit
-        fun action(label: String, block: () -> Unit): TextView = TextView(this).apply {
-            text = label; textSize = 16f; setTextColor(Color.BLACK); gravity = android.view.Gravity.CENTER_VERTICAL; minHeight = (44*density).toInt(); setPadding((12*density).toInt(), 0, (12*density).toInt(), 0); isClickable = true; setBackgroundResource(android.R.drawable.list_selector_background); setOnClickListener { block(); refresh() }
-        }
-        val zoom = TextView(this).apply { text = getString(R.string.writer_zoom,zoomPercent(drawView.currentZoom())); textSize = 15f; setTextColor(Color.BLACK); gravity = android.view.Gravity.CENTER; minHeight = (36*density).toInt() }
-        lateinit var lock: TextView
-        lateinit var auto: TextView
-        refresh = {
-            zoom.text = getString(R.string.writer_zoom,zoomPercent(drawView.currentZoom()))
-            lock.setText(if (drawView.isViewportLocked()) R.string.writer_viewport_lock_on else R.string.writer_viewport_lock_off)
-            auto.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (drawView.isAutoZoom()) Color.LTGRAY else Color.WHITE)
-                setStroke(if (drawView.isAutoZoom()) 2 else 0, Color.BLACK)
-            }
-        }
-        root.addView(zoom)
-        root.addView(action(getString(R.string.writer_zoom_out)) { persistEditorZoom(drawView.zoomOut()) })
-        root.addView(action(getString(R.string.writer_zoom_in)) { persistEditorZoom(drawView.zoomIn()) })
-        root.addView(action(getString(R.string.writer_fit)) { persistEditorZoom(drawView.fitPage()) })
-        auto = action(getString(R.string.writer_auto)) { drawView.autoZoom(); persistEditorZoom(EditorZoomPolicy.AUTO_SETTING) }
-        root.addView(auto)
-        lock = action("") { setViewportLocked(!drawView.isViewportLocked()) }
-        root.addView(lock); refresh()
-        PopupWindow(root, (196*density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT, true).also { popup ->
-            viewportPopup = popup; popup.setBackgroundDrawable(ColorDrawable(Color.WHITE)); popup.isOutsideTouchable = true
-            if (backend.usesFirmwareInk()) backend.setInputSuspended(true)
-            popup.setOnDismissListener { viewportPopup = null; if (backend.usesFirmwareInk() && !anyEditorObscuringOverlayShowing()) backend.setInputSuspended(false) }
-            popup.showAsDropDown(anchor)
+        toolBar.showCompactPopup(anchor) { close ->
+            WriterZoomMenuView(this,drawView::currentZoom,drawView::isAutoZoom,drawView::isViewportLocked,
+                zoomOut={persistEditorZoom(drawView.zoomOut())},
+                zoomIn={persistEditorZoom(drawView.zoomIn())},
+                fit={persistEditorZoom(drawView.fitPage())},
+                autoFit={drawView.autoZoom();persistEditorZoom(EditorZoomPolicy.AUTO_SETTING)},
+                toggleLock={setViewportLocked(!drawView.isViewportLocked())},close=close)
         }
     }
 
     private fun persistEditorZoom(zoom: Float) {
         store.updateSettings({ it.copy(editorZoom = zoom) })
     }
-
-    private fun zoomPercent(zoom: Float): String = java.text.NumberFormat.getPercentInstance(resources.configuration.locales[0]).format(zoom)
 
     override fun onPause() {
         uiFrameRefresh.cancel()

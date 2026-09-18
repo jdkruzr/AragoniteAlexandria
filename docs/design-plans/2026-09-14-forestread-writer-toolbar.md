@@ -80,3 +80,19 @@ made it capturable. These captures are not a physical panel/pen-latency signoff.
 
 Continue the larger integration with owner-managed sync/recovery navigation. Integrated
 Viwoods remains tomorrow's cross-stack check; physical Palma comfort is unqualified.
+
+## Alexandria follow-up — 2026-09-18
+
+The reticle menu is now called **Zoom & Pan**, including its accessible name and the
+narrow-screen More Tools entry. It uses the Penu's rounded, shaded, outlined buttons,
+named typography/spacing, explicit selected Auto/Pan Lock states and a close control.
+Zoom steps flank the current percentage; Fit Page and Auto share the next row.
+
+Zoom & Pan, Eraser and More Tools now share `ToolBar.showCompactPopup`: bounded width,
+height-capped scrolling, and the existing whole-contact dismissal/firmware suspension
+tracker. Zoom/pan persistence and page geometry are unchanged. The old independent
+viewport popup and platform ripple styling are removed.
+
+Qualification builds and 535 app JVM tests pass. The Mini's native zoom-menu test passes
+for action routing/state updates and contained controls at 240dp and 320dp; this does
+not replace final physical small-device comfort testing.

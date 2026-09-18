@@ -8,7 +8,9 @@
     <string name="writer_pages">Go To Page</string>
     <string name="writer_undo">Undo</string>
     <string name="writer_redo">Redo</string>
-    <string name="writer_viewport">Viewport Controls</string>
+    <string name="writer_viewport">Zoom &amp; Pan</string>
+    <string name="writer_zoom_close">Close Zoom &amp; Pan</string>
+    <dimen name="writer_action_panel_width">320dp</dimen>
     <string name="writer_pen">Pen</string>
     <string name="writer_lasso">Lasso</string>
     <string name="writer_text">Text</string>

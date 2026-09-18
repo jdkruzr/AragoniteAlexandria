@@ -35,11 +35,11 @@
     <string name="writer_folder_delete_prompt">Move “%1$s” And Everything Inside It To The Recycle Bin?</string>
     <string name="writer_notebook_delete_prompt">Move “%1$s” To The Recycle Bin?</string>
     <string name="writer_zoom">Zoom %1$s</string>
-    <string name="writer_viewport_lock_on">Viewport Lock: On</string>
-    <string name="writer_viewport_lock_off">Viewport Lock: Off</string>
+    <string name="writer_viewport_lock_on">Pan Lock: On</string>
+    <string name="writer_viewport_lock_off">Pan Lock: Off</string>
     <string name="writer_zoom_out">− Zoom Out</string>
     <string name="writer_zoom_in">+ Zoom In</string>
-    <string name="writer_fit">Fit</string>
+    <string name="writer_fit">Fit Page</string>
     <string name="writer_auto">Auto</string>
     <string name="writer_storage_explanation">Alexandria Can Keep Your Notebook Library At %1$s So It Survives App Updates And Reinstalls. Grant “All Files Access” To Move It There. Until Then Your Notes Are Stored Privately And Work Normally.</string>
     <string name="writer_cut">Cut</string>

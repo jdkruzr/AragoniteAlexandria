@@ -379,8 +379,24 @@ class ToolBar(
     private data class MenuAction(val label:String,val enabled:Boolean=true,val selected:Boolean=false,
         val separated:Boolean=false,val pick:()->Unit)
 
-    private fun showActionMenu(anchor:View,title:Int,actions:List<MenuAction>) {
+    /** Shared bounded, scrollable shell and whole-contact input tracking for compact menus. */
+    internal fun showCompactPopup(anchor:View,content:(close:()->Unit)->View) {
         openPopup?.dismiss()
+        val ctx=root.context
+        val margin=ctx.resources.getDimensionPixelSize(R.dimen.penu_screen_margin)
+        val popup=PopupWindow(ctx).apply {
+            width=minOf(ctx.resources.getDimensionPixelSize(R.dimen.writer_action_panel_width),root.rootView.width-2*margin).coerceAtLeast(1)
+            height=ViewGroup.LayoutParams.WRAP_CONTENT;isFocusable=true;isOutsideTouchable=true;elevation=0f
+            setBackgroundDrawable(LibrarySurfaceStyle.surface(ctx))
+        }
+        val panel=content {popup.dismiss()}
+        popup.contentView=ScrollView(ctx).apply {addView(panel)}
+        panel.measure(View.MeasureSpec.makeMeasureSpec(popup.width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+        popup.height=minOf(panel.measuredHeight,popup.getMaxAvailableHeight(anchor)).coerceAtLeast(1)
+        showTrackedPopup(popup,anchor)
+    }
+
+    private fun showActionMenu(anchor:View,title:Int,actions:List<MenuAction>) = showCompactPopup(anchor) {close ->
         val ctx=root.context
         val gap=ctx.resources.getDimensionPixelSize(R.dimen.library_surface_gap)
         val panel=LinearLayout(ctx).apply {
@@ -390,11 +406,6 @@ class ToolBar(
         fun divider() {panel.addView(View(ctx).apply {setBackgroundColor(Color.BLACK)},
             LinearLayout.LayoutParams(-1,EinkUiStyle.borderPixels(ctx)).apply {topMargin=gap/2;bottomMargin=gap/2})}
         divider()
-        val popup=PopupWindow(ctx).apply {
-            width=minOf((320*ctx.resources.displayMetrics.density).toInt(),root.rootView.width-2*gap).coerceAtLeast(1)
-            height=ViewGroup.LayoutParams.WRAP_CONTENT;isFocusable=true;isOutsideTouchable=true;elevation=0f
-            setBackgroundDrawable(LibrarySurfaceStyle.surface(ctx))
-        }
         actions.forEach {entry ->
             if(entry.separated) divider()
             panel.addView(android.widget.Button(ctx).apply {
@@ -403,13 +414,10 @@ class ToolBar(
                 LibrarySurfaceStyle.action(this,primary=entry.selected,outlined=entry.selected)
                 gravity=Gravity.CENTER_VERTICAL or Gravity.START
                 isSelected=entry.selected;isEnabled=entry.enabled;alpha=if(entry.enabled) 1f else .3f
-                setOnClickListener {popup.dismiss();entry.pick()}
+                setOnClickListener {close();entry.pick()}
             },LinearLayout.LayoutParams(-1,-2))
         }
-        popup.contentView=ScrollView(ctx).apply {addView(panel)}
-        panel.measure(View.MeasureSpec.makeMeasureSpec(popup.width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
-        popup.height=minOf(panel.measuredHeight,popup.getMaxAvailableHeight(anchor)).coerceAtLeast(1)
-        showTrackedPopup(popup,anchor)
+        panel
     }
 
     private fun showMoreTools() {
