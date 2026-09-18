@@ -90,7 +90,7 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                 defaults=NotebookDefaultsEditor(context,store,{show(Section.HOME)},changed={
                     findViewById<Button>(R.id.btn_settings_back).isEnabled=defaults?.saving!=true
                 },saved=savedDefaults).also {body.addView(it)}
-                label(R.string.shared_settings_draft_notice)
+                label(R.string.template_apply_notice)
             }
             Section.SYNC -> {
                 store.sharedSyncSettings(context)?.let {controller ->

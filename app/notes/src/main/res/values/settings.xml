@@ -1,6 +1,6 @@
 <resources>
     <string name="settings_notebook_defaults">Notebook Defaults</string>
-    <string name="settings_defaults_description">Used by pages without their own template override. Handwriting and page dimensions stay unchanged. Changes apply only when you tap Save.</string>
+    <string name="settings_defaults_description">Used for the first page of new notebooks. Later pages copy the previous page’s background. Existing pages and handwriting stay unchanged. Tap Apply to save these defaults.</string>
     <string name="settings_defaults_load_failed">Could not load notebook defaults. Nothing has been changed.</string>
     <string name="settings_defaults_save_failed">Could not save notebook defaults. Your choices are still here; you can retry Save.</string>
     <string name="settings_defaults_saving">Saving Notebook Defaults…</string>

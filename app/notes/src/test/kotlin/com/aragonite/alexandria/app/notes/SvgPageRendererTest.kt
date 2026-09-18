@@ -75,8 +75,10 @@ class SvgPageRendererTest {
         assertTrue(translucentGroup.startsWith("data-forestnote-brush=\"translucent_marker\" stroke=\"#000000\" fill=\"#000000\" opacity=\"0.3137255\""))
         assertTrue(opaqueGroup.startsWith("data-forestnote-brush=\"marker\" stroke=\"#000000\" fill=\"#000000\" opacity=\"1.0\""))
         assertTrue(
-            svg.indexOf("data-forestnote-brush=\"highlighter\"") < svg.indexOf("<g stroke=\"#bebebe\""),
-            "highlighter must be behind the page template",
+            svg.indexOf("data-forestnote-brush=\"highlighter\"") > svg.indexOf("<g stroke=\"#909090\""),
+            "highlighter must composite above the locked background",
         )
+        assertTrue(svg.contains("mix-blend-mode:multiply"), "ruling stays visible through highlighter")
+        assertTrue(svg.contains("stroke-width=\"20.0\""), "background uses page-space weight")
     }
 }

@@ -11,7 +11,7 @@ internal object NotebookDefaultsDialog {
     fun show(context:Context,store:NotebookStore,onSaved:()->Unit={},onDismiss:()->Unit={}):AlertDialog {
         val host=FrameLayout(context)
         val dialog=AlertDialog.Builder(context).setTitle(R.string.settings_notebook_defaults).setView(host)
-            .setPositiveButton(R.string.library_save,null).setNegativeButton(android.R.string.cancel,null).create()
+            .setPositiveButton(R.string.template_apply,null).setNegativeButton(android.R.string.cancel,null).create()
         dialog.show();NotebookLibraryDialogs.style(dialog)
         var editor:NotebookDefaultsEditor?=null
         fun update() {

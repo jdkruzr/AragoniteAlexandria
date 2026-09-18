@@ -12,6 +12,22 @@ import kotlin.test.assertNull
  */
 class PageTemplateOverrideTest {
 
+    @Test fun backgroundChangeInvalidatesOwningNotebookNotTheOpenNotebook() {
+        val driver=JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        var now=100L
+        val repo=NotebookRepository.forTesting(driver,now={now})
+        val owner=repo.currentNotebookId()
+        val page=repo.currentPageId()
+        val other=repo.createNotebook("Other")
+        repo.switchNotebook(other)
+        val untouched=repo.modifiedAtOf(other)
+        now=200L
+        repo.setPageTemplate(page,PageTemplate.GRID,7)
+        assertEquals(200L,repo.modifiedAtOf(owner))
+        assertEquals(untouched,repo.modifiedAtOf(other))
+        repo.close()
+    }
+
     // Freeze-at-creation (B4): the bootstrapped first page is seeded with the global
     // default (concrete: BLANK/5), not left NULL — so changing the default later can't
     // retroactively change it.

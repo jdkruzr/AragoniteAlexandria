@@ -68,7 +68,10 @@ class NotebookDefaultsQualificationTest {
             }}
             return dialog()
         }
-        suspend fun loaded(d:AlertDialog) {waitUntil {withContext(Dispatchers.Main) {d.window!!.decorView.findViewWithTag<View>("defaultsTemplate:DOT")!=null}}}
+        suspend fun loaded(d:AlertDialog) {waitUntil {withContext(Dispatchers.Main) {
+            d.window!!.decorView.findViewWithTag<View>("defaultsTemplate:DOT")!=null &&
+                d.window!!.decorView.findViewWithTag<android.widget.ImageView>("templatePreview")?.drawable!=null
+        }}}
         suspend fun click(d:AlertDialog,tag:String)=withContext(Dispatchers.Main) {d.window!!.decorView.findViewWithTag<View>(tag).performClick()}
         suspend fun dismiss(d:AlertDialog) {
             withContext(Dispatchers.Main) {d.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()}
@@ -93,7 +96,13 @@ class NotebookDefaultsQualificationTest {
             }
             click(d,"defaultsTemplate:GRID");click(d,"defaultsPitch:14");click(d,"defaultsTimestamp")
             assertEquals(baseline,settings());dismiss(d);assertEquals(baseline,settings())
-            ComposeChromeTest.tap("shelf:NOTEBOOKS");ComposeChromeTest.node("shelf:NOTEBOOKS",selected=true)
+            // The Mini's firmware reserves UiAutomation. This opt-in still exercises the actual
+            // native defaults form and store; it does not claim to qualify Compose shelf routing.
+            if(InstrumentationRegistry.getArguments().getString("defaultsFormOnly")!="true") {
+                ComposeChromeTest.tap("shelf:NOTEBOOKS");ComposeChromeTest.node("shelf:NOTEBOOKS",selected=true)
+            } else instrumentation.sendStatus(0,android.os.Bundle().apply {
+                putString("defaults_scope","Native form only; Compose shelf navigation deferred")
+            })
             d=open();loaded(d);click(d,"defaultsTemplate:GRID");click(d,"defaultsTimestamp")
             val concurrent=update {it.copy(defaultPitchMm=11,debugLogging=true,penWidthValues=mapOf("FOUNTAIN" to 47))}
             block()

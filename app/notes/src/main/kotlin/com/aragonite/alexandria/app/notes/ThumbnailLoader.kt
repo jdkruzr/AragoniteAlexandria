@@ -32,15 +32,16 @@ class ThumbnailLoader(
         store.thumbnailSource(notebookId) { src ->
             if (stale(target, notebookId)) return@thumbnailSource
             if (src == null) return@thumbnailSource  // empty notebook keeps the placeholder
-            val key = ThumbnailCacheLogic.key(src.pageId, src.strokeCount, src.modifiedAt, src.pageWidth, src.pageHeight)
+            val key = ThumbnailCacheLogic.key(src.pageId, src.strokeCount, src.modifiedAt, src.pageWidth, src.pageHeight) + "_background1"
             submit {
                 val cached = cache.read(key)
                 if (cached != null) {
                     apply(target, notebookId, cached)
                 } else {
-                    store.loadStrokesForPage(src.pageId) { strokes ->
+                    store.loadThumbnailPage(notebookId) { source ->
+                        if(source==null) return@loadThumbnailPage
                         submit {
-                            val bmp = ThumbnailRenderer.render(strokes, src.pageWidth, src.pageHeight)
+                            val bmp = PagePreviewRenderer.render(source,ThumbnailRenderer.WIDTH_PX,ThumbnailRenderer.HEIGHT_PX)
                             cache.write(src.pageId, key, bmp)
                             apply(target, notebookId, bmp)
                         }

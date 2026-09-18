@@ -16,8 +16,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
+import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import android.widget.PopupWindow
@@ -2266,80 +2265,56 @@ open class MainActivity : Activity() {
         syncController?.resume()
     }
 
-    /**
-     * Per-page template override picker (B4). Prefills from the active page's stored
-     * override ("Use default" when NULL), lets the user pick Blank/Dot/Ruled/Grid +
-     * pitch, and writes via setPageTemplate (NULL clears the override → inherit the
-     * global default). On save the editor re-resolves + repaints the effective config.
-     */
+    /** Preview is draft-only; Apply commits the concrete page-owned background recipe. */
     private fun openPageTemplate() {
-        // Need the active page's current override + the global default for pitch prefill.
         store.loadSettings { settings ->
             store.listPages { pages, activeId ->
                 val page = pages.firstOrNull { it.id == activeId } ?: return@listPages
-                val view = layoutInflater.inflate(R.layout.dialog_page_template, null)
-                val rgTemplate = view.findViewById<RadioGroup>(R.id.rg_pt_template)
-                val rowPitch = view.findViewById<View>(R.id.row_pt_pitch)
-                val rgPitch = view.findViewById<RadioGroup>(R.id.rg_pt_pitch)
-
-                // Build pitch radios from the shared presets.
-                val pitchButtons = SettingsFormLogic.pitchPresetsMm.mapIndexed { i, mm ->
-                    RadioButton(this).apply {
-                        id = PITCH_ID_BASE + i
-                        text = getString(R.string.writer_pitch_mm,uiNumber(mm))
-                    }
-                }
-                pitchButtons.forEach { rgPitch.addView(it) }
-
-                val templateToId = mapOf(
-                    PageTemplate.BLANK to R.id.rb_pt_blank,
-                    PageTemplate.DOT to R.id.rb_pt_dot,
-                    PageTemplate.RULED to R.id.rb_pt_ruled,
-                    PageTemplate.GRID to R.id.rb_pt_grid
-                )
-
-                fun isDrawnTemplateChecked(): Boolean =
-                    rgTemplate.checkedRadioButtonId.let {
-                        it == R.id.rb_pt_dot || it == R.id.rb_pt_ruled || it == R.id.rb_pt_grid
-                    }
-                fun applyPitchVisibility() {
-                    rowPitch.visibility = if (isDrawnTemplateChecked()) View.VISIBLE else View.GONE
-                }
-
-                // Prefill: NULL override → "Use default"; else the stored template + pitch.
-                if (page.template == null) {
-                    rgTemplate.check(R.id.rb_pt_default)
-                } else {
-                    rgTemplate.check(templateToId.getValue(page.template!!))
-                }
-                pitchButtons[SettingsFormLogic.selectedPitchIndex(page.templatePitchMm ?: settings.defaultPitchMm)]
-                    .isChecked = true
-                applyPitchVisibility()
-                rgTemplate.setOnCheckedChangeListener { _, _ -> applyPitchVisibility() }
-
-                AlertDialog.Builder(this)
-                    .setTitle(R.string.writer_page_template)
-                    .setView(view)
-                    .setPositiveButton(R.string.writer_save) { _, _ ->
-                        if (rgTemplate.checkedRadioButtonId == R.id.rb_pt_default) {
-                            // Freeze-at-creation model: "Use default" snapshots the CURRENT
-                            // global default onto the page (concrete), so the page won't
-                            // track future default changes (B4 decision).
-                            store.setPageTemplate(page.id, settings.defaultTemplate, settings.defaultPitchMm) {
-                                refreshPageIndicator()
+                store.listNotebooks { notebooks, notebookId ->
+                    val notebook = notebooks.firstOrNull { it.id == notebookId } ?: return@listNotebooks
+                    val geometry = NotebookAspectPolicy.resolve(notebook)
+                    store.loadPagePreview(page, settings, geometry.width, geometry.height, notebook.modifiedAt) { source ->
+                        if (isFinishing || isDestroyed || activePageId != page.id) return@loadPagePreview
+                        val picker = TemplatePickerView(this,source.template,source.pitchMm,source) { _, _ -> }
+                        val container = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+                        container.addView(Button(this).apply {
+                            setText(R.string.template_use_defaults);LibrarySurfaceStyle.action(this,compact=true)
+                            setOnClickListener {picker.select(settings.defaultTemplate,settings.defaultPitchMm)}
+                        })
+                        container.addView(picker)
+                        val status = TextView(this).apply {EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}
+                        container.addView(status)
+                        val dialog = AlertDialog.Builder(this).setTitle(R.string.writer_page_template)
+                            .setView(android.widget.ScrollView(this).apply {addView(container)})
+                            .setPositiveButton(R.string.template_apply,null)
+                            .setNegativeButton(android.R.string.cancel,null).create()
+                        dialog.setOnDismissListener {picker.close()}
+                        dialog.show();NotebookLibraryDialogs.style(dialog)
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val apply=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                            apply.isEnabled=false
+                            fun enable(view:View,value:Boolean) {
+                                view.isEnabled=value
+                                if(view is android.view.ViewGroup) for(i in 0 until view.childCount) enable(view.getChildAt(i),value)
                             }
-                        } else {
-                            val template = templateToId.entries.first { it.value == rgTemplate.checkedRadioButtonId }.key
-                            val pitch = if (template == PageTemplate.BLANK) {
-                                null
-                            } else {
-                                SettingsFormLogic.pitchForIndex(rgPitch.checkedRadioButtonId - PITCH_ID_BASE)
+                            enable(container,false)
+                            dialog.setCancelable(false)
+                            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled=false
+                            store.savePageBackground(page.id,picker.template,picker.pitchMm) {result ->
+                                if (!dialog.isShowing) return@savePageBackground
+                                result.fold(onSuccess={
+                                    dialog.dismiss()
+                                    if(activePageId==page.id) refreshPageIndicator()
+                                },onFailure={
+                                    status.setText(R.string.template_save_failed)
+                                    enable(container,true)
+                                    apply.isEnabled=true;dialog.setCancelable(true)
+                                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled=true
+                                })
                             }
-                            store.setPageTemplate(page.id, template, pitch) { refreshPageIndicator() }
                         }
                     }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
+                }
             }
         }
     }
@@ -2851,8 +2826,6 @@ open class MainActivity : Activity() {
         // Let dialog dismissal, IME removal, and the editor relayout complete before aspect capture.
         const val ASPECT_CAPTURE_SETTLE_MS = 300L
 
-        // Base for code-generated pitch RadioButton ids in the page-template dialog.
-        const val PITCH_ID_BASE = 0x71_00_01
 
         // How long the Send-side optimistic try waits before falling back to "Task queued".
         const val OPTIMISTIC_SEND_TIMEOUT_MS = 500L

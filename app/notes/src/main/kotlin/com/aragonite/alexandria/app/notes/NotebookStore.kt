@@ -562,6 +562,23 @@ class NotebookStore(
         }
     }
 
+    fun loadThumbnailPage(notebookId:String,onResult:(PagePreviewSource?)->Unit) {
+        executor.execute {
+            val source=runCatching {
+                val r=checkNotNull(repo)
+                val notebook=r.notebook(notebookId) ?: return@runCatching null
+                val page=r.listPagesForNotebook(notebookId).firstOrNull() ?: return@runCatching null
+                val geometry=NotebookAspectPolicy.resolve(notebook)
+                val settings=r.settings()
+                PagePreviewSource(page.id,r.loadStrokesForPage(page.id),r.loadTextBoxesForPage(page.id),
+                    TemplateGeometry.effectiveTemplate(page.template,settings.defaultTemplate),
+                    TemplateGeometry.effectivePitchMm(page.templatePitchMm,settings.defaultPitchMm),
+                    geometry.width,geometry.height,notebook.modifiedAt)
+            }.getOrNull()
+            poster {onResult(source)}
+        }
+    }
+
     /** Load strokes for an arbitrary page (a thumbnail render), off-thread. */
     fun loadStrokesForPage(pageId: String, onResult: (List<Stroke>) -> Unit) {
         executor.execute {
@@ -1154,6 +1171,14 @@ class NotebookStore(
                 .onFailure { android.util.Log.e(TAG, "failed to update settings", it) }
                 .getOrDefault(transform(Settings()))
             poster { onResult(next) }
+        }
+    }
+
+    /** Explicit Apply reports failure; never claim a background was saved after a failed write. */
+    fun savePageBackground(pageId:String,template:PageTemplate,pitchMm:Int,onDone:(Result<Unit>)->Unit) {
+        executor.execute {
+            val result=runCatching {checkNotNull(repo).setPageTemplate(pageId,template,pitchMm)}
+            poster {onDone(result)}
         }
     }
 

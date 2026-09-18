@@ -1,6 +1,6 @@
 package com.aragonite.alexandria.app.notes
 
-import com.aragonite.alexandria.core.format.PageTemplate
+import com.aragonite.alexandria.core.format.PageBackgroundLayer
 import com.aragonite.alexandria.core.ink.BrushKind
 import com.aragonite.alexandria.core.ink.BrushAppearance
 import com.aragonite.alexandria.core.ink.CalligraphyNib
@@ -20,9 +20,11 @@ object SvgPageRenderer {
             .append("\" height=\"").append(notebook.pageHeight).append("\" viewBox=\"0 0 ")
             .append(notebook.pageWidth).append(' ').append(notebook.pageHeight).append("\">\n")
         append("<rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n")
+        appendTemplate(this, notebook, page)
+        append("<g style=\"mix-blend-mode:multiply\">\n")
         page.strokes.filter { it.brushKind == BrushKind.HIGHLIGHTER }
             .forEach { appendStroke(this, it) }
-        appendTemplate(this, notebook, page)
+        append("</g>\n")
         page.textBoxes.filter { it.zBand == ZBand.BOTTOM }.forEach { appendTextBox(this, it) }
         page.strokes.filter { it.brushKind != BrushKind.HIGHLIGHTER }
             .forEach { appendStroke(this, it) }
@@ -31,19 +33,12 @@ object SvgPageRenderer {
     }.encodeToByteArray()
 
     private fun appendTemplate(out: StringBuilder, notebook: ExportNotebookSnapshot, page: ExportPageSnapshot) {
-        if (page.template == PageTemplate.BLANK) return
-        val pitch = page.pitchMm * com.aragonite.alexandria.core.ink.PageTransform.VIRTUAL_UNITS_PER_MM
-        val xs = TemplateGeometry.lineOffsets(notebook.pageWidth.toFloat(), pitch)
-        val ys = TemplateGeometry.lineOffsets(notebook.pageHeight.toFloat(), pitch)
-        out.append("<g stroke=\"#bebebe\" stroke-width=\"5\" fill=\"#bebebe\">\n")
-        when (page.template) {
-            PageTemplate.DOT -> for (x in xs) for (y in ys) out.append("<circle cx=\"").append(x).append("\" cy=\"").append(y).append("\" r=\"5\"/>\n")
-            PageTemplate.RULED -> for (y in ys) out.append("<line x1=\"0\" y1=\"").append(y).append("\" x2=\"").append(notebook.pageWidth).append("\" y2=\"").append(y).append("\"/>\n")
-            PageTemplate.GRID -> {
-                for (y in ys) out.append("<line x1=\"0\" y1=\"").append(y).append("\" x2=\"").append(notebook.pageWidth).append("\" y2=\"").append(y).append("\"/>\n")
-                for (x in xs) out.append("<line x1=\"").append(x).append("\" y1=\"0\" x2=\"").append(x).append("\" y2=\"").append(notebook.pageHeight).append("\"/>\n")
-            }
-            PageTemplate.BLANK -> Unit
+        val layer = PageBackgroundLayer(page.template, page.pitchMm, notebook.pageWidth, notebook.pageHeight)
+        out.append("<g stroke=\"").append(color(layer.color)).append("\" stroke-width=\"")
+            .append(layer.lineWidth).append("\" fill=\"").append(color(layer.color)).append("\">\n")
+        for (mark in layer.marks()) when(mark) {
+            is PageBackgroundLayer.Mark.Dot -> out.append("<circle stroke=\"none\" cx=\"").append(mark.x).append("\" cy=\"").append(mark.y).append("\" r=\"").append(layer.dotRadius).append("\"/>\n")
+            is PageBackgroundLayer.Mark.Line -> out.append("<line x1=\"").append(mark.x1).append("\" y1=\"").append(mark.y1).append("\" x2=\"").append(mark.x2).append("\" y2=\"").append(mark.y2).append("\"/>\n")
         }
         out.append("</g>\n")
     }

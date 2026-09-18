@@ -2,6 +2,7 @@ package com.aragonite.alexandria.app.notes
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.aragonite.alexandria.core.format.PageBackgroundLayer
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -66,18 +67,6 @@ class DrawView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
     companion object {
-        // Page-template ink (B3). Lines at a muted gray; dots a touch darker so they
-        // read at the same weight (on-device tuning).
-        private val TEMPLATE_LINE_COLOR = Color.parseColor("#FF909090")
-        private val TEMPLATE_DOT_COLOR = Color.parseColor("#FF8A8A8A")
-
-        // Template line weight + dot radius in SCREEN px. Held CONSTANT across zoom (the template
-        // is a page-space layer projected each compose, but these are applied post-projection so
-        // the grid never thickens). 2px, NOT a 1px hairline: a true 1-device-px line frequently
-        // fails to render on e-ink panels (on-glass finding) — tune here if a panel needs more.
-        private const val TEMPLATE_LINE_PX = 2f
-        private const val TEMPLATE_DOT_RADIUS_PX = 2.25f
-
         // Page-edge marker: a solid line drawn where a letterbox margin begins, so the user can see
         // where the note ends on a device whose aspect differs from the note's. Deliberately BOLD and
         // unlike anything else in the app (the template ruling is thin muted gray; UI dividers are
@@ -465,18 +454,6 @@ class DrawView @JvmOverloads constructor(
     // bitmap under the ink in every rebuild path. BLANK = nothing drawn (v1 look).
     private var templateType: PageTemplate = PageTemplate.BLANK
     private var templatePitchMm: Int = 5
-    private val templatePaint = Paint().apply {
-        isAntiAlias = true
-        color = TEMPLATE_LINE_COLOR
-        style = Paint.Style.FILL
-        strokeWidth = TEMPLATE_LINE_PX
-    }
-    private val pageBackgroundPaint = Paint().apply {
-        isAntiAlias = false
-        color = Color.WHITE
-        style = Paint.Style.FILL
-    }
-
     // The page-edge boundary marker (see [renderPageBoundary]). Bold + distinct from the template.
     private val pageBoundaryPaint = Paint().apply {
         isAntiAlias = true
@@ -485,11 +462,7 @@ class DrawView @JvmOverloads constructor(
         strokeWidth = PAGE_BOUNDARY_PX
     }
 
-    // The template (dots/ruled/grid) is a page-space layer: its grid positions live in virtual page
-    // units and are projected to screen through [transform] in [renderTemplateLayer] every compose,
-    // exactly like ink. Zoom and pan are therefore "free" — no cached raster, no per-pan/zoom
-    // re-rasterization, and the grid is clipped to the page rect so it never bleeds into a letterbox
-    // margin. Line/dot counts at the 5–10mm pitches are tiny, so drawing per-compose is cheap.
+    // Background and ink share the exact page transform, including their stroke weights.
 
     // Touch state tracking
     private var prevScreenX = 0f
@@ -2276,81 +2249,9 @@ class DrawView @JvmOverloads constructor(
      * Draw a single stroke onto the offscreen bitmap using screen coordinates.
      * Used during stroke restoration.
      */
-    /**
-     * Draw the page template as a page-space layer behind the ink. Grid positions live in virtual
-     * page units ([TemplateGeometry.lineOffsets]) and are projected to screen through [transform]
-     * each compose — exactly like ink — so zoom and pan are "free" (no cached raster, no per-frame
-     * re-rasterization). Dot = dots at grid intersections; Ruled = horizontal lines; Grid = both;
-     * BLANK draws nothing (the v1 plain-white look). The whole layer is clipped to the page
-     * rectangle so ruling never bleeds into a letterbox margin, and line/dot weight is a constant
-     * screen size ([TEMPLATE_LINE_PX]/[TEMPLATE_DOT_RADIUS_PX]) that does NOT scale with zoom.
-     */
-    private fun renderTemplateLayer(canvas: Canvas) {
-        if (templateType == PageTemplate.BLANK) return
-        val pageWidth = transform.virtualWidth
-        val pageHeight = transform.virtualHeight
-        val pitchVirtual = transform.templatePitchVirtual(templatePitchMm.toFloat())
-        if (pitchVirtual <= 0f) return
-
-        // Page rectangle in screen space — clip the grid to the page so the letterbox stays blank.
-        val left = transform.toScreenX(0)
-        val top = transform.toScreenY(0)
-        val right = transform.toScreenX(pageWidth)
-        val bottom = transform.toScreenY(pageHeight)
-        if (right <= left || bottom <= top) return
-
-        val xs = TemplateGeometry.lineOffsets(pageWidth.toFloat(), pitchVirtual)
-        val ys = TemplateGeometry.lineOffsets(pageHeight.toFloat(), pitchVirtual)
-
-        val saved = canvas.save()
-        canvas.clipRect(left, top, right, bottom)
-        when (templateType) {
-            PageTemplate.DOT -> {
-                // Dots read fainter than lines at the same gray, so go a touch darker (on-device
-                // tuning) — without affecting the line templates.
-                templatePaint.color = TEMPLATE_DOT_COLOR
-                for (x in xs) {
-                    val sx = transform.toScreenX(x)
-                    for (y in ys) canvas.drawCircle(sx, transform.toScreenY(y), TEMPLATE_DOT_RADIUS_PX, templatePaint)
-                }
-            }
-            PageTemplate.RULED -> {
-                templatePaint.color = TEMPLATE_LINE_COLOR
-                templatePaint.strokeWidth = TEMPLATE_LINE_PX
-                for (y in ys) {
-                    val sy = transform.toScreenY(y)
-                    canvas.drawLine(left, sy, right, sy, templatePaint)
-                }
-            }
-            PageTemplate.GRID -> {
-                templatePaint.color = TEMPLATE_LINE_COLOR
-                templatePaint.strokeWidth = TEMPLATE_LINE_PX
-                for (y in ys) {
-                    val sy = transform.toScreenY(y)
-                    canvas.drawLine(left, sy, right, sy, templatePaint)
-                }
-                for (x in xs) {
-                    val sx = transform.toScreenX(x)
-                    canvas.drawLine(sx, top, sx, bottom, templatePaint)
-                }
-            }
-            PageTemplate.BLANK -> {} // unreachable (guarded above)
-        }
-        canvas.restoreToCount(saved)
-    }
-
     private fun drawStrokeToBitmap(stroke: Stroke) {
         val canvas = writingCanvas ?: return
         CanonicalBrushRenderer.drawStroke(canvas, stroke, transform, strokePaint)
-    }
-
-    /** Opaque page pixels are required because vendor-owned ink surfaces discard bitmap alpha. */
-    private fun renderPageBackground(canvas: Canvas) {
-        val left = transform.toScreenX(0)
-        val top = transform.toScreenY(0)
-        val right = transform.toScreenX(transform.virtualWidth)
-        val bottom = transform.toScreenY(transform.virtualHeight)
-        canvas.drawRect(left, top, right, bottom, pageBackgroundPaint)
     }
 
     /**
@@ -2369,13 +2270,9 @@ class DrawView @JvmOverloads constructor(
             canvas.clipRect(clipRect)
             canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         }
-        renderPageBackground(canvas)
-        // Highlighter is a true behind-ink layer. Draw it before the template and bottom text so
-        // those remain readable without relying on transparency in the final vendor bitmap.
-        for (stroke in completedStrokes) {
-            if (CanonicalBrushRenderer.isBehind(stroke.brushKind)) drawStrokeToBitmap(stroke)
-        }
-        renderTemplateLayer(canvas)
+        PageBackgroundRenderer.draw(canvas, transform,
+            PageBackgroundLayer(templateType, templatePitchMm, transform.virtualWidth, transform.virtualHeight))
+        PageBackgroundRenderer.drawHighlighters(canvas, transform, completedStrokes, strokePaint)
         for (box in textBoxes) if (box.zBand == ZBand.BOTTOM && box.id.isStaticallyDrawn()) drawTextBox(canvas, box)
         for (stroke in completedStrokes) {
             if (!CanonicalBrushRenderer.isBehind(stroke.brushKind)) drawStrokeToBitmap(stroke)

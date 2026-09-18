@@ -32,7 +32,7 @@ class PagePreviewLoader(private val store: NotebookStore, cacheDir: File) {
     fun shutdown() = executor.shutdown()
 
     private fun key(s: PagePreviewSource): String =
-        "${s.pageId}_pagev3_${s.strokes.size}_${s.textBoxes.size}_${s.template.name}_${s.pitchMm}_${s.pageWidth}x${s.pageHeight}_${s.notebookModifiedAt}"
+        "${s.pageId}_pagev4_${s.strokes.size}_${s.textBoxes.size}_${s.template.name}_${s.pitchMm}_${s.pageWidth}x${s.pageHeight}_${s.notebookModifiedAt}"
 
     private fun submit(block: () -> Unit) { try { if (!executor.isShutdown) executor.execute(block) } catch (_: RejectedExecutionException) {} }
     private fun apply(target: ImageView, id: String, bitmap: Bitmap) = main.post { if (!stale(target, id)) target.setImageBitmap(bitmap) }

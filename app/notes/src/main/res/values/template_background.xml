@@ -1,0 +1,10 @@
+<resources>
+    <string name="template_apply">Apply</string>
+    <string name="template_apply_notice">Changes apply only after Apply. Back discards unsaved changes.</string>
+    <string name="template_preview">Template Preview</string>
+    <string name="template_preview_page">Preview With Your Ink</string>
+    <string name="template_preview_defaults">Preview • New Pages Use Their Creating Device’s Canvas Shape</string>
+    <string name="template_preview_failed">Preview Unavailable</string>
+    <string name="template_use_defaults">Use Current Defaults</string>
+    <string name="template_save_failed">Could Not Save The Background. Please Try Again.</string>
+</resources>

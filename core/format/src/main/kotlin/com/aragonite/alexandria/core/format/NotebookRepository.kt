@@ -541,6 +541,9 @@ class NotebookRepository private constructor(
     fun setPageTemplate(pageId: String, template: PageTemplate?, pitchMm: Int?) {
         db.transaction {
             db.notebookQueries.setPageTemplate(template?.name, pitchMm?.toLong(), pageId)
+            db.notebookQueries.notebookIdOfPage(pageId).executeAsOneOrNull()?.let {
+                db.notebookQueries.touchNotebook(clock(), it)
+            }
             enqueueOp("page", pageId, clock())
         }
     }

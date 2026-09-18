@@ -1,5 +1,6 @@
 package com.aragonite.alexandria.app.notes
 
+import com.aragonite.alexandria.core.format.PageBackgroundLayer
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -19,35 +20,14 @@ object DocumentPageRenderer {
             updatePage(widthPx, heightPx, notebook.pageWidth, notebook.pageHeight)
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        page.strokes.filter { CanonicalBrushRenderer.isBehind(it.brushKind) }
-            .forEach { CanonicalBrushRenderer.drawStroke(canvas, it, transform, paint) }
-        drawTemplate(canvas, transform, page)
+        PageBackgroundRenderer.draw(canvas, transform, PageBackgroundLayer(page.template, page.pitchMm, notebook.pageWidth, notebook.pageHeight))
+        PageBackgroundRenderer.drawHighlighters(canvas, transform, page.strokes, paint)
         page.textBoxes.filter { it.zBand == com.aragonite.alexandria.core.ink.ZBand.BOTTOM }
             .forEach { drawText(canvas, transform, it) }
         page.strokes.filterNot { CanonicalBrushRenderer.isBehind(it.brushKind) }
             .forEach { CanonicalBrushRenderer.drawStroke(canvas, it, transform, paint) }
         page.textBoxes.filter { it.zBand == com.aragonite.alexandria.core.ink.ZBand.TOP }
             .forEach { drawText(canvas, transform, it) }
-    }
-
-    private fun drawTemplate(canvas: Canvas, t: PageTransform, page: ExportPageSnapshot) {
-        if (page.template == com.aragonite.alexandria.core.format.PageTemplate.BLANK) return
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(190, 190, 190); strokeWidth = 1f }
-        val xs = TemplateGeometry.lineOffsets(t.virtualWidth.toFloat(), t.templatePitchVirtual(page.pitchMm.toFloat()))
-        val ys = TemplateGeometry.lineOffsets(t.virtualHeight.toFloat(), t.templatePitchVirtual(page.pitchMm.toFloat()))
-        when (page.template) {
-            com.aragonite.alexandria.core.format.PageTemplate.DOT -> for (x in xs) for (y in ys) {
-                canvas.drawCircle(t.toScreenX(x), t.toScreenY(y), 1f, paint)
-            }
-            com.aragonite.alexandria.core.format.PageTemplate.RULED -> for (y in ys) {
-                canvas.drawLine(0f, t.toScreenY(y), canvas.width.toFloat(), t.toScreenY(y), paint)
-            }
-            com.aragonite.alexandria.core.format.PageTemplate.GRID -> {
-                for (y in ys) canvas.drawLine(0f, t.toScreenY(y), canvas.width.toFloat(), t.toScreenY(y), paint)
-                for (x in xs) canvas.drawLine(t.toScreenX(x), 0f, t.toScreenX(x), canvas.height.toFloat(), paint)
-            }
-            com.aragonite.alexandria.core.format.PageTemplate.BLANK -> Unit
-        }
     }
 
     private fun drawText(canvas: Canvas, t: PageTransform, box: TextBox) {
