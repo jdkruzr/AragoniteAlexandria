@@ -1,0 +1,101 @@
+# Alexandria client handoff
+
+Context split: 2026-09-27 UTC. This is the entry point for a new client-rooted
+Codex session; it replaces dependence on the long ForestNote conversation.
+
+## Repository and checkpoint
+
+- Root: `/home/jtd/AragoniteAlexandria`; branch `main`.
+- Implementation HEAD at handoff: `3a6af19` (Zoom and Pan menu restyle).
+- **Substantial uncommitted implementation is present.** PDF/stickies, corrected
+  transcription, Fountain taper, menu scrolling, recognition and related tests
+  are among the tracked edits and new files. They were not included in Hosting's
+  `2a2aa22` push. Preserve them; inspect `git status` before staging anything.
+- The context migration commits only instructions, this handoff and the coordinated
+  documentation-only Rhizome revision pin. It does not release that dirty code.
+- Package base is `com.aragonite.alexandria`. Qualification uses a separate package
+  and test APK; do not infer the installed package or signature from old commands.
+
+## Current plans, in reading order
+
+1. [PDF/stickies/corrections](design-plans/2026-09-20-pdf-sticky-annotations.md),
+   especially the **last** September 21 checkpoint. Earlier unchecked lists and
+   “awaiting device” notes in that file are historical, not the final result.
+2. [Larger integration review](design-plans/2026-09-12-forestread-progress-review.md).
+   Read later checkpoints and superseding decisions, not just the opening table.
+3. [Device harness](test-plans/forestread-device/README.md) and
+   [headless integration harness](test-plans/forestread-stage-2/README.md).
+4. [Fountain taper](development/fountain-taper.md), [UI copy](development/ui-copy.md)
+   and [EInkWise findings](research/boox-einkwise-2026-09.md) when touching those areas.
+
+## Recorded verification, not rerun during this documentation split
+
+The PDF plan records 117 reader tests with real desktop HTTP enabled, an isolated
+native backup/restore test, and real Tab Ultra C Pro -> Go 6 II -> Tab archive
+transfer/reopen/corrected-transcription checks. Original PDF bytes and ink identity
+survived; 5:3 raster geometry stayed proportional across both screens. Source user
+content was preserved. Those archive checks do **not** prove tablet-to-tablet PDF
+sync through the cloud-native Server. Human smoothness/ghosting observations and
+injected-input screenshot checks must remain separately identified.
+
+## Decisions to preserve
+
+- Library (Notebooks/Books) is home. Reader Contents includes an Annotations tab
+  with recognized/corrected text search and reading-order navigation.
+- Shared UI styling, compact top controls, explicit selection chrome and menu
+  scroll affordances apply to reader and writer. Dismiss an open menu before a
+  drawing contact can create ink. Menus overlay, never push reading content down.
+- Canonical page/background geometry travels with ink. Preserve image aspect
+  ratio; cross-device letterboxing can be intentional, newly created local pages
+  should fit their creation geometry.
+- Endpoint recognition uses the shared durable app queue; inability to reach the
+  selected endpoint queues work rather than silently switching to ML Kit.
+- Ordinary enrollment merges local and remote content. Deliberate Restore is
+  different: whole-library replacement after explicit destructive confirmation,
+  with authoritative generation publication/adoption for later sync reconnection.
+- PDFs are Books, with fixed-page sticky anchors. EPUB/MOBI stickies anchor to
+  nearby words or documented fallbacks. Corrections remain separate from machine
+  recognition. No scanned-book OCR, direct PDF-page ink, annotated export or
+  proprietary DRM removal this cycle. Passwords are not synchronized.
+- Keep fast native Boox Fountain preview; exact taper at pen-up is approved.
+
+## Development and tests
+
+The root Gradle build includes `../rhizome/client-kotlin` at the exact clean
+revision in `gradle/rhizome-integration-revision.txt`, plus
+`../vw_ink_sdk_unofficial`. Do not publish modified dependencies over an existing
+Maven artifact or reset sibling work to make a build pass.
+
+```sh
+# From this repository; requires configured Android SDK/JDK and sibling checkouts.
+./gradlew :app:notes:testDebugUnitTest :core:format:testDebugUnitTest
+./gradlew -PreaderQualification=true -PreaderQualificationNetwork=true :app:notes:assembleQualification :app:notes:assembleQualificationAndroidTest
+
+# Reader browser checks (from app/readerlab, with npm dependencies installed).
+npm test
+```
+
+These are entry commands, not a claim of a new test pass. Use the Stage 2 runner
+for Kotlin/Go parity and real HTTP fixtures; skipped environment-dependent tests
+are not integration acceptance. The device README documents current IDs above
+its historical ForestNote command examples. Select explicit device serials,
+inspect signatures and use isolated qualification workspaces. Do not leave a
+runner interrupting the user's manual testing. Rediscover connected devices;
+old SSH addresses and wake/unlock state are not current facts.
+
+## Next work and explicit pause
+
+**User paused Alexandria/Rhizome cloud deployment/porting before this context split.**
+Do not deploy, enroll tablets or advance that step without a new request. The
+next client session should review the dirty checkpoint and the release backlog,
+then work on the user's chosen client task. Final small-device/cross-device release
+acceptance belongs near the end, packaging/signing last, README/branding polish
+after functional work; don't turn deferred features into surprise release blockers.
+
+Cross-project ownership and legacy port sources live in the
+[shared project map](../../AragoniteAlexandriaServer/docs/project-map.md).
+Never assume the cloud Server contains the qualified SQLite UltraBridge adapter.
+
+Suggested opening prompt: “Read AGENTS.md and docs/current-state.md. Inspect the
+current worktree, preserve the uncommitted PDF/UI work, and summarize the client
+checkpoint. Leave cloud deployment paused until I specify the next task.”
