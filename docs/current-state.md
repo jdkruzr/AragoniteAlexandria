@@ -3,6 +3,9 @@
 Context split: 2026-09-27 UTC. This is the entry point for a new client-rooted
 Codex session; it replaces dependence on the long ForestNote conversation.
 
+Forward checklist: [remaining steps](remaining-steps.md), with release order,
+dependencies and explicitly paused/deferred work.
+
 ## Repository and checkpoint
 
 - Root: `/home/jtd/AragoniteAlexandria`; branch `main`.

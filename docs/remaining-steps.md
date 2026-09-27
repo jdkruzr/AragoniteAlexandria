@@ -1,0 +1,88 @@
+# Alexandria client — remaining steps
+
+Updated 2026-09-27 UTC. This is the forward checklist; [current state](current-state.md)
+records what exists and its evidence. Check items only with a dated result/link.
+An unchecked verification item does not mean the underlying feature is unimplemented.
+Cloud porting/deployment remains paused; writing this list does not resume it.
+
+## C1. Secure and review the current implementation checkpoint
+
+- [ ] Review and checkpoint the existing uncommitted PDF/sticky/correction,
+  Fountain taper, menu-scroll and recognition changes in focused commits. Preserve
+  unrelated work; documentation pushes did not save those implementation changes.
+- [ ] Reconcile the corresponding local UltraBridge reader-contract/search edits
+  and record compatible source revisions before future integration testing.
+- [ ] Run fresh Android/core/browser tests and the required real-HTTP/parity
+  harness against the exact checkpoint. Record skips explicitly, not as passes.
+- [ ] Reconcile stale opening checklists against later dated results in the
+  [larger review](design-plans/2026-09-12-forestread-progress-review.md) and
+  [PDF plan](design-plans/2026-09-20-pdf-sticky-annotations.md); retain the history.
+
+Done when the intended implementation is recoverable remotely, its dependency
+pins are explicit, and the evidence identifies the tested source/artifacts.
+
+## C2. Close presentation and recognition qualification gaps
+
+- [ ] Complete the incremental localization boundary pass for inherited dynamic
+  search/OCR/recycle/task/error text. Keep protocol values and persisted IDs
+  canonical. Follow the [localization plan](design-plans/2026-09-14-forestread-internationalization.md).
+- [ ] Qualify real endpoint handwriting recognition quality and outage/retry UX
+  for pages, selected handwriting and annotations with an explicitly chosen
+  provider. Injected endpoint tests do not establish real model quality. Preserve
+  corrections and stale-ink guards; do not silently change the user's provider.
+- [ ] Review the remaining Settings limitations against the agreed release scope
+  rather than treating every deferred feature as a blocker. See
+  [Settings](design-plans/2026-09-16-settings-completion.md) and
+  [recognition/library follow-up](design-plans/2026-09-16-reader-library-recognition.md).
+
+## C3. Coordinated cloud client integration — PAUSED
+
+Depends on [Server S2–S3](../../AragoniteAlexandriaServer/docs/remaining-steps.md).
+Resume only when the user lifts the pause.
+
+- [ ] Qualify actual tablet enrollment and ordinary merge with the cloud Server,
+  including offline edits, retry/restart, credentials and schema/version admission.
+- [ ] Run real tablet -> cloud -> second tablet transfer of notebooks, EPUB/MOBI/PDF
+  originals, reading position, highlights, inline/sticky ink and corrected text;
+  verify bytes, anchors, geometry, provenance and search results.
+- [ ] Exercise deliberate authoritative restore, interrupted publication/adoption,
+  stale offline peers and post-snapshot edits through that same deployed path.
+- [ ] Verify compatible client/server versions and rejection/recovery for older
+  counterparts before any production enrollment or cutover.
+
+Already done: the PDF plan records physical Tab/Go archive transfer and reopen,
+desktop real-HTTP PDF sync, and isolated native restore. Do not relabel those as
+missing; their remaining gap is the actual cloud/tablet combination.
+
+## C4. Final device pass — next-to-last
+
+- [ ] After functional changes settle, run the release matrix on the small Go 6 II,
+  larger Boox, Viwoods alternate ink stack and generic Android/TCL fallback as
+  available. Preserve installed data and use exact selected device identities.
+- [ ] Cover menus/overflow, narrow layouts, templates/aspect ratios, PDF zoom and
+  password cancel/retry, tall writing regions, erasing, Fountain taper, selection,
+  text editing, lifecycle and first-transition refresh. Request human pen/ghosting
+  observations separately from instrumentation/screenshots.
+- [ ] Exercise pseudo-locales/expanded text and scope any physical RTL limitations.
+  Do not claim complete translations or RTL support based on string extraction.
+
+## C5. Packaging and coordinated release — last functional gate
+
+- [ ] Produce the intended release-signed package, verify identity/certificate,
+  and qualify in-place upgrade plus backup/restore on the final artifact.
+- [ ] Record checksums, matching server/dependency versions, known limitations and
+  the agreed distribution/cutover procedure; obtain the release go-ahead.
+- [ ] After code settles, finish README, notices/licenses and branding/release
+  documentation. No surprise feature work during that final housekeeping pass.
+
+## Deferred / not automatic release blockers
+
+Cross-document reference navigation/backlinks, user-visible general layers,
+web reader, annotated PDF export, direct PDF-page ink, scanned-book OCR, full
+language packs and further EInkWise experiments remain outside this checklist's
+implementation commitment. PDF covers/session-password persistence and reader
+permanent purge/offline-original eviction need explicit scope decisions, not
+silent addition. The disposable sample article does not need migration.
+
+For ownership rather than duplicate implementation, use the
+[project map](../../AragoniteAlexandriaServer/docs/project-map.md).
