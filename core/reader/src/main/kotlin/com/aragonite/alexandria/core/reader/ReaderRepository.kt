@@ -16,7 +16,7 @@ class ReaderRepository internal constructor(private val s: ReaderStorage) {
     /** Caller owns the command transaction, including any import-job completion. */
     internal fun publishVerifiedRows(book: BookRecord): String {
         require(isAssetDigest(book.id) && book.byteLength >= 0)
-        require(book.mediaType in setOf("application/epub+zip", "application/x-mobipocket-ebook"))
+        require(book.mediaType in setOf("application/epub+zip", "application/x-mobipocket-ebook", "application/pdf"))
         val ready = s.db.query("SELECT byte_length,state FROM rhizome_asset WHERE asset_id=?", listOf(book.id)) {
             it.getLong("byte_length")!! to it.getString("state")!!
         }.singleOrNull()
@@ -30,6 +30,13 @@ class ReaderRepository internal constructor(private val s: ReaderStorage) {
     suspend fun rename(command: String, id: String, title: String) = s.command(command, "book_title", listOf(id, title)) {
         require(s.row("reader_book", id) != null); require(title.isNotBlank() && title.length <= 4096)
         s.put("reader_book_title", id, mapOf("title" to title)); null
+    }
+    /** Importer's filename is only an initial suggestion, never a replacement for
+     * a user's title or a synced title already present on this device. */
+    suspend fun suggestTitle(command:String,id:String,title:String)=s.command(command,"suggest_book_title",listOf(id,title)) {
+        require(s.row("reader_book",id)!=null && title.isNotBlank() && title.length<=4096)
+        if(s.row("reader_book_title",id)==null)s.put("reader_book_title",id,mapOf("title" to title))
+        null
     }
 
     suspend fun open(id: String): BookSnapshot? = withContext(s.dispatcher) { snapshot(id) }

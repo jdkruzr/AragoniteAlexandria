@@ -154,7 +154,7 @@ class ReaderImportRepository internal constructor(private val s: ReaderStorage) 
                     require(length == job.byteLength) { "Incomplete staging" }
                     val digest = hash.digest().joinToString("") { "%02x".format(it) }
                     val type = cache.inputStream().use { input ->
-                        val prefix = ByteArray(68)
+                        val prefix = ByteArray(1024)
                         var used = 0
                         while (used < prefix.size) {
                             val n = input.read(prefix, used, prefix.size - used)
@@ -163,13 +163,17 @@ class ReaderImportRepository internal constructor(private val s: ReaderStorage) 
                         }
                         when {
                             used >= 4 && prefix[0] == 0x50.toByte() && prefix[1] == 0x4b.toByte() -> "application/epub+zip"
-                            used == 68 && String(prefix, 60, 8, Charsets.US_ASCII) == "BOOKMOBI" -> "application/x-mobipocket-ebook"
+                            used >= 68 && String(prefix, 60, 8, Charsets.US_ASCII) == "BOOKMOBI" -> "application/x-mobipocket-ebook"
+                            used>=8 && String(prefix,0,used,Charsets.ISO_8859_1).contains("%PDF-") -> "application/pdf"
                             else -> error("Unsupported book container")
                         }
                     }
                     require(expectedMediaType == null || type == expectedMediaType) { "Unexpected book format" }
-                    val metadata = if (type == "application/epub+zip") EpubImportValidator.validate(cache)
-                        else MobiImportValidator.validate(cache) { currentCoroutineContext().ensureActive() }
+                    val metadata = when(type) {
+                        "application/epub+zip" -> EpubImportValidator.validate(cache)
+                        "application/pdf" -> PdfImportValidator.validate(cache)
+                        else -> MobiImportValidator.validate(cache) { currentCoroutineContext().ensureActive() }
+                    }
                     BookRecord(digest, length, type, metadata)
                 } finally { Files.deleteIfExists(cache.toPath()) }
 

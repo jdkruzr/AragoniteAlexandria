@@ -4,8 +4,11 @@ import { TextIndex } from './anchors.js';
 
 // Draft selection is UI-only. The native owner commits a stable intent, never a browser
 // snapshot. An ambiguous reply keeps the exact intent available for Retry, not a new UUID.
-export function setupSharedSelection(reader, $, { rpc, current, editing, beginEdit, report, popups, settled }) {
+export function setupSharedSelection(reader, $, { rpc, current, editing, beginEdit, correct, report, popups, settled }) {
   let action = null, running = false, savedHighlight = null, adjusting = null;
+  const editText=document.createElement('button');editText.textContent=tr('reader_edit_transcription');editText.hidden=true;
+  $('savedHighlightOptions').append(editText);
+  editText.onclick=async()=>{if(!savedHighlight || action || editing())return;try{await correct?.(savedHighlight.id);}catch(e){report(e.message);}};
   const handles = createSelectionHandles(reader, $, { adjusting: () => adjusting, blocked: () => !!action });
   function chrome() {
     const active = !!action || !!reader.selection;
@@ -90,6 +93,7 @@ export function setupSharedSelection(reader, $, { rpc, current, editing, beginEd
   reader.addEventListener('highlightmenu', ({ detail: { annotation } }) => {
     if (action || editing() || reader.navigationLocked || reader.busy) return;
     savedHighlight = annotation;
+    editText.hidden=annotation.height<=0 || !correct;
     $('writeSavedHighlight').textContent = annotation.height > 0 ? tr('reader_edit_handwriting') : tr('reader_write_note');
     popups.open($('savedHighlightOptions'), { anchor: $('library') });
   });

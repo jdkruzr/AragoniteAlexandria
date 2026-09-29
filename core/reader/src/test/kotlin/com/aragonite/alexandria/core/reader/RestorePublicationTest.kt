@@ -76,7 +76,9 @@ class RestorePublicationTest {
         }
     }
 
-    @Test(timeout=120000) fun realServerPublishRestartLostRepliesOfflinePeerAdoptsAndPullsLaterEdits()=runBlocking<Unit>{
+    @Test(timeout=120000) fun realServerPublishRestartLostRepliesOfflinePeerAdoptsAndPullsLaterEdits()=publication(false)
+    @Test(timeout=120000) fun pdfStickyCorrectionAndBytesSurviveAuthoritativePublicationAndPeerAdoption()=publication(true)
+    private fun publication(pdf:Boolean)=runBlocking<Unit>{
         val binary=System.getenv("FORESTREAD_TEST_SERVER");assumeTrue(!binary.isNullOrBlank())
         val serverFile=File(temp.root,"server.db")
         class Server(gate:Boolean=false):Closeable {
@@ -97,7 +99,21 @@ class RestorePublicationTest {
             }}
         }
         library("publisher.db").use{a->library("old-peer.db",Library.B).use{old->
-            a.name("backup contents");a.annotation();a.s.edits.beginSession("write","writing","n");a.s.edits.appendStroke("stroke","writing",sampleInk("keep"));a.s.edits.finish("done","writing");a.restored()
+            a.name("backup contents")
+            val pdfBytes=("%PDF-1.7\n%"+"z".repeat(600000)+"\nstartxref\n9\n%%EOF\n").toByteArray()
+            val pdfAnchor=VersionedJson("""{"version":2,"presentation":"sticky","section":2,"start":0,"end":0,"quote":"","prefix":"","suffix":"","target":{"type":"page","x":250000,"y":750000}}""")
+            if(pdf) {
+                val book=a.s.imports.importBook("pdf",temp.root,{pdfBytes.inputStream()})
+                a.s.edits.createAnnotation("create","n",book.id,"writing",pdfAnchor,10000,60000)
+                a.s.state.savePosition("position",book.id,VersionedJson("""{"version":1,"section":2,"offset":0}"""))
+            } else {a.annotation();a.s.edits.beginSession("write","writing","n")}
+            a.s.edits.appendStroke("stroke","writing",sampleInk("keep"));a.s.edits.finish("done","writing")
+            if(pdf) {
+                val hash=a.s.projections.read("n")!!.inputHash!!
+                a.s.state.publishRecognitionIfCurrent("machine","n",hash,"mlkit",null,"en","marmelade")
+                a.s.transcriptions.save("correct","n",hash,"","Restored marmalade")
+            }
+            a.restored()
             val snapshot=File(temp.root,"approved.zip");val manifest=a.onWriter{LibrarySnapshot.write(a.db,registry,snapshot.outputStream())}
             old.name("newer discarded online");old.annotation();old.s.edits.beginSession("foreign","foreign","n");old.s.edits.appendStroke("gone","foreign",sampleInk("discard"))
             lateinit var baseline:LibrarySnapshot.Baseline;lateinit var expected:String
@@ -129,6 +145,17 @@ class RestorePublicationTest {
                 library("fresh-peer.db",fresh).use{c->
                     LibrarySnapshot.importFresh(download,c.s,registry,baseline)
                     assertEquals("backup contents",c.name());assertEquals(listOf("keep"),c.s.projections.read("n")!!.strokes.map{it.id})
+                    if(pdf) {
+                        val id=assetDigest(pdfBytes)
+                        assertEquals("application/pdf",c.s.books.open(id)!!.book.mediaType)
+                        val out=ByteArrayOutputStream();c.s.books.streamOriginal(id,out)
+                        assertContentEquals(pdfBytes,out.toByteArray())
+                        assertEquals(pdfAnchor,c.s.projections.read("n")!!.anchor)
+                        assertEquals(60000L,c.s.projections.read("n")!!.effectiveHeight)
+                        assertEquals(a.s.projections.read("n")!!.inputHash,c.s.projections.read("n")!!.inputHash)
+                        assertEquals(a.s.transcriptions.read("n"),c.s.transcriptions.read("n"))
+                        assertEquals(a.s.state.resumePosition(id),c.s.state.resumePosition(id))
+                    }
                     val digest=assetDigest(token(c.actor).toByteArray())
                     assertEquals(baseline,peerClient.adopt(baseline,c.actor,digest))
                     assertEquals(baseline,peerClient.adopt(baseline,c.actor,digest)) // Lost ACK reply.

@@ -26,7 +26,7 @@ internal object ReaderValidation {
         when (table) {
             "reader_book" -> {
                 require(isAssetDigest(r.id) && r.text("asset_id") == r.id && r.number("byte_length") >= 0)
-                require(r.text("media_type") in setOf("application/epub+zip", "application/x-mobipocket-ebook")); json("metadata_json")
+                require(r.text("media_type") in setOf("application/epub+zip", "application/x-mobipocket-ebook", "application/pdf")); json("metadata_json")
             }
             "reader_book_title" -> require(r.text("title").isNotBlank() && r.text("title").length <= 4096)
             "reader_annotation" -> {
@@ -63,6 +63,11 @@ internal object ReaderValidation {
                 id("annotation_id"); id("producer_id"); require(isAssetDigest(r.text("input_hash")))
                 require(r.id == compositeId(r.text("annotation_id"), r.text("producer_id")))
                 require(r.text("engine").isNotBlank() && r.text("status") in setOf("ready", "failed", "unavailable"))
+                if(r.text("producer_id").startsWith("correction:")) {
+                    site(r.text("producer_id").removePrefix("correction:"))
+                    require(r.text("engine")==ReaderTranscriptions.ENGINE && r.text("status") in setOf("ready","unavailable") &&
+                        r.text("text").length<=ReaderTranscriptions.MAX_TEXT && r.columns["model"]==null && r.columns["language"]==null)
+                }
             }
             "content_anchor" -> json("selector_json")
             "content_reference" -> { id("source_anchor_id"); id("target_anchor_id") }
@@ -72,6 +77,7 @@ internal object ReaderValidation {
 
     fun anchor(value: VersionedJson) {
         val j = Json.parseToJsonElement(value.raw).jsonObject
+        if(ReaderAnchors.sticky(j)) {ReaderAnchors.validateSticky(j);return}
         if (j.getValue("version").jsonPrimitive.int != 1) return // preserve future versions, never resolve as v1
         fun integer(key: String): Long { val p = j.getValue(key).jsonPrimitive; require(!p.isString); return p.long }
         require(integer("section") >= 0 && integer("start") >= 0 && integer("end") >= integer("start"))
@@ -81,6 +87,7 @@ internal object ReaderValidation {
     fun property(name: String, value: VersionedJson) {
         require(name in AnnotationProperty.entries.map { it.wire })
         val j = Json.parseToJsonElement(value.raw).jsonObject
+        if(name=="anchor") {anchor(value);return}
         if (j.getValue("version").jsonPrimitive.int != 1) return
         when (name) {
             "anchor" -> anchor(value)

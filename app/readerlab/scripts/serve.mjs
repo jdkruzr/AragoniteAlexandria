@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 const roots = [new URL('../src/main/assets/', import.meta.url), new URL('../build/generated/readerAssets/', import.meta.url)];
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', epub: 'application/epub+zip' };
+const types = { html: 'text/html', js: 'text/javascript', mjs:'text/javascript', wasm:'application/wasm', pdf:'application/pdf', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', epub: 'application/epub+zip' };
 http.createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).slice(1) || 'readerlab/index.html';
   if (path.split('/').includes('..')) { res.writeHead(400).end(); return; }

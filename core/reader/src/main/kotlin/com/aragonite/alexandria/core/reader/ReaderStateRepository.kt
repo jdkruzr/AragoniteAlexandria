@@ -59,7 +59,7 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
         return try {
             s.command(command,"recognition_current",listOf(annotation,inputHash,engine,model,language,text)) {
                 if(!publicationAllowed() || snapshot.versionStamp()!=s.projections.snapshotOnWriter(annotation).versionStamp() ||
-                    (!replaceExisting && s.db.query("SELECT 1 AS present FROM reader_recognition WHERE annotation_id=? AND input_hash=? AND status='ready' LIMIT 1",
+                    (!replaceExisting && s.db.query("SELECT 1 AS present FROM reader_recognition WHERE annotation_id=? AND input_hash=? AND status='ready' AND producer_id NOT LIKE 'correction:%' LIMIT 1",
                         listOf(annotation,inputHash)) {true}.isNotEmpty())) throw RecognitionChanged()
                 val producer="client:${s.actor}"
                 s.put("reader_recognition",compositeId(annotation,producer),mapOf("annotation_id" to annotation,
@@ -148,7 +148,7 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
     suspend fun matchingRecognition(annotation: String, inputHash: String, limit: Int = 64): List<StoredRecord> = withContext(s.dispatcher) {
         require(isAssetDigest(inputHash) && limit in 1..256)
         s.db.query("""SELECT r.id FROM reader_recognition r LEFT JOIN rhizome_row_meta m
-            ON m.tbl='reader_recognition' AND m.pk=r.id WHERE r.annotation_id=? AND r.input_hash=? AND r.status='ready'
+            ON m.tbl='reader_recognition' AND m.pk=r.id WHERE r.annotation_id=? AND r.input_hash=? AND r.status='ready' AND r.producer_id NOT LIKE 'correction:%'
             ORDER BY CASE WHEN r.producer_id LIKE 'client:%' THEN 0 ELSE 1 END,
             m.op_ts DESC,m.op_seq DESC,m.site_id DESC,r.producer_id LIMIT ?""", listOf(annotation, inputHash, limit.toLong())) {
             it.getString("id")!!
@@ -163,7 +163,7 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
         withContext(s.dispatcher) {s.db.transaction {
             require(isAssetDigest(inputHash) && limit in 1..16)
             val ids=s.db.query("""SELECT id,length(CAST(text AS BLOB)) AS bytes FROM reader_recognition
-                WHERE annotation_id=? AND input_hash=? AND status='ready' AND producer_id>?
+                WHERE annotation_id=? AND input_hash=? AND status='ready' AND producer_id NOT LIKE 'correction:%' AND producer_id>?
                 ORDER BY producer_id LIMIT ?""",listOf(annotation,inputHash,afterProducer,limit.toLong())) {
                 it.getString("id")!! to it.getLong("bytes")!!
             }

@@ -106,6 +106,10 @@ class ReaderReducerParityTest {
             values = listOf(value("first", "height", """{"version":1,"height":1001}"""), value("second", "height", """{"version":1,"height":1002}""", site = Library.B)))) { assertEquals(1002L, it.requestedHeight) }
         val moved = """{ "version":1,"section":3,"start":8,"end":19,"quote":"\ud800","prefix":"p","suffix":"s","future": [1,2] }"""
         case("whole raw anchor preserved", b.copy(values = listOf(value("creator", "anchor", moved)))) { assertEquals(moved, it.anchor!!.raw) }
+        val sticky="""{"version":2,"presentation":"sticky","section":2,"start":0,"end":0,"quote":"","prefix":"","suffix":"","target":{"type":"page","x":200000,"y":800000}}"""
+        case("fixed page sticky",b.copy(annotation=b.annotation.change("initial_anchor_json",sticky))) {assertEquals(sticky,it.anchor!!.raw)}
+        case("moved fixed page sticky",b.copy(values=listOf(value("creator","anchor",sticky)))) {assertEquals(sticky,it.anchor!!.raw)}
+        case("invalid sticky coordinates",b.copy(annotation=b.annotation.change("initial_anchor_json",sticky.replace("200000","-1"))),ProjectionStatus.INVALID)
         case("highlight hidden independently", b.copy(values = listOf(value("creator", "highlight_present", """{"version":1,"present":false}""")))) { assertEquals(false, it.highlightPresent); assertEquals(1, it.strokes.size) }
         case("unversioned single property", b.copy(values = listOf(value("creator", "height", """{"version":1,"height":1234}""").copy(version = null)))) { assertEquals(1234L, it.requestedHeight) }
         case("unversioned competing height", props.copy(values = props.values.map { it.copy(version = null) }), ProjectionStatus.PENDING) { assertNull(it.effectiveHeight) }

@@ -8,6 +8,10 @@ import { moreIcon } from './icons.js';
 import { setupEditorTools } from './shared-tools.js';
 import { setupSharedAnnotationBrowser } from './shared-annotation-browser.js';
 import { setupScreenPagination } from './screen-pagination.js';
+import { createTranscriptionEditor } from './transcription-editor.js';
+import { setupSharedStickies } from './shared-stickies.js';
+import { isSticky } from './sticky-anchors.js';
+import { setupPdfControls } from './pdf-controls.js';
 const $ = id => document.getElementById(id);
 const reader = new Reader($('reader'));
 reader.savedHighlightActions = true;
@@ -72,6 +76,8 @@ if (window.ForestRead) ForestRead.onmessage = ({ data }) => {
 };
 await configureLocale(rpc);
 const popups = createPopupHost({ onChange: () => { reader.highlightMenuOpen = nativeLibraryOpen || !!document.querySelector('dialog[open]'); reflowAfterResize(); void toolsUI?.popupChanged(); } });
+const pdfControls=setupPdfControls(reader,{popups,anchor:$('reading'),report,refresh:()=>rpc('refresh'),promptVisibility:active=>rpc('readerPrompt',{active})});
+window.forestReadCancelPrompt=()=>pdfControls.cancelPassword();
 for (const [dialog, closeButton] of [['shelves', 'closeShelves'], ['settings', 'closeSettings']]) popups.register($(dialog), { closeButton: $(closeButton) });
 setupImageZoom(reader, { native: () => rpc('refresh').catch(() => {}), syncMenuInput: () => {} });
 const text = (tag, value) => { const element = document.createElement(tag); element.textContent = value; return element; };
@@ -99,13 +105,19 @@ async function open(book) {
       const frozen = { ...prepared.editing.metadata, strokes: [] };
       saved.annotations = saved.annotations.filter(a => a.id !== frozen.id); saved.annotations.push(frozen);
     }
-    const response = await fetch(prepared.url); if (!response.ok) throw new Error(tr('reader_book_content_unavailable'));
-    const file = new File([await response.blob()], prepared.title, { type: prepared.mediaType });
+    let file;
+    if(prepared.mediaType==='application/pdf')file={url:prepared.url,name:prepared.title,type:prepared.mediaType};
+    else {
+      const response = await fetch(prepared.url); if (!response.ok) throw new Error(tr('reader_book_content_unavailable'));
+      file = new File([await response.blob()], prepared.title, { type: prepared.mediaType });
+    }
     popups.close($('shelves')); reader.highlightMenuOpen = false;
     await reader.open(file, { annotations: saved.annotations, prefs: { ...defaults, ...prepared.preferences }, location:prepared.location }, { hash: book });
     lastPosition=JSON.stringify([book,{version:1,section:reader.index,offset:Math.max(0,reader.location?.offset??0)}]);
     const old = current; current = prepared; prepared = null;
     $('title').textContent = current.title;
+    $('reading').textContent=reader.pdf?'PDF':'Aa';
+    $('reading').setAttribute('aria-label',tr(reader.pdf?'reader_pdf_controls':'reader_reading_settings'));
     if (old) await rpc('release', { token: old.token });
     report(saved.unavailable ? plural('reader_unavailable_annotations',saved.unavailable) : tr('reader_shared_library_saved_annotations_loaded'));
     reader.reportRects();
@@ -115,6 +127,7 @@ async function open(book) {
       else {
         const annotation = reader.annotations.find(a => a.id === current.editing.metadata.id);
         await reader.goTo({ section: annotation.anchor.section, annotation: annotation.id, canvasY: current.editing.canvasY });
+        if(isSticky(annotation.anchor))reader.stickyOverlay.open(annotation,current.editing.canvasY);
         await beginEdit({ annotation });
       }
     }
@@ -122,6 +135,7 @@ async function open(book) {
 }
 $('library').onclick = run(async () => {
   if(editing || opening || selectionUI.pending || reader.selection || annotationNavigation) return;
+  reader.stickyOverlay.close();
   if(nativeLibrary) {
     nativeLibraryOpen=true;reader.highlightMenuOpen=true;
     try {await rpc('library');} catch(error) {nativeLibraryOpen=false;reader.highlightMenuOpen=false;throw error;}
@@ -129,6 +143,7 @@ $('library').onclick = run(async () => {
 });
 $('appSettings').onclick = run(async () => {
   if(editing || opening || selectionUI.pending || reader.selection || annotationNavigation) return;
+  reader.stickyOverlay.close();
   for(const dialog of document.querySelectorAll('dialog[open]')) popups.close(dialog);
   await rpc('settings');
 });
@@ -152,11 +167,14 @@ window.forestReadLibraryOpen = async (book,annotations=false) => {
 $('import').onclick = run(async () => { if(!editing) await rpc('import'); });
 window.forestReadImported = run(async () => { await shelves(); report(tr('reader_book_imported_into_shared_library')); });
 $('prev').onclick = run(() => reader.turn(-1)); $('next').onclick = run(() => reader.turn(1));
-reader.addEventListener('page', ({ detail }) => { $('page').textContent = tr('reader_chapter_short',number(detail.index + 1)); refreshReading().catch(() => {}); });
+reader.addEventListener('page', ({ detail }) => { $('page').textContent = tr(reader.pdf?'reader_pdf_page_short':'reader_chapter_short',number(detail.index + 1)); refreshReading().catch(() => {}); });
 reader.addEventListener('error', ({ detail }) => report(detail.message));
-const selectionUI = setupSharedSelection(reader, $, { rpc, current: () => current, editing: () => editing, beginEdit, report, popups, settled: () => inkSlices.settled() });
+const selectionUI = setupSharedSelection(reader, $, { rpc, current: () => current, editing: () => editing, beginEdit, correct:id=>transcriptionEditor.open(id), report, popups, settled: () => inkSlices.settled() });
 toolsUI = setupEditorTools(reader, $, { rpc, current: () => current, getEdit: () => editing, attachEdit, report, popups });
+const transcriptionEditor = createTranscriptionEditor({ rpc, current: () => current, popups, anchor: $('contents'), report });
+const stickyUI=setupSharedStickies(reader,{rpc,current:()=>current,editing:()=>editing,beginEdit,correct:id=>transcriptionEditor.open(id),report,popups,anchorButton:$('contents')});
 const annotationBrowser = setupSharedAnnotationBrowser($, { rpc, current: () => current, report,
+  correct: id => transcriptionEditor.open(id),
   blocked: () => !!editing || opening || !!reader.selection || selectionUI.pending || annotationNavigation,
   navigate: async id => {
     annotationNavigation = true;
@@ -167,11 +185,13 @@ const annotationBrowser = setupSharedAnnotationBrowser($, { rpc, current: () => 
       const a = saved.annotations.find(a => a.id === id);
       if (!a || !Number.isInteger(a.anchor?.section) || !reader.book.sections[a.anchor.section]) throw new Error(tr('reader_annotation_unavailable_stored_data_preserved'));
       reader.annotations = saved.annotations;
+      reader.stickyOverlay.close();
       // Host-owned navigation holds the input lock across fresh readback, chapter load and tiles.
       await reader.pageTurn;
       await reader.renderer.goTo({ index: a.anchor.section, anchor: 0 });
-      await reader.reflow(a.height > 0 ? { section: a.anchor.section, annotation: a.id, canvasY: 0 }
+      await reader.reflow(a.height > 0 ? { section: a.anchor.section, annotation: a.id, canvasY: 0, offset: a.anchor.start }
         : { section: a.anchor.section, offset: a.anchor.start });
+      if(isSticky(a.anchor))reader.stickyOverlay.open(a);
       await inkSlices.settled();
       report(reader.anchorState(a).status === 'unresolved' ? tr('reader_passage_could_not_be_located_stored_annotation_preserved') : tr('reader_annotation_tap_the_highlight_or_writing_to_edit'));
     } finally {
@@ -188,7 +208,7 @@ function editChrome(active) {
 }
 function visibleSlot(annotation) {
   const viewport = $('reader').getBoundingClientRect();
-  return [...reader.doc.querySelectorAll('[data-annotation]')].filter(e=>e.dataset.annotation===annotation.id)
+  return reader.annotationElements().filter(e=>e.dataset.annotation===annotation.id)
     .map(e=>reader.slotRect(e)).find(r=>r.x>=viewport.x-2 && r.x<viewport.right-2 && r.y<viewport.bottom && r.y+r.height>viewport.top);
 }
 async function beginEdit({annotation,slot}) {
@@ -245,9 +265,12 @@ $('retryInk').onclick=run(async()=>{
   if(editing.ending!=null) await finishEdit(editing.ending);
 });
 let navigationGeneration = 0;
-popups.register($('chapters'), { closeButton: $('closeChapters'), onClose: () => { navigationGeneration++; annotationBrowser.hide(); } });
+popups.register($('chapters'), { closeButton: $('closeChapters'),
+  scrollViewport: () => $('annotationBrowser').hidden ? $('contentsPanel') : $('annotationBrowser'),
+  onClose: () => { navigationGeneration++; annotationBrowser.hide(); } });
 async function openNavigation(tab) {
   if (!reader.book || opening || editing || selectionUI.pending || reader.selection || annotationNavigation) return;
+  reader.stickyOverlay.close();
   const reset = !$('chapters').open, generation = ++navigationGeneration, book = reader.book;
   annotationBrowser.hide();
   for(const name of ['contents', 'annotations']) {
@@ -261,7 +284,7 @@ async function openNavigation(tab) {
   const rows = [];
   function visit(items, depth = 0) { for (const item of items ?? []) { rows.push({ ...item, depth }); visit(item.subitems, depth + 1); } }
   visit(book.toc);
-  if (!rows.length) book.sections.forEach((_, index) => rows.push({ label: tr('reader_chapter',number(index + 1)), target: { index }, depth: 0 }));
+  if (!rows.length) book.sections.slice(0,1000).forEach((_, index) => rows.push({ label: tr(reader.pdf?'reader_pdf_page_number':'reader_chapter',number(index + 1)), target: { index }, depth: 0 }));
   for (const item of rows.slice(0, 1000)) {
     let target = item.target;
     try { if (!target && item.href != null && !book.isExternal?.(item.href)) target = await book.resolveHref(item.href); } catch { /* Keep malformed entries visible as headings. */ }
@@ -284,7 +307,7 @@ for(const tab of ['contents', 'annotations']) {
   };
 }
 const settings = { fontSize: [12, 64], lineHeight: [1, 3], letterSpacing: [0, 5], wordSpacing: [0, 12], paragraphSpacing: [0, 3] };
-$('reading').onclick = () => { if (!current || opening || editing) return; for (const key of Object.keys(settings)) $(key).value = reader.prefs[key]; popups.open($('settings'), { anchor: $('reading') }); };
+$('reading').onclick = () => { if (!current || opening || editing) return; reader.stickyOverlay.close(); if(reader.pdf)return pdfControls.open(); for (const key of Object.keys(settings)) $(key).value = reader.prefs[key]; popups.open($('settings'), { anchor: $('reading') }); };
 $('apply').onclick = run(async () => {
   if (!current || editing) return;
   const prefs = { version: 1 };

@@ -7,6 +7,11 @@
     "serve": "node scripts/serve.mjs",
     "test": "npm run prepare:assets && playwright test"
   },
-  "dependencies": { "fflate": "0.8.3" },
-  "devDependencies": { "@playwright/test": "1.58.2" }
+  "dependencies": {
+    "fflate": "0.8.3",
+    "pdfjs-dist": "6.3.289"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2"
+  }
 }

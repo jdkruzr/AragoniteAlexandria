@@ -504,7 +504,9 @@ the headless result does not activate production integration.
 4. Deploy in the agreed order only after those gates: backed-up UB first, verify legacy notes,
    then signed in-place FN builds and cross-device testing. The live service was not inspected here.
 
-PDF, a UB web reader, linking UI and migrating the disposable test article remain deferred; the
-user explicitly waived the test-article migration. None should quietly become release blockers
-for this initial reader integration. Font/resource compatibility can be investigated separately
-without weakening the rule against accepting encrypted reading content blindly.
+PDF's former deferral is superseded by the approved
+[PDF, sticky annotations and corrected transcription plan](2026-09-20-pdf-sticky-annotations.md).
+Its local implementation is awaiting real-device and cross-device qualification; use that
+plan's checkpoint before release or server porting. A UB web reader, linking UI and migration
+of the disposable test article remain deferred; the user explicitly waived that migration.
+Those deferred features should not quietly become release blockers.

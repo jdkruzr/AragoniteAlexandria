@@ -1,6 +1,6 @@
 import { tr, plural, number } from './reader-locale.js';
 // A transient view of the native owner's read-only search pages. No browser database.
-export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigate, report }) {
+export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigate, correct, report }) {
   const active = () => $('chapters').open && !$('annotationBrowser').hidden;
   let generation = 0, timer, state, recognitionRevision = -1;
   function recognition(value) {
@@ -31,7 +31,8 @@ export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigat
     const jump = text('button', '', 'annotationJump');
     jump.append(text('strong', row.recognized || (note ? row.recognitionAvailable ? tr('reader_no_recognized_words') : tr('reader_no_recognized_text_yet') : tr('reader_highlight')), 'annotationText'));
     if (a.anchor?.quote) jump.append(text('span', a.anchor.quote, 'annotationQuote'));
-    jump.append(text('small', tr('reader_annotation_location',number((a.anchor?.section ?? 0) + 1),tr(note?'reader_handwritten_note':'reader_highlight'))));
+    const kind=tr(a.anchor?.presentation==='sticky'?'reader_sticky_note':note?'reader_handwritten_note':'reader_highlight');
+    jump.append(text('small', tr(a.anchor?.target?.type==='page'?'reader_pdf_annotation_location':'reader_annotation_location',number((a.anchor?.section ?? 0) + 1),kind)));
     if (row.recognitionTruncated) jump.append(text('small', tr('reader_text_preview_shortened_full_text_searched')));
     jump.title = tr('reader_go_to_annotation');
     jump.onclick = async () => {
@@ -41,7 +42,19 @@ export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigat
       catch (error) { report(error.message); }
       finally { jump.disabled = false; }
     };
-    article.append(jump); $('annotationRows').append(article);
+    article.append(jump);
+    if (row.needsReview) article.append(text('small', tr('reader_transcription_review_ink_changed')));
+    if (note && correct) {
+      const edit = text('button', tr('reader_edit_transcription'), 'editTranscription');
+      edit.onclick = async () => {
+        if (blocked()) return;
+        edit.disabled = true;
+        try { await correct(a.id); } catch (error) { report(error.message); }
+        finally { edit.disabled = false; }
+      };
+      article.append(edit);
+    }
+    $('annotationRows').append(article);
   }
   async function scan(s) {
     if (!valid(s) || s.running) return;

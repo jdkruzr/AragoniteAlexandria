@@ -1,5 +1,5 @@
 // Reproducible dependency/fixture generation. Writes only Gradle build artifacts.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { generateFixtures } from './fixtures.mjs';
@@ -49,6 +49,18 @@ await writeFile(new URL('vendor/foliate/PIN.json', root), JSON.stringify(manifes
 const fflate = await readFile(new URL('../node_modules/fflate/esm/browser.js', import.meta.url));
 await writeFile(new URL('vendor/fflate.js', root), fflate);
 await writeFile(new URL('vendor/fflate-LICENSE', root), await readFile(new URL('../node_modules/fflate/LICENSE', import.meta.url)));
+// npm's exact lock/integrity pin covers PDF.js and the legacy worker. No CDN or
+// document-controlled code is loaded at runtime; scripting/QuickJS is not shipped.
+const pdfRoot=new URL('../node_modules/pdfjs-dist/',import.meta.url);
+const pdfPackage=JSON.parse(await readFile(new URL('package.json',pdfRoot),'utf8'));
+if(pdfPackage.version!=='6.3.289')throw Error('Unexpected PDF.js version');
+for(const name of ['LICENSE','legacy/build/pdf.mjs','legacy/build/pdf.worker.mjs',
+  ...await readdir(new URL('cmaps/',pdfRoot)).then(names=>names.map(n=>'cmaps/'+n)),
+  ...await readdir(new URL('standard_fonts/',pdfRoot)).then(names=>names.map(n=>'standard_fonts/'+n)),
+  ...await readdir(new URL('wasm/',pdfRoot)).then(names=>names.filter(n=>!n.startsWith('quickjs')).map(n=>'wasm/'+n))]) {
+  const target=new URL('vendor/pdfjs/'+name.replace('legacy/build/',''),root);
+  await mkdir(new URL('.',target),{recursive:true});await writeFile(target,await readFile(new URL(name,pdfRoot)));
+}
 const { zipSync } = await import('fflate');
 await generateFixtures(new URL('fixtures/', root), zipSync);
 console.log(`Reader Lab assets: ${fileURLToPath(root)} (Foliate ${commit})`);

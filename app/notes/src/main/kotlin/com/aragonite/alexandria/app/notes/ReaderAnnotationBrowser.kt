@@ -29,15 +29,17 @@ internal object ReaderAnnotationBrowser {
                 if(kind=="notes" && !note || kind=="highlights" && note) continue
                 val metadata=ReaderAnnotationPresentation.metadata(a)
                 val quote=metadata.getValue("anchor").jsonObject["quote"]?.jsonPrimitive?.content.orEmpty()
+                val transcription=s.transcriptions.read(id)
+                check(transcription.inputHash==a.inputHash) {"Annotation changed during search"}
                 val alternatives=mutableListOf<StoredRecord>();var cursor=""
-                do {
+                if(!transcription.corrected) do {
                     val rows=s.state.recognitionPage(id,checkNotNull(a.inputHash),cursor)
                     alternatives.addAll(rows)
                     // Bound a single request even for pathological producer fan-out.
                     require(alternatives.size<=256 && alternatives.sumOf {(it.columns["text"] as String).length}<=2*1024*1024)
                     cursor=rows.lastOrNull()?.columns?.get("producer_id") as? String ?: ""
                 } while(rows.size==8)
-                val texts=alternatives.sortedWith(compareBy<StoredRecord> {
+                val texts=if(transcription.corrected) listOf(transcription.text) else alternatives.sortedWith(compareBy<StoredRecord> {
                     if((it.columns["producer_id"] as String).startsWith("client:")) 0 else 1
                 }.thenByDescending {it.version?.opTs ?: 0}.thenByDescending {it.version?.opSeq ?: 0}
                     .thenByDescending {it.version?.siteId.orEmpty()}.thenBy {it.id})
@@ -51,6 +53,7 @@ internal object ReaderAnnotationBrowser {
                 entries+=buildJsonObject {
                     put("annotation",metadata);put("recognized",recognized.take(4096))
                     put("recognitionAvailable",texts.isNotEmpty());put("recognitionTruncated",recognized.length>4096)
+                    put("corrected",transcription.corrected);put("needsReview",transcription.needsReview)
                 }
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {unavailable++}

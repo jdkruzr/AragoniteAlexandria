@@ -103,7 +103,7 @@ object ReaderProjection {
             }
             val raw = selected?.text("value_json") ?: fallback
             val parsed = Json.parseToJsonElement(raw).jsonObject
-            if (parsed["version"]?.jsonPrimitive?.intOrNull != 1) {
+            if (parsed["version"]?.jsonPrimitive?.intOrNull != 1 && !(name=="anchor" && ReaderAnchors.sticky(parsed))) {
                 unsupported = true; issues += ProjectionIssue(selected?.id ?: a.id, "Unsupported $name version"); return null
             }
             return parsed

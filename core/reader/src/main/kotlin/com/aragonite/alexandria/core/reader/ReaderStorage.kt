@@ -23,6 +23,7 @@ class ReaderStorage private constructor(
     val imports = ReaderImportRepository(this)
     val edits = ReaderEditRepository(this)
     val state = ReaderStateRepository(this)
+    val transcriptions = ReaderTranscriptions(this)
     val references = ReferenceRepository(this)
     val projections = ReaderProjectionRepository(this)
     val incoming = ReaderIngress(this)

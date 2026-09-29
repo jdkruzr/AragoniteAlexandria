@@ -81,10 +81,10 @@ for (const height of [0, 3000]) test(`saved highlight adjustment preserves ${hei
   if (height) await page.evaluate(() => window.failTile = true);
   await page.locator('#retrySelection').click();
   if (height) {
-    await expect(page.locator('#status')).toContainText('Retry Highlight Save');
+    await expect(page.locator('#status')).toContainText('retry highlight save');
     await page.locator('#retrySelection').click();
   }
-  await expect(page.locator('#status')).toHaveText('Highlight Updated · Handwriting Preserved');
+  await expect(page.locator('#status')).toHaveText('Highlight updated · handwriting preserved');
   expect(await page.locator('#reader').boundingBox()).toEqual(bounds);
   const committed = await page.evaluate(() => note);
   expect(committed.anchor.quote).toContain('here'); expect(committed).toMatchObject({ id: 'note', width: 10000, height, inputHash: 'same-ink' });
@@ -92,7 +92,7 @@ for (const height of [0, 3000]) test(`saved highlight adjustment preserves ${hei
   expect(commands).toHaveLength(2); expect(new Set(commands).size).toBe(1);
   expect(await page.evaluate(() => calls.filter(r => r.action === 'refresh').length)).toBe(refreshes + 1);
   await adjust(); await page.evaluate(() => window.stale = true); await page.locator('#highlight').click();
-  await expect(page.locator('#status')).toContainText('Cancel To Reopen'); await expect(page.locator('#cancel')).toBeEnabled();
+  await expect(page.locator('#status')).toContainText('cancel to reopen'); await expect(page.locator('#cancel')).toBeEnabled();
   await page.locator('#cancel').click(); await expect(page.locator('#next')).toBeEnabled();
   if (height) {
     await mark(); await expect(page.locator('#writeSavedHighlight')).toHaveText('Edit Handwriting');

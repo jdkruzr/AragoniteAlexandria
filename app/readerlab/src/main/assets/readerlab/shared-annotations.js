@@ -13,7 +13,7 @@ export async function loadAnnotations(rpc, token) {
       if (row.status !== 'READY') { if (!['DELETED', 'CANCELLED'].includes(row.status)) unavailable++; continue; }
       if (!Number.isSafeInteger(row.width) || row.width <= 0 || row.width > 10000000 || !Number.isSafeInteger(row.height) || row.height < 0 || row.height > 10000000 || typeof row.inputHash !== 'string') throw new Error(tr('reader_saved_annotation_geometry_unavailable'));
       // Bound DOM pagination as well as native bitmap allocation. Never silently truncate ink.
-      extent += row.height / row.width;
+      if(row.anchor?.presentation!=='sticky') extent += row.height / row.width;
       if (extent > 256) throw new Error(tr('reader_annotations_exceed_this_renderer_s_layout_budget'));
       annotations.push({ ...row, strokes: [] }); // Native pixels, not an empty authoritative ink snapshot.
     }
@@ -66,7 +66,7 @@ export function createInkSlices(reader, rpc, current, report, refresh = () => rp
     if(reader.editingId) return; // Freeze existing document pixels while native ink owns its slice.
     const previous = desired; desired = new Map(); const book = current();
     if (book && reader.doc && !reader.opening && !reader.editingId) {
-      const elements = [...reader.doc.querySelectorAll('[data-annotation]')];
+      const elements = reader.annotationElements();
       for (const slot of slots) {
         const annotation = reader.annotations.find(a => a.id === slot.id);
         if (!annotation?.hasInk || !(slot.width > 0) || !(slot.end > slot.start)) continue;

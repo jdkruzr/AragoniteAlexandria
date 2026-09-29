@@ -25,6 +25,45 @@ class ReaderAnnotationRenderingTest {
     private val instrumentation=InstrumentationRegistry.getInstrumentation()
     private val context get()=instrumentation.targetContext
 
+    @Test fun webViewBookRangesReturnExactMiddleAndTailBytes()=runBlocking<Unit> {
+        val id="ranges-${UUID.randomUUID()}"
+        val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
+            executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
+        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
+            val result=CompletableDeferred<String>()
+            checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
+            withTimeout(10000) {result.await()}
+        }
+        suspend fun waitFor(expression:String)=withTimeout(45000) {while(js(expression)!="true")delay(50)}
+        try {
+            val bytes=fixture()
+            val access=store.readerLibraryForQualification(context.cacheDir)
+            val book=access.importBook("range-fixture",{bytes.inputStream()}).book.id
+            ReaderHostQualificationSession.store=store
+            activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            withTimeout(15000) {while(ReaderHostQualificationSession.view==null)delay(50)}
+            waitFor("typeof forestReadOpen==='function'");js("forestReadOpen(${JSONObject.quote(book)});true")
+            waitFor("forestReadState().book && !forestReadState().opening")
+            for(start in listOf(0,bytes.size/2,bytes.size-32)) {
+                val end=start+31
+                val expected=android.util.Base64.encodeToString(bytes.copyOfRange(start,end+1),android.util.Base64.NO_WRAP)
+                js("""window.rangeResult=null; (async()=>{
+                    const url=performance.getEntriesByType('resource').find(r=>r.name.includes('/book/')).name;
+                    const response=await fetch(url,{headers:{Range:'bytes=$start-$end'}});
+                    const bytes=new Uint8Array(await response.arrayBuffer());
+                    window.rangeResult=response.status===206 && response.headers.get('Content-Length')==='32' &&
+                        response.headers.get('Content-Range')==='bytes $start-$end/${bytes.size}' &&
+                        btoa(String.fromCharCode(...bytes))===${JSONObject.quote(expected)};
+                })().catch(e=>window.rangeResult=String(e));true""")
+                waitFor("window.rangeResult!==null");assertEquals("true",js("window.rangeResult"))
+            }
+        } finally {
+            activity?.close();ReaderHostQualificationSession.cleanup?.join()
+            ReaderHostQualificationSession.store=null;store.shutdown()
+        }
+    }
+
     @Test fun longPressStartsBookAndNotebookSelectionAndViewChoiceLivesWithCounts()=runBlocking<Unit> {
         val id="selection-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
@@ -71,16 +110,23 @@ class ReaderAnnotationRenderingTest {
         preference.save(UiDensity.AUTO)
         val id="library-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
-            executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
+            executor=Executors.newSingleThreadExecutor(),poster={android.os.Handler(android.os.Looper.getMainLooper()).post(it)},qualifyReaderStorage=true)
         var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>();checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
             withTimeout(10000) {result.await()}
         }
         suspend fun waitFor(expression:String)=withTimeout(45000) {while(js(expression)!="true") delay(50)}
-        fun snapshot()=SQLiteDatabase.openDatabase(context.getDatabasePath("reader-qualification-$id.db").path,null,SQLiteDatabase.OPEN_READONLY).use {db ->
+        fun snapshot(expectedResume:String="")=SQLiteDatabase.openDatabase(context.getDatabasePath("reader-qualification-$id.db").path,null,SQLiteDatabase.OPEN_READONLY).use {db ->
             listOf("app_state","rhizome_outbox","reader_position","reader_edit_session").map {table ->
-                db.rawQuery("SELECT * FROM $table ORDER BY 1",null).use {c->buildList {while(c.moveToNext()) add((0 until c.columnCount).map {if(c.isNull(it)) null else c.getString(it)})}}
+                db.rawQuery("SELECT * FROM $table ORDER BY 1",null).use {c->buildList {while(c.moveToNext()) add((0 until c.columnCount).map {
+                    if(c.isNull(it)) null else if(table=="app_state" && c.getColumnName(it)=="settings_json") {
+                        // Opening a book deliberately updates the local startup resume choice.
+                        JSONObject(c.getString(it)).apply {
+                            assertEquals(expectedResume,optString("lastReaderBook"));remove("lastReaderBook")
+                        }.toString()
+                    } else c.getString(it)
+                })}}
             }
         }
         suspend fun native(action:(android.app.Activity)->Unit)=withContext(Dispatchers.Main) {activity!!.onActivity {action(it)}}
@@ -157,6 +203,10 @@ class ReaderAnnotationRenderingTest {
             }
             ComposeChromeTest.node("shelf:NOTEBOOKS",selected=true)
             ComposeChromeTest.node("shelf:BOOKS",selected=false)
+            val selectorBounds=android.graphics.Rect().also {ComposeChromeTest.node("shelfSelector").getBoundsInScreen(it)}
+            val booksBounds=android.graphics.Rect().also {ComposeChromeTest.node("shelf:BOOKS").getBoundsInScreen(it)}
+            assertTrue("The narrow shelf border wraps its tabs, not the screen",
+                selectorBounds.right-booksBounds.right <= (12*context.resources.displayMetrics.density).toInt())
             // An explicit Tiles choice stays a tile even at phone width. List is independent.
             waitNative {a ->
                 val grid=a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.library_grid)
@@ -202,7 +252,9 @@ class ReaderAnnotationRenderingTest {
             ComposeChromeTest.click("shelf:BOOKS")
             native {a->assertEquals("unfindable",a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.widget.EditText>("bookQuery").text.toString())}
             activity.recreate();visible("bookQuery")
-            assertTrue(ComposeChromeTest.labels("libraryDensity").any {it.contains(context.getString(R.string.library_density_comfortable))})
+            withTimeout(10000) {
+                while(ComposeChromeTest.labels("libraryDensity").none {it.contains(context.getString(R.string.library_density_comfortable))}) delay(50)
+            }
             ComposeChromeTest.click("shelf:NOTEBOOKS")
             waitNative {a->a.findViewById<android.view.View>(R.id.btn_library_back)?.isShown==true}
             native {a ->
@@ -222,7 +274,7 @@ class ReaderAnnotationRenderingTest {
             native {a->a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.view.View>("book:$book").performClick()}
             withTimeout(10000) {while(ReaderHostQualificationSession.view?.libraryCovered!=false) delay(30)}
             assertEquals(bounds,js("JSON.stringify(document.getElementById('reader').getBoundingClientRect())"))
-            assertEquals("null",js("forestReadState().editing"));assertEquals(before,snapshot())
+            assertEquals("null",js("forestReadState().editing"));assertEquals(before,snapshot(book))
             // Destructive UI checks use only this explicitly isolated fixture, never the user's book.
             js("document.getElementById('library').click();true");visible("actions:$book")
             native {a->a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.view.View>("actions:$book").performClick()}
@@ -258,7 +310,7 @@ class ReaderAnnotationRenderingTest {
             clickLabel(context.getString(R.string.shared_library_restore))
             withTimeout(10000) {while(access.list().books.isEmpty()) delay(50)}
             assertEquals("Renamed Fixture",access.list().books.single().displayTitle)
-            assertTrue(access.list().books.single().contentReady);assertEquals(before[0],snapshot()[0])
+            assertTrue(access.list().books.single().contentReady);assertEquals(before[0],snapshot(book)[0])
         } finally {
             activity?.close();ReaderHostQualificationSession.cleanup?.join();ReaderHostQualificationSession.store=null
             ReaderHostQualificationSession.sharedLibrary=false;store.shutdown()
@@ -277,7 +329,19 @@ class ReaderAnnotationRenderingTest {
             }
             val error=runCatching {AndroidReaderRecognitionEngine(denied).prepare {error("Download must not start")}}.exceptionOrNull()
             assertTrue("Missing $missing must fail safely before the SDK",error is IllegalStateException)
-            assertEquals("Recognition Requires The Network-Enabled Qualification Build",error?.message)
+            assertEquals(context.getString(R.string.recognition_permissions_unavailable),error?.message)
+            // Writer/startup/settings also use these adapters directly, without reader.prepare.
+            val models=com.aragonite.alexandria.app.notes.recognize.RecognitionModelManager(denied)
+            assertFalse(models.isDownloaded("en-US"))
+            assertTrue(models.installedLanguages().isEmpty())
+            assertEquals(error?.message,models.download("en-US") {kotlin.error("Download must not start")}.exceptionOrNull()?.message)
+            assertEquals(error?.message,models.delete("en-US").exceptionOrNull()?.message)
+            val recognizer=com.aragonite.alexandria.app.notes.recognize.MlKitRecognizer(denied)
+            try {
+                val ink=listOf(com.aragonite.alexandria.core.ink.Stroke(points=listOf(
+                    com.aragonite.alexandria.core.ink.StrokePoint(10,20,500,1L))))
+                assertEquals(error?.message,recognizer.recognize(ink,"en-US").exceptionOrNull()?.message)
+            } finally {recognizer.close()}
         }
         assertEquals(context.checkSelfPermission(android.Manifest.permission.INTERNET),
             context.checkSelfPermission(android.Manifest.permission.ACCESS_NETWORK_STATE))
@@ -327,14 +391,14 @@ class ReaderAnnotationRenderingTest {
             assertEquals("true",js("document.querySelectorAll('dialog[open]').length===1 && document.getElementById('annotationsTab').getAttribute('aria-selected')==='true'"))
             assertEquals(bounds,js("JSON.stringify(document.getElementById('reader').getBoundingClientRect())"))
             js("document.getElementById('annotationSearch').value='absent';document.getElementById('annotationSearch').dispatchEvent(new Event('input'));true")
-            waitFor("document.getElementById('annotationCount').textContent==='0 Results · 1 Checked'")
+            waitFor("document.getElementById('annotationCount').textContent==='0 results · 1 checked'")
             js("document.getElementById('annotationSearch').value='cafe';document.getElementById('annotationSearch').dispatchEvent(new Event('input'));true")
-            waitFor("document.getElementById('annotationCount').textContent==='1 Results · 1 Checked'")
+            waitFor("document.getElementById('annotationCount').textContent==='1 results · 1 checked'")
             js("document.getElementById('contentsTab').click();document.getElementById('annotationsTab').click();true")
-            waitFor("document.getElementById('annotationCount').textContent==='1 Results · 1 Checked'")
+            waitFor("document.getElementById('annotationCount').textContent==='1 results · 1 checked'")
             assertEquals("\"cafe\"",js("document.getElementById('annotationSearch').value"))
             js("document.querySelector('#annotationRows .annotationJump').click();true")
-            waitFor("document.getElementById('status').textContent==='Annotation · Tap The Highlight Or Writing To Edit'")
+            waitFor("document.getElementById('status').textContent==='Annotation · tap the highlight or writing to edit'")
             assertEquals("null",js("forestReadState().editing"));assertNull(access.documentEdit)
             assertEquals(before,history())
         } finally {
@@ -378,7 +442,7 @@ class ReaderAnnotationRenderingTest {
                 js("document.getElementById('browseAnnotations').click();true")
                 waitFor("!document.getElementById('recognitionPanel').hidden")
             }
-            open();waitFor("document.querySelector('#annotationRows .annotationText')?.textContent==='No Recognized Text Yet'")
+            open();waitFor("document.querySelector('#annotationRows .annotationText')?.textContent==='No recognized text yet'")
             val bounds=js("JSON.stringify(document.getElementById('reader').getBoundingClientRect())")
             val flashes=ReaderHostQualificationSession.refreshes
             release.complete(Unit)
@@ -646,7 +710,7 @@ class ReaderAnnotationRenderingTest {
             adjust(android.view.MotionEvent.TOOL_TYPE_STYLUS)
             val beforeAnchorRefresh=ReaderHostQualificationSession.refreshes
             js("document.getElementById('highlight').click();true")
-            waitFor("document.getElementById('status').textContent==='Highlight Updated · Handwriting Preserved'")
+            waitFor("document.getElementById('status').textContent==='Highlight updated · handwriting preserved'")
             withTimeout(10000) {while(ReaderHostQualificationSession.refreshes==beforeAnchorRefresh) delay(50)}
             delay(750);assertEquals(beforeAnchorRefresh+1,ReaderHostQualificationSession.refreshes)
             val afterAnchor=access.annotation("note")!!
@@ -724,7 +788,7 @@ class ReaderAnnotationRenderingTest {
             js("document.getElementById('cancel').click(); true")
             assertTrue(access.annotations(book).ids.isEmpty())
             select();js("document.getElementById('highlight').click(); true")
-            waitFor("document.getElementById('status').textContent.startsWith('Highlight Saved')")
+            waitFor("document.getElementById('status').textContent.startsWith('Highlight saved')")
             val highlight=access.annotations(book).ids.single()
             assertEquals(0L,access.annotation(highlight)!!.effectiveHeight)
             // The post-hold compatibility-click guard intentionally rejects immediate book

@@ -37,6 +37,56 @@ class SimpleRestoreQualificationTest {
     private fun scalar(file:File,sql:String)=SQLiteDatabase.openDatabase(file.path,null,SQLiteDatabase.OPEN_READONLY).use {db->
         db.rawQuery(sql,null).use {check(it.moveToFirst());it.getString(0)}
     }
+    @Test fun pdfStickyCorrectionAndOriginalBytesSurviveActualReplacementAndReopen()=runBlocking<Unit> {
+        val workspace=workspace();var host=host(workspace);val root=root()
+        // This fixture qualifies storage/restore, not PDF decoding.
+        val bytes=("%PDF-1.7\n%"+"p".repeat(600000)+"\nstartxref\n9\n%%EOF\n").toByteArray()
+        val anchor=VersionedJson("""{"version":2,"presentation":"sticky","section":3,"start":0,"end":0,"quote":"","prefix":"","suffix":"","target":{"type":"page","x":250000,"y":750000}}""")
+        val position=VersionedJson("""{"version":1,"section":3,"offset":0}""")
+        try {
+            val old=host.readerStore();val library=old.readerLibraryForQualification(context.cacheDir)
+            val book=library.importBook("pdf",{bytes.inputStream()},"Recovery PDF").book.id
+            val session=library.createAnnotation("create","pdf-note",book,"pdf-session",anchor,10000,60000)
+            library.appendAnnotationStroke("ink",session,ReaderInkCodec.encode(stroke("pdf-original-ink")))
+            library.finishAnnotation("finish",session)
+            val projection=checkNotNull(library.annotation("pdf-note"))
+            val before=library.transcription(book,"pdf-note")
+            library.correctTranscription("correct",book,"pdf-note",before.inputHash,before.correctionRevision,"Marmalade survives meteors")
+            library.savePosition("position",book,position)
+            val corrected=library.transcription(book,"pdf-note")
+            val service=SharedLibraryBackups(File(root,"backups"));val zip=File(root,"pdf-backup.zip")
+            service.export(old::writeDatabaseSnapshot) {zip.outputStream()}
+            val backupHash=AlexandriaBackupArchive.hash(zip)
+            library.deleteAnnotation("delete-after-backup",book,"pdf-note")
+            old.save(stroke("after-pdf-backup"))
+            host.queueReplacement(service.import {zip.inputStream()},old)
+            assertTrue(host.restoreQueued(null).await());ready(host,SetupStatus.SELECTED)
+            suspend fun verify(store:NotebookStore) {
+                val restored=store.readerLibraryForQualification(context.cacheDir)
+                val actual=checkNotNull(restored.annotation("pdf-note"))
+                assertEquals(anchor,actual.anchor);assertEquals(60000L,actual.effectiveHeight)
+                assertEquals(projection.inputHash,actual.inputHash)
+                assertArrayEquals(projection.strokes.single().columns["points"] as ByteArray,actual.strokes.single().columns["points"] as ByteArray)
+                assertEquals(corrected,restored.transcription(book,"pdf-note"))
+                assertEquals(position,restored.resumePosition(book))
+                assertTrue(restored.browseAnnotations(book,query="Marmalade").toString().contains("Marmalade survives meteors"))
+                val lease=restored.prepareBook(book)
+                try {assertEquals("application/pdf",lease.snapshot.book.mediaType);assertArrayEquals(bytes,lease.file.readBytes())}
+                finally {restored.release(lease)}
+                val snapshot=File(root,"verify-${UUID.randomUUID()}.sqlite");store.writeDatabaseSnapshot(snapshot)
+                assertEquals("0",scalar(snapshot,"SELECT count(*) FROM stroke WHERE id='after-pdf-backup'"))
+            }
+            verify(host.readerStore());host.readerStore().shutdown()
+            host=QualificationSetupController(context,workspace);ready(host,SetupStatus.SELECTED)
+            verify(host.readerStore())
+            val access=host.readerStore().readerLibraryForQualification(context.cacheDir)
+            val edit=access.beginAnnotation("new-session","pdf-note","after-restore")
+            access.appendAnnotationStroke("new-ink",edit,ReaderInkCodec.encode(stroke("pdf-new-ink")))
+            access.finishAnnotation("new-finish",edit)
+            assertTrue(access.transcription(book,"pdf-note").needsReview)
+            assertEquals(backupHash,AlexandriaBackupArchive.hash(zip))
+        } finally {runCatching {host.readerStore().shutdown()};root.deleteRecursively()}
+    }
     @Test fun actualContentsReplaceLaterEditsAndRemainWritableAfterReopening()=runBlocking<Unit> {
         val workspace=workspace();var host=host(workspace);val root=root()
         try {

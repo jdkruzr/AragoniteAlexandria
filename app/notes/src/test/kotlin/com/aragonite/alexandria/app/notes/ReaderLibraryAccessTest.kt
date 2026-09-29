@@ -24,6 +24,28 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.*
 
 class ReaderLibraryAccessTest {
+    @Test fun stickyCorrectionsAreSearchAuthorityAndUseExistingNativeSessions()=runBlocking<Unit> {
+        val store=open(File(temp.root,"sticky-correction.db"))
+        try {
+            val access=store.readerLibraryForQualification(temp.root)
+            val book=access.importBook("import",{bytes().inputStream()}).book.id
+            val sticky=VersionedJson("""{"version":2,"presentation":"sticky","section":0,"start":0,"end":0,"quote":"","prefix":"","suffix":"","target":{"type":"section"}}""")
+            access.commitSelection(book,"sticky",sticky,1000)
+            val edit=checkNotNull(access.documentEdit)
+            assertTrue(edit.queue.end(false));assertTrue(edit.queue.awaitSettled().terminalCommitted)
+            access.acknowledgeDocumentEdit(edit)
+            val initial=access.transcription(book,"selection-sticky")
+            access.correctTranscription("correction",book,"selection-sticky",initial.inputHash,initial.correctionRevision,"Electric marmalade")
+            val hits=access.browseAnnotations(book,query="marmalade").getValue("entries").jsonArray
+            assertEquals(1,hits.size);assertTrue(hits.single().jsonObject.getValue("corrected").jsonPrimitive.boolean)
+            assertFails {access.correctTranscription("stale",book,"selection-sticky",initial.inputHash,initial.correctionRevision,"overwrite")}
+            val corrected=access.transcription(book,"selection-sticky")
+            access.correctTranscription("reset",book,"selection-sticky",corrected.inputHash,corrected.correctionRevision,null)
+            assertTrue(access.browseAnnotations(book,query="marmalade").getValue("entries").jsonArray.isEmpty())
+            access.deleteAnnotation("delete",book,"selection-sticky")
+            assertFalse(access.annotation("selection-sticky")!!.visible)
+        } finally {store.shutdown()}
+    }
     @Test fun languageChangeCancelsOldRecognitionBeforeNewModelPublishes()=runBlocking<Unit> {
         val file=File(temp.root,"language-change.db");val s=open(file)
         var worker:ReaderRecognitionWorker?=null

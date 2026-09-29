@@ -49,7 +49,7 @@ internal class ReadingSettingsForm(context:Context,private val store:NotebookSto
                 })
                 books.applyPreferences(null,VersionedJson(json.toString()))
                 store.changeSettings {it.copy(writerPenVariant=variant.name,penWidthValues=it.penWidthValues+(variant.name to thicknessValue))}
-                books.editorTools=ReaderEditorTools(variant.name,thicknessValue);books.editorWidths[variant.name]=thicknessValue
+                books.editorTools=books.editorTools.copy(pen=variant.name,width=thicknessValue,erasing=false);books.editorWidths[variant.name]=thicknessValue
             })
         }
     }}

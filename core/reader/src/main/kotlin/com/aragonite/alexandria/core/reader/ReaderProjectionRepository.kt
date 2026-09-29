@@ -39,7 +39,10 @@ class ReaderProjectionRepository internal constructor(private val s: ReaderStora
             anchors.map {(id,raw) ->
                 val anchor=runCatching {Json.parseToJsonElement(raw).jsonObject}.getOrNull()
                 fun part(name:String)= ((anchor?.get(name) as? JsonPrimitive)?.intOrNull?.takeIf {it>=0} ?: Int.MAX_VALUE).toString().padStart(10,'0')
-                ReadingOrderEntry(id,"${part("section")}:${part("start")}:${part("end")}:$id")
+                val target=anchor?.get("target") as? JsonObject
+                fun coordinate(name:String)=((target?.get(name) as? JsonPrimitive)?.intOrNull?.takeIf {it>=0} ?: 0).toString().padStart(10,'0')
+                val page=(target?.get("type") as? JsonPrimitive)?.content=="page"
+                ReadingOrderEntry(id,"${part("section")}:${if(page)coordinate("y") else part("start")}:${if(page)coordinate("x") else part("end")}:$id")
             }.filter {it.cursor>after}.sortedBy {it.cursor}.take(limit)
         }
     }

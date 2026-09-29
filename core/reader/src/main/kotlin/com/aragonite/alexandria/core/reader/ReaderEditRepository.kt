@@ -12,8 +12,8 @@ class ReaderEditRepository internal constructor(private val s: ReaderStorage) {
         expected:VersionedJson,hash:String,anchor:VersionedJson):String? {
         ReaderValidation.anchor(anchor)
         val json=Json.parseToJsonElement(anchor.raw).jsonObject
-        require(json.getValue("version").jsonPrimitive.int==1 && anchor.raw.length<=16000 && json.getValue("end").jsonPrimitive.long>json.getValue("start").jsonPrimitive.long
-            && json.getValue("quote").jsonPrimitive.content.isNotEmpty())
+        require(ReaderAnchors.supported(json) && anchor.raw.length<=16000)
+        require(ReaderAnchors.sticky(json) || (json.getValue("end").jsonPrimitive.long>json.getValue("start").jsonPrimitive.long && json.getValue("quote").jsonPrimitive.content.isNotEmpty()))
         val snapshot=s.projections.snapshot(annotation)
         val projection=withContext(kotlinx.coroutines.Dispatchers.Default) {snapshot?.let(ReaderProjection::reduce)}
         return s.command(command,"reattach_anchor",listOf(annotation,book,session,expected.raw,hash,anchor.raw)) {
@@ -21,6 +21,7 @@ class ReaderEditRepository internal constructor(private val s: ReaderStorage) {
                 projection.status!=ProjectionStatus.READY || projection.inputHash!=hash ||
                 projection.anchor?.let {Json.parseToJsonElement(it.raw)}!=Json.parseToJsonElement(expected.raw) ||
                 snapshot.versionStamp()!=s.projections.snapshotOnWriter(annotation).versionStamp()) throw ReaderAnchorChangedException()
+            require(ReaderAnchors.sticky(expected)==ReaderAnchors.sticky(anchor)) {"Cannot change annotation presentation while moving its anchor"}
             require(s.row("reader_edit_session",session)==null) {"Anchor session identity already used"}
             s.put("reader_edit_session",session,mapOf("annotation_id" to annotation,"owner_site" to s.actor,
                 "kind" to "interactive","state" to "finished"),immutable=true)
@@ -110,15 +111,12 @@ class ReaderEditRepository internal constructor(private val s: ReaderStorage) {
         s.command(command, "annotation_value", listOf(session, property.wire, value.raw)) {
             owned(session)
             val json = Json.parseToJsonElement(value.raw).jsonObject
-            require(json["version"]?.jsonPrimitive?.intOrNull == 1)
+            require(json["version"]?.jsonPrimitive?.intOrNull == 1 || property==AnnotationProperty.ANCHOR && ReaderAnchors.sticky(json))
             when (property) {
                 AnnotationProperty.HEIGHT -> require((json["height"]?.jsonPrimitive?.longOrNull ?: -1) >= 0)
                 AnnotationProperty.HIGHLIGHT_PRESENT -> require(json["present"]?.jsonPrimitive?.booleanOrNull != null)
                 AnnotationProperty.ANCHOR -> {
-                    val start = json["start"]?.jsonPrimitive?.longOrNull ?: -1
-                    require(start >= 0 && (json["end"]?.jsonPrimitive?.longOrNull ?: -1) >= start)
-                    require((json["section"]?.jsonPrimitive?.longOrNull ?: -1) >= 0)
-                    for (key in listOf("quote", "prefix", "suffix")) require(json[key]?.jsonPrimitive?.isString == true)
+                    ReaderValidation.anchor(value)
                 }
             }
             s.put("reader_annotation_value", compositeId(session, property.wire),

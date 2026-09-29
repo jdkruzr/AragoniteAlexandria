@@ -36,6 +36,9 @@ footer{display:flex;align-items:center;gap:12px;height:22px;flex-shrink:0;white-
 /* Every menu lives in the top layer, never in the flex layout of the book. */
 dialog{border-radius:var(--menu-corner-radius)}
 .anchoredPopup{position:fixed;margin:0;width:var(--menu-width-standard);max-width:calc(100vw - 2 * var(--popup-screen-margin));padding:0;border:var(--menu-border);border-radius:var(--menu-corner-radius);overflow:auto;overscroll-behavior:contain;background:var(--menu-surface);color:var(--menu-ink)}
+.menuHasScrollHints{--menu-scroll-inset:var(--menu-scroll-strip-height);padding-top:calc(var(--menu-original-padding-top,0px) + var(--menu-scroll-inset));padding-bottom:calc(var(--menu-original-padding-bottom,0px) + var(--menu-scroll-inset))}
+.anchoredPopup>.menuScrollHint{position:fixed;z-index:10;height:var(--menu-scroll-strip-height);min-height:0;margin:0;padding:0;border:0;border-radius:0;background:var(--menu-surface);color:var(--menu-ink);font-size:16px;line-height:1;box-shadow:none}
+.menuHasScrollHints :is(.penuTop,.listTop,.recoveryTop),.menuHasScrollHints>.menuHeading{top:var(--menu-scroll-inset)}
 .popupCompact{width:var(--menu-width-compact)}.popupWide{width:var(--menu-width-wide)}
 #chapters[open]{display:flex;flex-direction:column;overflow:hidden}
 .navigationHeading{display:flex;align-items:center;gap:var(--menu-gap);padding:var(--menu-inset);border-bottom:var(--menu-border);flex-shrink:0;background:var(--menu-surface)}
@@ -46,6 +49,17 @@ dialog{border-radius:var(--menu-corner-radius)}
 #penOptions{width:var(--menu-width-wide)}
 #controls::backdrop,dialog::backdrop{background:transparent}
 .menuHeading{position:sticky;top:0;background:var(--menu-surface);display:flex;align-items:center;justify-content:space-between;padding:4px 10px;border-bottom:var(--menu-border);z-index:1}
+/* Form dialogs share the menu frame, but need room for prose and typing. Keep
+   insets on the body so scroll hints and the foreground border stay independent. */
+.menuFormBody{display:flex;flex-direction:column;gap:var(--menu-form-gap);padding:var(--menu-form-inset);min-width:0}
+.menuFormBody p{margin:0;line-height:var(--menu-text-line-height);overflow-wrap:anywhere}
+.menuFormBody>input{width:100%;min-width:0}
+.menuFormBody label{flex-wrap:wrap;min-width:0}
+.menuFormBody label input{flex:1;min-width:0}
+.menuFormBody .compactSettings{padding:0;align-items:stretch}
+.menuFormActions{display:flex;flex-wrap:wrap;gap:var(--menu-form-gap)}
+.menuFormActions button{max-width:100%;min-height:var(--menu-action-min-height);overflow-wrap:anywhere}
+.menuFormBody .menuFormHelp{font-size:var(--menu-font-meta)}
 .menuGroup{border-bottom:3px solid var(--menu-rule-color)}
 .menuGroup:last-child{border-bottom:0}
 .menuGroup summary{padding:10px;cursor:pointer;min-height:var(--menu-action-min-height);font-weight:600;border:var(--menu-control-border);border-radius:var(--menu-control-radius);margin:6px 8px}
@@ -80,6 +94,9 @@ body.editingInk header{gap:var(--menu-gap)}
 .penuRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--menu-gap-tight) var(--menu-gap)}
 .penuRows button{font-size:var(--menu-font-choice);line-height:var(--menu-choice-line-height);min-height:var(--menu-choice-min-height);padding:var(--menu-section-padding);text-align:start;overflow-wrap:anywhere}
 .penuRows button[aria-pressed=true]{background:var(--menu-ink);color:var(--menu-surface);font-weight:600}
+.taperChoices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--menu-gap-tight)}
+.taperChoices button{min-width:0;padding:var(--menu-section-padding);font-size:var(--menu-font-choice);overflow-wrap:anywhere}
+.taperChoices button[aria-pressed=true]{background:var(--menu-ink);color:var(--menu-surface);font-weight:600}
 .penuText{font-size:var(--menu-font-section);line-height:var(--menu-text-line-height);margin:0;padding:4px 5px 5px;max-height:72px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 #menuHint{margin:8px 12px;font-size:var(--menu-font-section)}
 #imageZoom{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;padding:0;background:var(--menu-surface);overflow:hidden}
@@ -135,3 +152,21 @@ body[data-native-edit] header > :not(#editControls) { visibility: hidden; }
 #editControls:not([hidden]) { position: absolute; inset: 0 auto 0 4px; display: flex; align-items: center; gap: 4px; background: white; }
 #editBackdrop { position: fixed; z-index: 2; pointer-events: none; object-fit: contain; outline: 2px solid black; outline-offset: -2px; }
 #applySpace { border: var(--menu-border-strong); font-weight: 600; }
+/* A transcription is text, not a scaled picture of a page. Keep its editor usable
+   above an on-screen keyboard and inside the shared fixed popup border. */
+.transcriptionEditor textarea { box-sizing:border-box; width:100%; min-height:5em; max-height:35vh; resize:vertical; font:inherit; padding:.4em; }
+.transcriptionEditor .row { flex-wrap:wrap; }
+.annotationEntry > .editTranscription { margin:.3em 0; }
+.stickyLayer { position:absolute; inset:0; pointer-events:none; z-index:8; overflow:hidden; }
+.stickyMarker { position:absolute; pointer-events:auto; width:32px; height:32px; min-height:0; padding:0; font-size:22px; background:#eee; border:2px solid #222; border-radius:5px; }
+.stickyPicker { position:absolute; inset:8px; overflow:auto; pointer-events:auto; background:var(--menu-surface); border:var(--menu-border); border-radius:var(--menu-corner-radius); padding:var(--menu-form-inset); z-index:1; }
+.stickyPicker button { display:block; width:100%; margin-bottom:var(--menu-gap); text-align:start; }
+.stickyCard { position:absolute; inset:8px 8px auto; pointer-events:auto; background:#fff; border:2px solid #222; border-radius:7px; overflow:hidden; }
+.stickyCard[hidden] { display:none; }
+.stickyBar { display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding:4px; border-bottom:2px solid #222; }
+.stickyBar strong { margin-inline-end:auto; }
+.stickyBar button { padding:2px 7px; min-width:28px; }
+.stickyInk { position:relative; width:100%; overflow:hidden; background:white; cursor:crosshair; }
+.stickyInk img { position:absolute; pointer-events:none; }
+.pdfRenderer { position:relative; width:100%; height:100%; background:white; }
+.pdfRenderer iframe { display:block; border:0; width:100%; height:100%; }

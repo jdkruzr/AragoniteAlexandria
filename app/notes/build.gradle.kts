@@ -70,8 +70,8 @@ val prepareSharedReaderAssets by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("generated/sharedReaderAssets"))
     from("../readerlab/src/main/assets") {
         include("readerlab/shared-reader.*","readerlab/shared-annotations.js","readerlab/shared-annotation-browser.js","readerlab/shared-selection.js","readerlab/selection-ui.js","readerlab/selection-handles.css","readerlab/icons.js","readerlab/penu.js","readerlab/shared-tools.js","readerlab/screen-pagination.js","readerlab/reader.js","readerlab/anchors.js","readerlab/image-zoom.js",
-            "readerlab/book-images.js","readerlab/book-runtime.js","readerlab/decompression.js","readerlab/popups.js",
-            "readerlab/menu-tokens.css","readerlab/lab.css","readerlab/reader-locale.js")
+            "readerlab/book-images.js","readerlab/book-runtime.js","readerlab/decompression.js","readerlab/popups.js","readerlab/menu-scroll.js","readerlab/transcription-editor.js","readerlab/sticky-anchors.js","readerlab/sticky-overlay.js","readerlab/shared-stickies.js",
+            "readerlab/menu-tokens.css","readerlab/lab.css","readerlab/reader-locale.js","readerlab/pdf-reader.js","readerlab/pdf-controls.js")
     }
     from("../readerlab/build/generated/readerAssets") {include("readerlab/vendor/**","readerlab/reader-strings.js","readerlab/reader-strings.json")}
 }

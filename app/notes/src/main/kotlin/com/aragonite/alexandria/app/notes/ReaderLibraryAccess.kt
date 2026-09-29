@@ -22,7 +22,10 @@ internal class ReaderAnnotationSession internal constructor(
 
 internal data class ReaderDocumentEdit(val queue:ReaderEditQueue,@Volatile var metadata:String,@Volatile var canvasY:Double)
 
-internal data class ReaderEditorTools(val pen:String="FOUNTAIN",val width:Int=35,val erasing:Boolean=false)
+internal data class ReaderEditorTools(val pen:String="FOUNTAIN",val width:Int=35,val erasing:Boolean=false,
+    val taperStart:Int=0,val taperEnd:Int=0) {
+    val taper get()=com.aragonite.alexandria.core.ink.FountainTaper.fromSettings(taperStart,taperEnd)
+}
 
 /** Disposable renderer input, never a new source of library truth. Release after closing
  * the renderer; a second lease allows navigation to prepare without deleting the old frame.
@@ -100,9 +103,12 @@ internal class ReaderLibraryAccess(
         val books=s.books.list(after,limit+1,includeDeleted)
         ReaderLibraryPage(books.take(limit),if(books.size>limit) books[limit-1].book.id else null)
     }
-    suspend fun importBook(command:String,source:()->InputStream,
+    suspend fun importBook(command:String,source:()->InputStream,displayName:String?=null,
         progress:suspend (ReaderImportProgress)->Unit={}):BookSnapshot = request {s ->
         val book=s.imports.importBook(command,cacheDirectory,source,progress=progress)
+        if(book.mediaType=="application/pdf")displayName?.substringAfterLast('/')?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.trim()?.take(4096)?.takeIf {it.isNotBlank()}?.let {
+            s.books.suggestTitle("pdf-title-$command",book.id,it)
+        }
         checkNotNull(s.books.open(book.id)) // Publication and sync wake already committed together.
     }
     suspend fun imports(after:String="",limit:Int=32):List<ReaderImportStatus> = request {it.imports.list(after,limit)}
@@ -159,6 +165,18 @@ internal class ReaderLibraryAccess(
         page(s.projections.list(book,after,limit+1),limit)
     }
     suspend fun annotation(id:String):AnnotationProjection? = request {it.projections.read(id)}
+    suspend fun transcription(book:String,annotation:String):ReaderTranscription=request {s ->
+        check(s.books.open(book)?.deleted==false && s.projections.book(annotation)==book)
+        s.transcriptions.read(annotation)
+    }
+    suspend fun correctTranscription(command:String,book:String,annotation:String,hash:String,revision:String,text:String?)=request {s ->
+        check(documentEdit==null && s.books.open(book)?.deleted==false && s.projections.book(annotation)==book)
+        s.transcriptions.save(command,annotation,hash,revision,text)
+    }
+    suspend fun deleteAnnotation(command:String,book:String,annotation:String)=request {s -> editGate.withLock {
+        check(documentEdit==null && s.books.open(book)?.deleted==false && s.projections.book(annotation)==book)
+        s.setDeleted(command,LifecycleTarget.ANNOTATION,annotation,true)
+    }}
     suspend fun browseAnnotations(book:String,after:String="",query:String="",kind:String="all",scope:String="all",limit:Int=8):JsonObject =
         request {ReaderAnnotationBrowser.page(it,book,after,query,kind,scope,limit)}
     /** Book-scoped read for a renderer lease. A foreign annotation ID grants no access. */
@@ -226,12 +244,13 @@ internal class ReaderLibraryAccess(
         require(command.matches(Regex("[a-zA-Z0-9-]{1,80}")))
         require(height in 0..10_000_000 && (existing!=null || height<=60000))
         val json=Json.parseToJsonElement(anchor.raw).jsonObject
-        require(json["version"]?.jsonPrimitive?.intOrNull==1)
+        val sticky=ReaderAnchors.sticky(json)
+        require(ReaderAnchors.supported(json) && (!sticky || height>0 && existing==null))
         val start=json["start"]?.jsonPrimitive?.longOrNull ?: -1
-        require(start>=0 && (json["end"]?.jsonPrimitive?.longOrNull ?: -1)>start)
+        require(start>=0 && (json["end"]?.jsonPrimitive?.longOrNull ?: -1)>=start && (sticky || json.getValue("end").jsonPrimitive.long>start))
         require((json["section"]?.jsonPrimitive?.longOrNull ?: -1)>=0)
         for(key in listOf("quote","prefix","suffix")) require(json[key]?.jsonPrimitive?.isString==true)
-        require(json.getValue("quote").jsonPrimitive.content.isNotEmpty() && anchor.raw.length<=16000)
+        require((sticky || json.getValue("quote").jsonPrimitive.content.isNotEmpty()) && anchor.raw.length<=16000)
         check(s.books.open(book)?.deleted==false) {"Book unavailable"}
         val annotation=existing ?: "selection-$command"
         val session="selection-session-$command"
@@ -324,6 +343,7 @@ internal class ReaderLibraryAccess(
                 val extension=when(snapshot.book.mediaType) {
                     "application/epub+zip" -> ".epub"
                     "application/x-mobipocket-ebook" -> ".mobi"
+                    "application/pdf" -> ".pdf"
                     else -> error("Unsupported reader format")
                 }
                 val file=File.createTempFile("forestread-open-",extension,cacheDirectory)

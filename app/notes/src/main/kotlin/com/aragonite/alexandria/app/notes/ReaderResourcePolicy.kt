@@ -7,7 +7,7 @@ internal object ReaderResourcePolicy {
     const val ORIGIN="https://appassets.androidplatform.net"
     const val ENTRY="$ORIGIN/assets/readerlab/shared-reader.html"
     private val files=setOf("shared-reader.html","shared-reader.js","shared-annotations.js","shared-annotation-browser.js","shared-selection.js","selection-ui.js","selection-handles.css","icons.js","reader.js","anchors.js","image-zoom.js",
-        "book-images.js","book-runtime.js","decompression.js","popups.js","penu.js","shared-tools.js","screen-pagination.js","menu-tokens.css","lab.css","reader-locale.js","reader-strings.js")+
+        "book-images.js","book-runtime.js","decompression.js","popups.js","menu-scroll.js","transcription-editor.js","sticky-anchors.js","sticky-overlay.js","shared-stickies.js","pdf-reader.js","pdf-controls.js","penu.js","shared-tools.js","screen-pagination.js","menu-tokens.css","lab.css","reader-locale.js","reader-strings.js")+
         setOf("vendor/fflate.js")+setOf("view.js","paginator.js","epub.js","epubcfi.js","mobi.js","progress.js",
             "overlayer.js","text-walker.js","uri-template.js","vendor/zip.js","vendor/fflate.js").map {"vendor/foliate/$it"}
     fun path(url:String,method:String="GET",mainFrame:Boolean=false):String? {
@@ -16,6 +16,9 @@ internal object ReaderResourcePolicy {
             uri.rawQuery!=null || uri.rawFragment!=null || (mainFrame && url!=ENTRY)) return null
         val path=uri.rawPath ?: return null
         if(path.removePrefix("/assets/readerlab/") in files && path.startsWith("/assets/readerlab/")) return path
+        // Packaged PDF data only. Never accept directories, queries, escapes or a
+        // URL/path chosen by the document as filesystem authority.
+        if(Regex("/assets/readerlab/vendor/pdfjs/(pdf(\\.worker)?\\.mjs|cmaps/[A-Za-z0-9_.-]+\\.bcmap|standard_fonts/[A-Za-z0-9_.-]+\\.(pfb|ttf)|wasm/(openjpeg|jbig2|qcms_bg)\\.wasm|wasm/(openjpeg|jbig2)_nowasm_fallback\\.js)").matches(path))return path
         if(Regex("/book/[0-9a-f-]{36}").matches(path) && !mainFrame) return path
         return null
     }

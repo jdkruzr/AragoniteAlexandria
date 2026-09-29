@@ -9,6 +9,7 @@ import com.aragonite.alexandria.core.reader.VersionedJson
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.selects.select
 import kotlinx.serialization.json.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,7 +27,8 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     private val rendered:(String)->Unit={},private val inkBackend:com.aragonite.alexandria.core.ink.InkBackend?=null,
     private val openLibrary:(()->Unit)?=null,private val openSettings:(()->Unit)?=null,
     private val retryRenderer:((ReaderHostView)->Unit)?=null,
-    private val startupBook:suspend ()->String?={null}):FrameLayout(context) {
+    private val startupBook:suspend ()->String?={null},
+    private val revealReaderPrompt:()->Unit={}):FrameLayout(context) {
     val web=WebView(context)
     // TouchHelper is bound to a SurfaceView identity. Reuse that same capture surface when
     // moving between annotation slices; only its parent/rectangle and StrokeSink change.
@@ -52,6 +54,8 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     private var retryButton:android.widget.Button?=null
     private var refreshGeneration=0L
     private var libraryNavigation:CompletableDeferred<Boolean>?=null
+    private var libraryPrompt:CompletableDeferred<Unit>?=null
+    private var readerPromptShowing=false
     private val worker=scope.launch {
         for(message in messages) {
             var id=""
@@ -60,8 +64,15 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 require(id.matches(Regex("[0-9]{1,12}")))
                 JSONObject().put("id",id).put("result",handle(request))
             } catch(e:CancellationException) {throw e}
-            catch(e:Exception) {JSONObject().put("id",id).put("error",if(e is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException) e.message else context.getString(R.string.reader_action_failed))
-                .put("code",if(e is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException) "anchor_changed" else JSONObject.NULL)}
+            catch(e:Exception) {JSONObject().put("id",id).put("error",when(e) {
+                is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException -> e.message
+                is com.aragonite.alexandria.core.reader.ReaderTranscriptionChangedException -> context.getString(R.string.reader_transcription_changed)
+                else -> context.getString(R.string.reader_action_failed)
+            }).put("code",when(e) {
+                is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException -> "anchor_changed"
+                is com.aragonite.alexandria.core.reader.ReaderTranscriptionChangedException -> "transcription_changed"
+                else -> JSONObject.NULL
+            })}
             withContext(Dispatchers.Main) {if(!disposed) runCatching {message.reply.postMessage(response.toString())}}
         }
     }
@@ -87,10 +98,28 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
             }
             override fun shouldInterceptRequest(view:WebView?,request:WebResourceRequest):WebResourceResponse {
                 val path=ReaderResourcePolicy.path(request.url.toString(),request.method,request.isForMainFrame) ?: return refused()
-                if(path.startsWith("/assets/")) return loader.shouldInterceptRequest(request.url) ?: refused()
+                if(path.startsWith("/assets/")) return loader.shouldInterceptRequest(request.url)?.also {
+                    // Android 11's MIME table predates module JS and some WASM types.
+                    if(path.endsWith(".mjs"))it.mimeType="text/javascript"
+                    if(path.endsWith(".wasm"))it.mimeType="application/wasm"
+                } ?: refused()
                 val book=books[path.removePrefix("/book/")] ?: return refused()
-                return runCatching {WebResourceResponse(book.snapshot.book.mediaType,null,200,"OK",
-                    mapOf("Cache-Control" to "no-store","X-Content-Type-Options" to "nosniff"),book.file.inputStream())}.getOrElse {refused()}
+                return runCatching {
+                    val size=book.snapshot.book.byteLength
+                    val header=request.requestHeaders.entries.firstOrNull {it.key.equals("Range",true)}?.value
+                    val range=header?.let {ReaderBookRange.parse(it,size)}
+                    if(header!=null && range==null)return@runCatching WebResourceResponse("text/plain",null,416,"Range Not Satisfiable",mapOf("Content-Range" to "bytes */$size"),ByteArrayInputStream(byteArrayOf()))
+                    val headers=mutableMapOf("Cache-Control" to "no-store","X-Content-Type-Options" to "nosniff","Accept-Ranges" to "bytes")
+                    if(range!=null)headers["Content-Range"]="bytes ${range.start}-${range.end}/$size"
+                    val stream=book.file.inputStream()
+                    try {
+                        // WebView's stream loader validates Range against available(),
+                        // skips to its start, and supplies Content-Length itself. Give it
+                        // the file at zero; cap the absolute end, not the range length.
+                        // Pre-seeking here makes every nonzero request seek twice.
+                        WebResourceResponse(book.snapshot.book.mediaType,null,if(range==null)200 else 206,if(range==null)"OK" else "Partial Content",headers,ReaderRangeStream(stream,range?.let {it.end+1} ?: size))
+                    } catch(e:Throwable) {stream.close();throw e}
+                }.getOrElse {refused()}
             }
             override fun shouldOverrideUrlLoading(view:WebView?,request:WebResourceRequest)=
                 request.isForMainFrame || !request.url.toString().startsWith("blob:${ReaderResourcePolicy.ORIGIN}/")
@@ -99,7 +128,8 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
             WebViewCompat.addWebMessageListener(web,"ForestRead",setOf(ReaderResourcePolicy.ORIGIN)) {_,message,origin,main,reply ->
                 if(disposed || !ReaderResourcePolicy.bridge(origin.toString(),main,web.url)) return@addWebMessageListener
                 val data=message.data ?: return@addWebMessageListener
-                if(data.length<=32768) messages.trySend(Message(data,reply))
+                // Corrections may contain 65,536 UTF-16 units, escaped in JSON.
+                if(data.length<=512*1024) messages.trySend(Message(data,reply))
             }
             web.loadUrl(ReaderResourcePolicy.ENTRY)
         } else web.loadData(context.getString(R.string.reader_secure_messaging_required),"text/plain","utf-8")
@@ -124,6 +154,14 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 check(!editing);withContext(Dispatchers.Main) {if(!disposed) openLibrary?.invoke()};JSONObject.NULL
             }
             "libraryOpened" -> {withContext(Dispatchers.Main) {libraryNavigation?.complete(request.optBoolean("ok"))};JSONObject.NULL}
+            "readerPrompt" -> {
+                check(!editing)
+                withContext(Dispatchers.Main) {
+                    readerPromptShowing=request.optBoolean("active")
+                    if(readerPromptShowing) {libraryPrompt?.complete(Unit);revealReaderPrompt()}
+                }
+                JSONObject.NULL
+            }
             "recognitionState" -> {
                 checkNotNull(books[request.getString("token")])
                 library.recognitionStatus()?.value?.let(::recognitionJson) ?: JSONObject.NULL
@@ -231,7 +269,10 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 val token=request.getString("token");check(token==editingToken)
                 val pen=request.getString("pen");com.aragonite.alexandria.core.ink.BrushKind.valueOf(pen)
                 val width=request.getInt("width");require(width in 7..250)
-                val tools=ReaderEditorTools(pen,width,request.getBoolean("erasing"))
+                val taperStart=request.optInt("taperStart",library.editorTools.taperStart)
+                val taperEnd=request.optInt("taperEnd",library.editorTools.taperEnd)
+                require(taperStart in 0..3 && taperEnd in 0..3)
+                val tools=ReaderEditorTools(pen,width,request.getBoolean("erasing"),taperStart,taperEnd)
                 withContext(Dispatchers.Main) {
                     val view=checkNotNull(documentInk)
                     if(!view.setTools(tools)) afterEditorFrame(view) {it.closeMenu()}
@@ -243,6 +284,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 checkNotNull(books[request.getString("token")])
                 val tools=library.editorTools
                 JSONObject().put("pen",tools.pen).put("width",tools.width).put("erasing",tools.erasing)
+                    .put("taperStart",tools.taperStart).put("taperEnd",tools.taperEnd)
                     .put("widths",JSONObject(library.editorWidths.toMap()))
             }
             "editMenuPrepare" -> {
@@ -313,6 +355,27 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 JSONObject(library.browseAnnotations(book,request.optString("after"),request.optString("query"),
                     request.optString("kind","all"),request.optString("scope","all")).toString())
             }
+            "transcription" -> {
+                check(!editing)
+                val book=checkNotNull(books[request.getString("token")]).snapshot.book.id
+                val value=library.transcription(book,request.getString("annotation"))
+                JSONObject().put("text",value.text).put("inputHash",value.inputHash).put("corrected",value.corrected)
+                    .put("needsReview",value.needsReview).put("revision",value.correctionRevision)
+            }
+            "correctTranscription" -> {
+                check(!editing)
+                require(request.has("text"))
+                val book=checkNotNull(books[request.getString("token")]).snapshot.book.id
+                library.correctTranscription(request.getString("command"),book,request.getString("annotation"),
+                    request.getString("inputHash"),request.getString("revision"),if(request.isNull("text")) null else request.getString("text"))
+                JSONObject.NULL
+            }
+            "deleteAnnotation" -> {
+                check(!editing)
+                val book=checkNotNull(books[request.getString("token")]).snapshot.book.id
+                library.deleteAnnotation(request.getString("command"),book,request.getString("annotation"))
+                JSONObject.NULL
+            }
             "annotations" -> {
                 val book=checkNotNull(books[request.getString("token")]).snapshot.book.id
                 val page=library.annotations(book,request.optString("after"),limit=8)
@@ -380,14 +443,25 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
         if(covered) recoveryRefresh.cancel() else refreshRecovery()
     }
     fun libraryClosed() {coverLibrary(false);if(!disposed) web.evaluateJavascript("window.forestReadLibraryClosed?.()",null)}
+    fun cancelReaderPrompt():Boolean {
+        if(!readerPromptShowing || disposed)return false
+        web.evaluateJavascript("window.forestReadCancelPrompt?.()",null)
+        return true
+    }
     suspend fun openFromLibrary(book:String,annotations:Boolean):Boolean {
         if(disposed) return false
         check(!editing && libraryNavigation==null)
         val ready=CompletableDeferred<Boolean>();libraryNavigation=ready
+        val prompt=CompletableDeferred<Unit>();libraryPrompt=prompt
         return try {
             web.evaluateJavascript("window.forestReadLibraryOpen?.(${JSONObject.quote(book)},$annotations)",null)
-            withTimeout(60_000) {ready.await()}
-        } finally {libraryNavigation=null}
+            // Renderer startup is bounded; time spent entering a password is not.
+            val result=withTimeout(60_000) {select<Boolean?> {
+                ready.onAwait {it}
+                prompt.onAwait {null}
+            }}
+            result ?: ready.await()
+        } finally {libraryNavigation=null;libraryPrompt=null}
     }
     fun resume() {resumed=true;if(editorFrameReady) documentInk?.resume();refreshRecovery();if(!editing)web.evaluateJavascript("window.forestReadSettingsReturned?.()",null)}
     fun pause() {resumed=false;refreshGeneration++;documentRefresh.cancel();recoveryRefresh.cancel();documentInk?.pause()}

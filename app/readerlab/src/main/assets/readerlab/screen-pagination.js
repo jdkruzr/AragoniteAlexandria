@@ -53,6 +53,9 @@ export function setupScreenPagination(reader,{changed,blocked=()=>false}) {
     finally {measurement.dispose();host.remove();if(job===measurement)job=null;}
   }
   function update() {
+    if(reader.pdf) {
+      generation++;clearTimeout(timer);key=null;counts=Array(reader.pdf.pages).fill(1);state='ready';publish();return;
+    }
     const next=fingerprint();
     if(next!==key) {
       key=next;counts=null;generation++;clearTimeout(timer);

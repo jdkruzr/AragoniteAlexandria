@@ -115,6 +115,19 @@ class ReaderContractTest {
             val value = base.getValue("reader_annotation_value")
             val position = base.getValue("reader_position")
             val recognition = base.getValue("reader_recognition")
+            wireCase("PDF book",change(base.getValue("reader_book"),"media_type",JsonPrimitive("application/pdf")),true)
+            val sticky="""{"version":2,"presentation":"sticky","section":3,"start":0,"end":0,"quote":"","prefix":"","suffix":"","target":{"type":"page","x":250000,"y":750000}}"""
+            wireCase("page sticky",change(annotation,"initial_anchor_json",JsonPrimitive(sticky)),true)
+            wireCase("sticky out of page",change(annotation,"initial_anchor_json",JsonPrimitive(sticky.replace("250000","1000001"))),false)
+            wireCase("unknown sticky target",change(annotation,"initial_anchor_json",JsonPrimitive(sticky.replace("\"page\"","\"pancake\""))),false)
+            val correctionProducer="correction:${recognition.siteId}"
+            val correction=recognition.copy(pk=compositeId("n",correctionProducer),cols=JsonObject(recognition.cols+mapOf(
+                "producer_id" to JsonPrimitive(correctionProducer),"engine" to JsonPrimitive(ReaderTranscriptions.ENGINE),
+                "model" to JsonNull,"language" to JsonNull)))
+            wireCase("human correction",correction,true)
+            wireCase("correction engine spoof",change(correction,"engine",JsonPrimitive("mlkit")),false)
+            wireCase("correction UTF16 maximum",change(correction,"text",JsonPrimitive("📚".repeat(32768))),true)
+            wireCase("correction UTF16 overflow",change(correction,"text",JsonPrimitive("📚".repeat(32769))),false)
             val domainCases = mutableListOf<JsonElement>()
             fun domain(name: String, op: Op, state: String, reason: String? = null, existing: List<Op> = emptyList(), unversioned: Set<TablePK> = emptySet()) {
                 val rows = existing.associate { old -> old.key to ReaderValidation.decode(old).let { if (old.key in unversioned) it.copy(version = null) else it } }
@@ -147,6 +160,8 @@ class ReaderContractTest {
             domain("erase accepted", claim, "applied", existing = listOf(session, ink))
             domain("position spoof", position.copy(siteId = Library.B), "quarantined", "Position owner mismatch")
             domain("client recognition accepted", recognition, "applied")
+            domain("human correction accepted", correction, "applied")
+            domain("human correction spoof", correction.copy(siteId=Library.B), "quarantined", "Producer is not this client; authenticated server-producer binding is not activated")
             domain("recognition spoof", recognition.copy(siteId = Library.B), "quarantined", "Producer is not this client; authenticated server-producer binding is not activated")
             val producer = "server:ocr"
             domain("server recognition gated", change(recognition.copy(pk = compositeId("n", producer)), "producer_id", JsonPrimitive(producer)), "quarantined", "Producer is not this client; authenticated server-producer binding is not activated")

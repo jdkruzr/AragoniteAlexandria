@@ -104,7 +104,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 settings.lastReaderBook.takeIf {settings.alexandriaStartView=="LAST_BOOK" && it.isNotBlank() &&
                     runCatching {library.bookAvailable(it)}.getOrDefault(false)}
             }
-        })
+        },revealReaderPrompt={closeLibrary()})
 
     private fun retryReader(failed:ReaderHostView) {
         if(host!==failed || retryingRenderer || leavingForSetup) return
@@ -140,9 +140,12 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 try {
                     if(host?.openFromLibrary(book,annotations)==true) closeLibrary()
                     else if(host?.rendererUnavailable==true) closeLibrary()
-                    else android.widget.Toast.makeText(this@ReaderHostQualificationActivity,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()
+                    else {
+                        showLibrary()
+                        android.widget.Toast.makeText(this@ReaderHostQualificationActivity,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()
+                    }
                 } catch(e:CancellationException) {throw e}
-                catch(_:Exception) {android.widget.Toast.makeText(this@ReaderHostQualificationActivity,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()}
+                catch(_:Exception) {showLibrary();android.widget.Toast.makeText(this@ReaderHostQualificationActivity,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()}
             }},{pickBook()},{closeLibrary()},onBookChanged={book,deleted,title ->
                 if(ReaderHostQualificationSession.rendered==book) {
                     if(deleted) recreate() // Dispose the now-trashed render lease; return to the same shelf.
@@ -238,9 +241,14 @@ class ReaderHostQualificationActivity:ComponentActivity() {
         ui.launch {
             try {
                 val cache=withContext(Dispatchers.IO) {applicationContext.cacheDir}
+                val displayName=withContext(Dispatchers.IO) {runCatching {
+                    contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
+                        if(it.moveToFirst())it.getString(0) else null
+                    }
+                }.getOrNull()}
                 checkNotNull(store).readerLibraryForQualification(cache).importBook(UUID.randomUUID().toString(),{
                     checkNotNull(contentResolver.openInputStream(uri))
-                })
+                },displayName=displayName)
                 host?.imported()
                 libraryView?.changed()
             } catch(e:CancellationException) {throw e}
@@ -303,6 +311,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
     override fun onPause() {resumed=false;restoreWatcher?.pause();libraryRefresh.cancel();libraryView?.remember();host?.pause();if(!openingSettings) store?.pauseReaderWork();super.onPause()}
     @Deprecated("Qualification guards the active document edit")
     override fun onBackPressed() {
+        if(host?.cancelReaderPrompt()==true)return
         if(libraryView?.visibility==android.view.View.VISIBLE) {moveTaskToBack(true);return}
         if(host?.editing==true) {android.widget.Toast.makeText(this,"Finish Or Cancel Writing First",android.widget.Toast.LENGTH_SHORT).show();return}
         if(sharedLibraryEnabled) showLibrary() else super.onBackPressed()

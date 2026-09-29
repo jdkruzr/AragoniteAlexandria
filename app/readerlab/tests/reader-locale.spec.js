@@ -2,12 +2,23 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { parseReaderResources, resourceFile } from '../scripts/reader-resources.mjs';
 
+test('reader prose uses sentence case while titles and actions retain Title Case', async () => {
+  const {strings}=parseReaderResources(await readFile(resourceFile,'utf8'));
+  expect(strings).toMatchObject({
+    reader_pdf_password:'PDF Password',reader_unlock_pdf:'Unlock PDF',
+    reader_pdf_enter_password:'Enter the password to open this PDF.',
+    reader_pdf_wrong_password:'Incorrect password. Try again.',
+    reader_transcription_correction_hint:'Your correction takes precedence over automatic recognition.',
+    reader_writing_saved:'Writing saved',reader_apply_reading_settings:'Apply Reading Settings',
+  });
+});
+
 test('Android resources generate the entire fallback catalog and reject unsupported markup', async () => {
   const catalog = parseReaderResources(await readFile(resourceFile, 'utf8'));
   const generated = JSON.parse(await readFile(new URL('../build/generated/readerAssets/readerlab/reader-strings.json', import.meta.url), 'utf8'));
   expect(generated).toEqual(catalog);
   expect(Object.keys(catalog.strings).length).toBeGreaterThan(150);
-  expect(catalog.plurals.reader_search_results.one).toBe('%1$s Result');
+  expect(catalog.plurals.reader_search_results.one).toBe('%1$s result');
   const root=new URL('../src/main/assets/readerlab/',import.meta.url);
   const html=await readFile(new URL('shared-reader.html',root),'utf8');
   for(const match of html.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g))expect(catalog.strings,match[1]).toHaveProperty(match[1]);
@@ -35,7 +46,7 @@ test('formatting uses locale numbers and plurals without interpreting user conte
     output.categories=[0,1,2,3,11,100].map(n=>plural('reader_search_results',n).split(' ')[0]);
     return output;
   });
-  expect(result).toMatchObject({singular:'1 Result',multiple:'2 Results',number:'1.234,5',children:0,categories:['zero','one','two','few','many','other']});
+  expect(result).toMatchObject({singular:'1 result',multiple:'2 results',number:'1.234,5',children:0,categories:['zero','one','two','few','many','other']});
   expect(result.formatted).toBe('<script>window.leaked=true</script> %2$s & "quote" · Ausstehend');
   expect(result.label).toBe('<img src=x onerror=alert(1)>');
 });

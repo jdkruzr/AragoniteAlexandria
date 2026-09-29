@@ -28,7 +28,7 @@ internal object ReaderDomainRules {
         if (old != null && immutable.any { !same(old.columns[it], r.columns[it]) }) return invalid("Immutable identity conflict")
         val author = r.version!!.siteId
         if (table == "reader_position" && r.text("site_id") != author) return invalid("Position owner mismatch")
-        if (table == "reader_recognition" && r.text("producer_id") != "client:$author")
+        if (table == "reader_recognition" && r.text("producer_id") !in setOf("client:$author","correction:$author"))
             return invalid("Producer is not this client; authenticated server-producer binding is not activated")
         if (table == "reader_edit_session") {
             if (r.text("kind") == "interactive" && r.columns["owner_site"] != author) return invalid("Session owner mismatch")

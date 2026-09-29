@@ -21,10 +21,14 @@ async function ready(page,nativeLibrary=false) {
       if (r.action === 'annotations') result = { annotations: [annotation], next: null };
       if (r.action === 'browseAnnotations') {
         const start = Number(r.after || 0), total = window.many ? 70 : 1;
-        const entries = Array.from({ length: Math.min(8, total-start) }, (_,i) => ({ annotation: { ...annotation, id: window.many ? `note-${start+i}` : 'note' }, recognized: r.query || 'Electric Marmalade', recognitionAvailable: true }));
+        const entries = Array.from({ length: Math.min(8, total-start) }, (_,i) => ({ annotation: { ...annotation, height:window.withInk?1000:0, id: window.many ? `note-${start+i}` : 'note' }, recognized: r.query || 'Electric Marmalade', recognitionAvailable: true }));
         result = { entries: r.query === 'absent' ? [] : entries, scanned: entries.length + (window.unavailable ? 1 : 0), unavailable: window.unavailable ? 1 : 0,
           next: start+8 < total ? String(start+8).padStart(4,'0') : null };
         if (window.invalid) { window.invalid = false; result.next = r.after; }
+      }
+      if (r.action === 'transcription') result = { text:'Electric Marmalade', inputHash:'ink-hash', revision:'correction-revision', corrected:true, needsReview:true };
+      if (r.action === 'correctTranscription' && window.correctionError) {
+        queueMicrotask(()=>ForestRead.onmessage({data:JSON.stringify({id:r.id,error:'Ink changed',code:'transcription_changed'})})); return;
       }
       const reply = () => ForestRead.onmessage({ data: JSON.stringify({ id: r.id, result }) });
       if (r.action === 'browseAnnotations' && r.query === 'slow') delayed.push(reply); else queueMicrotask(reply);
@@ -39,8 +43,32 @@ async function ready(page,nativeLibrary=false) {
 }
 async function browse(page) {
   await page.locator('#library').click(); await page.locator('#browseAnnotations').click();
-  await expect(page.locator('#annotationCount')).toContainText('Result');
+  await expect(page.locator('#annotationCount')).toContainText('result');
 }
+
+test('transcription editor saves separately, preserves conflicts and resets explicitly', async ({page}) => {
+  await ready(page); await page.evaluate(()=>window.withInk=true); await browse(page);
+  const bounds=await page.locator('#reader').boundingBox();
+  await page.getByRole('button',{name:'Edit Transcription',exact:true}).click();
+  await expect(page.locator('#transcriptionEditor')).toBeVisible();
+  await expect(page.locator('#transcriptionEditor')).toContainText('Ink has changed');
+  await page.locator('#transcriptionText').fill('Human Marmalade');
+  await page.getByRole('button',{name:'Save Transcription',exact:true}).click();
+  await expect(page.locator('#transcriptionEditor')).toBeHidden();
+  expect(await page.evaluate(()=>calls.find(c=>c.action==='correctTranscription'))).toMatchObject({annotation:'note',token:'lease',inputHash:'ink-hash',revision:'correction-revision',text:'Human Marmalade'});
+  expect(await page.locator('#reader').boundingBox()).toEqual(bounds);
+  await browse(page); await page.getByRole('button',{name:'Edit Transcription',exact:true}).click();
+  await page.getByRole('button',{name:'Use Machine Transcription',exact:true}).click();
+  await expect(page.locator('#transcriptionEditor')).toBeHidden();
+  expect(await page.evaluate(()=>calls.filter(c=>c.action==='correctTranscription').at(-1).text)).toBeNull();
+  await browse(page); await page.getByRole('button',{name:'Edit Transcription',exact:true}).click();
+  await page.locator('#transcriptionText').fill('Keep my draft');
+  await page.evaluate(()=>window.correctionError=true);
+  await page.getByRole('button',{name:'Save Transcription',exact:true}).click();
+  await expect(page.locator('#transcriptionEditor')).toContainText('Ink changed');
+  await expect(page.locator('#transcriptionText')).toHaveValue('Keep my draft');
+  await expect(page.getByRole('button',{name:'Save Transcription',exact:true})).toBeDisabled();
+});
 
 test('shared annotation cards overlay, search through the owner and navigate without editing', async ({ page }) => {
   await ready(page); const bounds = await page.locator('#reader').boundingBox();
@@ -55,7 +83,7 @@ test('shared annotation cards overlay, search through the owner and navigate wit
   const flashes = await page.evaluate(() => calls.filter(c => c.action === 'refresh').length);
   await page.locator('.annotationJump').click();
   await expect(page.locator('#annotationBrowser')).toBeHidden();
-  await expect(page.locator('#status')).toContainText('Tap The Highlight');
+  await expect(page.locator('#status')).toContainText('tap the highlight');
   expect(await page.evaluate(() => forestReadState().editing)).toBeNull();
   expect(await page.evaluate(() => calls.some(c => ['editBegin','selectionCommit','adjustHighlight'].includes(c.action)))).toBe(false);
   expect(await page.evaluate(() => calls.filter(c => c.action === 'refresh').length)).toBe(flashes+1);
@@ -75,15 +103,15 @@ test('paged search ignores superseded and closed replies, and reports incomplete
   await page.locator('#closeChapters').click(); await page.evaluate(() => delayed.shift()());
   await expect(page.locator('#annotationBrowser')).toBeHidden();
   await page.evaluate(() => window.unavailable = true); await browse(page);
-  await expect(page.locator('#annotationCount')).toContainText('1 Could Not Be Searched');
+  await expect(page.locator('#annotationCount')).toContainText('1 could not be searched');
   await page.locator('#annotationSearch').fill('absent');
-  await expect(page.locator('.listEmpty')).toContainText('Search Is Incomplete');
+  await expect(page.locator('.listEmpty')).toContainText('search is incomplete');
 });
 
 test('bad cursors are retryable and compact annotation controls fit a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 480 }); await ready(page);
   await page.evaluate(() => window.invalid = true); await browse(page);
-  await expect(page.locator('#annotationCount')).toContainText('Invalid Page');
+  await expect(page.locator('#annotationCount')).toContainText('invalid page');
   await page.getByRole('button', { name: 'Retry Search', exact: true }).click();
   await expect(page.locator('.annotationEntry')).toHaveCount(1);
   await expect(page.locator('#closeChapters')).toBeInViewport();
@@ -186,4 +214,35 @@ test('navigation tabs and annotation controls fit a Palma-sized CSS viewport', a
   await page.screenshot({path:'/home/jtd/.cache/alexandria-navigation-tabs-compact.png'});
   await page.keyboard.press('Escape');await expect(page.locator('#chapters')).toBeHidden();
   await expect(page.locator('#contents')).toBeFocused();
+});
+
+test('Navigation scroll arrows follow the active tab and updated results', async ({page}) => {
+  await page.setViewportSize({width:360,height:640});await ready(page,true);
+  await page.locator('#contents').click();
+  const popup=page.locator('#chapters');
+  const up=popup.getByRole('button',{name:'Scroll Menu Up'});
+  const down=popup.getByRole('button',{name:'Scroll Menu Down'});
+  await expect(down).toBeHidden();
+  await page.locator('#chapterRows').evaluate(el=>{
+    for(let i=0;i<30;i++)el.append(el.firstElementChild.cloneNode(true));
+  });
+  await expect(down).toBeVisible();await expect(up).toBeHidden();
+  const heading=await page.locator('.navigationHeading').boundingBox();
+  await down.click();await expect(up).toBeVisible();
+  expect(await page.locator('#contentsPanel').evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  expect(await page.locator('.navigationHeading').boundingBox()).toEqual(heading);
+  await page.locator('#contentsPanel').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await expect(down).toBeHidden();
+  await page.locator('#annotationsTab').click();
+  await expect(page.locator('.annotationText')).toHaveText('Electric Marmalade');
+  await page.locator('#annotationRows').evaluate(el=>{
+    for(let i=0;i<20;i++)el.append(el.firstElementChild.cloneNode(true));
+  });
+  await expect(down).toBeVisible();
+  await down.click();await expect(up).toBeVisible();
+  expect(await page.locator('#annotationBrowser').evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  await page.locator('#annotationSearch').fill('needle');
+  await expect(page.locator('.annotationText')).toHaveCount(1);
+  await expect(page.locator('.annotationText')).toHaveText('needle');
+  await expect(up).toBeHidden();await expect(down).toBeHidden();
 });

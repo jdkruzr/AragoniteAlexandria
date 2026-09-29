@@ -26,6 +26,76 @@ class ReaderHttpInteropTest {
     @get:Rule val temp = TemporaryFolder()
     private val schema = Registry(ForestNoteRegistry.registry.tables + ReaderSchema.registry.tables).schemaHash()
 
+    @Test(timeout = 120_000) fun pdfStickyAssetsCorrectionsAndPositionSurviveHttpAndServerRestart() = runBlocking<Unit> {
+        val executable = binary()
+        val serverFile = File(temp.root, "pdf-server.db")
+        val aFile = File(temp.root, "pdf-a.db"); val bFile = File(temp.root, "pdf-b.db")
+        // Import/transport fixture, not a PDF rendering fixture. Span multiple asset chunks.
+        val bytes = ("%PDF-1.7\n%" + "x".repeat(600_000) + "\nstartxref\n9\n%%EOF\n").toByteArray()
+        val anchor = VersionedJson("""{"version":2,"presentation":"sticky","section":3,"start":0,"end":0,"quote":"","prefix":"","suffix":"","target":{"type":"page","x":250000,"y":750000}}""")
+        val position = VersionedJson("""{"version":1,"section":3,"offset":0}""")
+        lateinit var book: BookRecord
+        lateinit var hash: String
+        suspend fun transfer(from: AssetAccess, to: AssetAccess) {
+            val job = AssetTransfer(from, to, book.id)
+            var steps = 0
+            do { check(++steps < 20); val progress = job.step() } while (!progress.ready)
+        }
+        fun assets(server: Server) = io.rhizome.http.HttpAssetTransport(server.url + "/sync/assets/v1",
+            "Basic " + Base64.getEncoder().encodeToString("reader-a:readerlab".toByteArray()))
+        Library(aFile).use { a -> Library(bFile, Library.B).use { b ->
+            a.enable(); b.enable()
+            book = a.s.imports.importBook("pdf-import", temp.root, { bytes.inputStream() })
+            a.s.edits.createAnnotation("create", "n", book.id, "ink-session", anchor, 10000, 60000)
+            a.s.edits.appendStroke("ink", "ink-session", sampleInk("pdf-ink"))
+            a.s.edits.finish("finish", "ink-session")
+            hash = a.s.projections.read("n")!!.inputHash!!
+            a.s.state.publishRecognitionIfCurrent("machine", "n", hash, "mlkit", null, "en", "marmelade")
+            a.s.transcriptions.save("correct", "n", hash, "", "marmalade")
+            a.s.state.savePosition("position", book.id, position)
+            Server(executable, serverFile, assets = true).use { server ->
+                exchange(server, a); transfer(a.s.assets, assets(server))
+                exchange(server, b); drain(b); transfer(assets(server), b.s.assets)
+                assertEquals("application/pdf", b.s.books.open(book.id)!!.book.mediaType)
+                val output = java.io.ByteArrayOutputStream()
+                b.s.books.streamOriginal(book.id, output); assertContentEquals(bytes, output.toByteArray())
+                assertEquals(anchor, b.s.projections.read("n")!!.anchor)
+                assertEquals(60000L, b.s.projections.read("n")!!.effectiveHeight)
+                assertEquals(hash, b.s.projections.read("n")!!.inputHash)
+                assertEquals(position, b.s.state.resumePosition(book.id))
+                assertEquals(a.s.transcriptions.read("n"), b.s.transcriptions.read("n"))
+                // The one author can make different offline corrections on two devices.
+                val revision = a.s.transcriptions.read("n").correctionRevision
+                a.s.transcriptions.save("offline-a", "n", hash, revision, "orange marmalade")
+                b.s.transcriptions.save("offline-b", "n", hash, revision, "lemon marmalade")
+                exchange(server, a); exchange(server, b); exchange(server, a); drain(a); drain(b)
+                assertEquals(a.s.transcriptions.read("n"), b.s.transcriptions.read("n"))
+                assertEquals(3, a.onWriter { a.db.query("SELECT id FROM reader_recognition") { it.getString("id") }.size })
+            }
+        } }
+        // Reopen all three databases; no in-memory state is needed for reset/recognition.
+        Server(executable, serverFile, assets = true).use { server ->
+            Library(aFile).use { a -> Library(bFile, Library.B).use { b ->
+                val previous = b.s.transcriptions.read("n")
+                assertTrue(previous.corrected)
+                b.s.edits.beginSession("more", "more-session", "n")
+                b.s.edits.appendStroke("more-ink", "more-session", sampleInk("pdf-more", 1500))
+                b.s.edits.finish("more-finish", "more-session")
+                val changed = b.s.transcriptions.read("n")
+                assertTrue(changed.needsReview); assertNotEquals(hash, changed.inputHash)
+                b.s.state.publishRecognitionIfCurrent("new-machine", "n", changed.inputHash, "mlkit", null, "en", "fresh marmalade")
+                b.s.transcriptions.save("reset", "n", changed.inputHash, changed.correctionRevision, null)
+                exchange(server, b); exchange(server, a); drain(a)
+                assertEquals(b.s.transcriptions.read("n"), a.s.transcriptions.read("n"))
+                assertEquals("fresh marmalade", a.s.transcriptions.read("n").text)
+                assertFalse(a.s.transcriptions.read("n").corrected)
+                assertEquals(anchor, a.s.projections.read("n")!!.anchor)
+                assertEquals(position, a.s.state.resumePosition(book.id))
+                assertTrue(a.ops().isEmpty()); assertTrue(b.ops().isEmpty())
+            } }
+        }
+    }
+
     @Test(timeout = 120_000) fun actualV4HashPullThenSqlDelightUpgradeRepairsEqualVersionGeometryAndBrushes() = runBlocking<Unit> {
         val added=mapOf("notebook" to setOf("page_width","page_height"),
             "stroke" to setOf("brush_kind","brush_version","brush_seed","point_dynamics"))

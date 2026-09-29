@@ -6,11 +6,13 @@ import { installImageLongPress } from './image-zoom.js';
 import { fitBookImages } from './book-images.js';
 import { ensureBookDecompression } from './decompression.js';
 import { ensureBookRuntime } from './book-runtime.js';
+import { isSticky, stickyAt, stickyBounds, bookImages } from './sticky-anchors.js';
+import { loadPdf } from './pdf-reader.js';
 
 const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 export const bookHash = async file => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('');
 const bookFields = ['renderer', 'book', 'bookHash', 'name', 'file', 'annotations', 'prefs', 'pristine',
-  'anchorStates', 'index', 'location', 'metrics', 'lastPage', 'reflowQueue'];
+  'anchorStates', 'index', 'location', 'metrics', 'lastPage', 'reflowQueue', 'pdf'];
 const disposeBook = (renderer, book) => {
   // Foliate's destroy assumes its first view loaded successfully. Failed imports
   // can have no view at all; cleanup must never mask the error or block rollback.
@@ -50,8 +52,8 @@ export class Reader extends EventTarget {
   get selection() { return this._selection ?? null; }
   set selection(value) { this._selection = value; this.emit('navigationlock'); }
   setSelecting(active) { this.selecting = active; this.emit('selectiondrag', { active }); }
-  get navigationLocked() { return !!this.editingId || !!this.selection || this.penDown || this.selecting || !!this.imageZoomOpen || !!this.highlightMenuOpen; }
-  setEditing(id) { this.editingId = id; this.emit('navigationlock'); }
+  get navigationLocked() { return !!this.editingId || !!this.selection || this.penDown || this.selecting || !!this.imageZoomOpen || !!this.highlightMenuOpen || !!this.stickyOverlay?.active; }
+  setEditing(id) { this.editingId = id; this.stickyOverlay?.update(); this.emit('navigationlock'); }
   guardNavigationGestures(target) {
     for (const type of ['touchstart', 'touchmove', 'touchend', 'wheel', 'keydown']) target.addEventListener(type, event => {
       // Android emits PointerEvents AND compatibility TouchEvents for one swipe.
@@ -75,7 +77,7 @@ export class Reader extends EventTarget {
     await this.pageTurn.catch(() => {}); await this.reflowQueue.catch(() => {});
     const previous = Object.fromEntries(bookFields.map(key => [key, this[key]]));
     try {
-      this.renderer = null; this.book = null;
+      this.renderer = null; this.book = null; this.pdf = null;
       this.pristine = new WeakMap(); this.anchorStates = new Map(); this.metrics = [];
       this.index = 0; this.location = null; this.lastPage = null;
       this.bookHash = hash ?? await bookHash(file);
@@ -99,6 +101,7 @@ export class Reader extends EventTarget {
     this.reportRects();
   }
   async loadBook(file, saved) {
+    if(file.type==='application/pdf')return loadPdf(this,file,saved);
     ensureBookRuntime();
     await ensureBookDecompression();
     this.book = await makeBook(file);
@@ -169,7 +172,7 @@ export class Reader extends EventTarget {
     nativeSelection(false);
     doc.addEventListener('contextmenu', event => event.preventDefault());
     this.guardNavigationGestures(doc);
-    installImageLongPress(doc, this);
+    if (!this.contextualHold) installImageLongPress(doc, this);
     let ignoreClickUntil = 0;
     const markedAnnotation = target => {
       const mark = target.closest?.('[data-lab-highlight]');
@@ -240,6 +243,12 @@ export class Reader extends EventTarget {
         const press = gesture, target = event.target;
         holdTimer = setTimeout(() => {
           if (gesture !== press || this.doc !== doc || !target.isConnected || this.navigationLocked || this.busy || this.turning) return;
+          if (this.contextualHold) {
+            const anchor = stickyAt(this, doc, press.x, press.y, target);
+            gesture = null; ignoreClickUntil = performance.now() + 800;
+            doc.getSelection()?.removeAllRanges();
+            this.emit('documentcontext', {anchor,target,doc}); return;
+          }
           const text = new TextIndex(doc), start = this.hit(press.x, press.y, text);
           // A stationary palm/blank margin is not a request to select a distant word.
           if (start == null || !text.rects(start, start + 1).some(r => press.x >= r.left - 12 && press.x <= r.right + 12 && press.y >= r.top - 12 && press.y <= r.bottom + 12)) return;
@@ -316,17 +325,23 @@ export class Reader extends EventTarget {
   async navigateResolved(target) {
     await this.pageTurn;
     if (this.navigationLocked) return;
-    await this.renderer.goTo(target); await this.reflow();
+    await this.renderer.goTo(target); if(!this.pdf)await this.reflow();
     this.emit('navigated');
   }
   async goTo(location) {
     await this.pageTurn;
     if (this.navigationLocked) return;
     await this.renderer.goTo({ index: location.section ?? 0, anchor: 0 });
-    await this.reflow(location);
+    if(!this.pdf)await this.reflow(location);
   }
   async turn(direction) {
     if (this.navigationLocked || this.busy) return;
+    if(this.pdf) {
+      if(this.turning)return this.pageTurn;
+      this.turning=true;
+      this.pageTurn=(async()=>{try{await (direction>0?this.renderer.next():this.renderer.prev());this.emit('navigated');}finally{this.turning=false;}})();
+      return this.pageTurn;
+    }
     const old = this.doc;
     await (direction > 0 ? this.renderer.next() : this.renderer.prev());
     if (this.doc !== old) await this.reflow(direction > 0 ? { section: this.index, offset: 0 } : { section: this.index, end: true });
@@ -409,6 +424,11 @@ export class Reader extends EventTarget {
     await this.reflow(this.location); this.emit('change');
   }
   reflow(location = this.location) {
+    if (this.stickyOverlay?.active) {
+      if(this.documentViewportSize!==`${this.host.clientWidth}:${this.host.clientHeight}`)this.stickyDeferredReflow=true;
+      this.stickyOverlay.update(); this.reportRects(); return Promise.resolve();
+    }
+    if(this.pdf)return this.pdf.paint();
     this.reflowQueue = this.reflowQueue.catch(() => {}).then(() => this.performReflow(location));
     return this.reflowQueue;
   }
@@ -420,7 +440,7 @@ export class Reader extends EventTarget {
   }
   resolveAnnotation(annotation, source) {
     let state;
-    try { state = { status: 'resolved', bounds: source.resolve(annotation.anchor) }; }
+    try { state = { status: 'resolved', bounds: isSticky(annotation.anchor) ? stickyBounds(source,annotation.anchor) : source.resolve(annotation.anchor) }; }
     catch (error) { state = { status: 'unresolved', reason: error.message }; }
     this.anchorStates.set(annotation.id, { key: JSON.stringify(annotation.anchor), state });
     return state;
@@ -472,6 +492,7 @@ export class Reader extends EventTarget {
       for (const annotation of annotations) {
         const state = this.resolveAnnotation(annotation, source);
         if (state.status !== 'resolved') continue;
+        if (isSticky(annotation.anchor)) continue;
         const { start, end } = state.bounds;
         if (annotation.highlightPresent !== false) highlight(doc, start, end, annotation.id, source);
         if (annotation.height <= 0) continue;
@@ -513,28 +534,34 @@ export class Reader extends EventTarget {
         let target;
         if (location.annotation) {
           target = [...doc.querySelectorAll('[data-annotation]')].find(s => s.dataset.annotation === location.annotation && Number(s.dataset.end) > (location.canvasY ?? 0));
+          const annotation = this.annotations.find(a => a.id === location.annotation);
+          if (!target && isSticky(annotation?.anchor) && annotation.anchor.target.type === 'image') {
+            target = bookImages(doc)[annotation.anchor.target.index];
+          }
         }
         if (!target && !location.end && source.text.length) target = source.range(Math.max(0, Math.min(location.offset ?? 0, source.text.length)));
         await this.renderer.goTo({ index: this.index, anchor: location.end ? 1 : target ?? 0 });
         this.location = location;
       }
       this.metrics.push({ kind: 'reflow', ms: performance.now() - started, annotations: annotations.length, width: this.host.clientWidth, height: this.host.clientHeight });
-    } finally { this.busy = false; this.reportRects(); this.emit('layout'); }
+    } finally { this.documentViewportSize=`${this.host.clientWidth}:${this.host.clientHeight}`;this.busy = false; this.reportRects(); this.emit('layout'); }
   }
   slotRect(slot) {
     const r = slot.getBoundingClientRect();
-    const iframe = this.doc.defaultView.frameElement;
-    const outer = iframe.getBoundingClientRect();
+    const iframe = slot.ownerDocument.defaultView.frameElement;
+    const outer = iframe?.getBoundingClientRect() ?? {x:0,y:0};
     return { id: slot.dataset.annotation, start: Number(slot.dataset.start), end: Number(slot.dataset.end),
       x: outer.x + r.x, y: outer.y + r.y, width: r.width, height: r.height };
   }
   reportRects() {
     if (!this.doc || this.busy) return;
+    this.stickyOverlay?.update();
     const viewport = this.host.getBoundingClientRect();
-    const slots = [...this.doc.querySelectorAll('[data-annotation]')].map(s => this.slotRect(s))
+    const slots = this.annotationElements().map(s => this.slotRect(s))
       .filter(r => r.x >= viewport.x - 2 && r.x < viewport.right - 2 && r.y < viewport.bottom && r.y + r.height > viewport.top);
     this.emit('rects', { slots, viewport: rect(viewport) });
   }
+  annotationElements() { return [...(this.doc?.querySelectorAll('[data-annotation]') ?? []), ...(this.stickyOverlay?.slots() ?? [])]; }
   snapshot() { return { version: 1, bookHash: this.bookHash, name: this.name, annotations: this.annotations, prefs: this.prefs, location: this.location }; }
   dispose() {this.disposed=true;const renderer=this.renderer,book=this.book;this.renderer=null;this.book=null;disposeBook(renderer,book);}
   inspect() {
