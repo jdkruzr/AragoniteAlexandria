@@ -1,9 +1,9 @@
 <resources>
     <string name="recognition_use_endpoint">Use Endpoint For Handwriting Recognition</string>
-    <string name="recognition_endpoint_disclosure">Off: Recognize On This Device With ML Kit. On: Upload Handwriting To The Provider Configured Under Full-Page Transcription, For Both Reader And Writer. Offline Requests Wait In Queued Recognition Jobs; They Do Not Fall Back To ML Kit. Provider Charges May Apply.</string>
+    <string name="recognition_endpoint_disclosure">Off: recognize on this device with ML Kit. On: upload handwriting to the provider configured under Full-Page Transcription, for both Reader and Writer. Offline requests wait in Queued Recognition Jobs; they do not fall back to ML Kit. Provider charges may apply.</string>
     <string name="recognition_jobs_title">Queued Recognition Jobs</string>
-    <string name="recognition_jobs_help">Full Pages, Reader Annotations And Selections Share This Queue. Pending Work Survives Closing The App And Retries While The App Is Open. Completed Selections Can Be Copied Here Or Reopened By Recognizing The Same Selection. Cancel Cannot Recall An Upload Already Sent.</string>
-    <string name="recognition_queued">Recognition Queued. Results Will Be Available In Handwriting Recognition Settings.</string>
+    <string name="recognition_jobs_help">Full pages, Reader annotations and selections share this queue. Pending work survives closing the app and retries while the app is open. Completed selections can be copied here or reopened by recognizing the same selection. Cancel cannot recall an upload already sent.</string>
+    <string name="recognition_queued">Recognition queued. Results will be available in Handwriting Recognition settings.</string>
     <string name="recognition_result">Recognition Result</string>
     <string name="recognition_copy_result">Copy Result</string>
     <string name="recognition_job_row">%1$s · %2$s — %3$s</string>
@@ -12,10 +12,10 @@
     <string name="recognition_job_selection">Selected Handwriting</string>
     <string name="recognition_job_queued">Queued</string>
     <string name="recognition_job_running">Recognizing</string>
-    <string name="recognition_job_ready">Result Ready</string>
+    <string name="recognition_job_ready">Result ready</string>
     <string name="recognition_job_complete">Saved</string>
-    <string name="recognition_job_blocked">Check Endpoint Settings</string>
-    <string name="recognition_job_cancelled">Cancelled Or Superseded</string>
-    <string name="recognition_jobs_empty">No Recognition Jobs</string>
+    <string name="recognition_job_blocked">Check endpoint settings</string>
+    <string name="recognition_job_cancelled">Cancelled or superseded</string>
+    <string name="recognition_jobs_empty">No recognition jobs</string>
     <string name="recognition_jobs_more">More Jobs</string>
 </resources>

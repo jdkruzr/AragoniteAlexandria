@@ -23,17 +23,17 @@
     <string name="writer_keep_private">Keep private</string>
     <string name="writer_model_download_prompt">On-device handwriting recognition for %1$s needs a one-time ~20 MB download. Continue?</string>
     <string name="writer_model_name">%1$s Recognition Model</string>
-    <string name="writer_model_download_error">Could Not Download The Recognition Model.</string>
-    <string name="writer_endpoint_error">The Endpoint Request Failed.</string>
-    <string name="writer_nothing_to_export">Nothing To Export</string>
+    <string name="writer_model_download_error">Could not download the recognition model.</string>
+    <string name="writer_endpoint_error">The endpoint request failed.</string>
+    <string name="writer_nothing_to_export">Nothing to export</string>
     <string name="writer_exported">Exported %1$s</string>
-    <string name="writer_export_error">Export Failed: %1$s</string>
-    <string name="writer_unknown_error">Unknown Error</string>
-    <string name="writer_backup_created">Backup Created</string>
+    <string name="writer_export_error">Export failed: %1$s</string>
+    <string name="writer_unknown_error">Unknown error</string>
+    <string name="writer_backup_created">Backup created</string>
     <string name="writer_move_count">Move %1$s To…</string>
     <string name="writer_pitch_mm">%1$s mm</string>
-    <string name="writer_folder_delete_prompt">Move “%1$s” And Everything Inside It To The Recycle Bin?</string>
-    <string name="writer_notebook_delete_prompt">Move “%1$s” To The Recycle Bin?</string>
+    <string name="writer_folder_delete_prompt">Move “%1$s” and everything inside it to the Recycle Bin?</string>
+    <string name="writer_notebook_delete_prompt">Move “%1$s” to the Recycle Bin?</string>
     <string name="writer_zoom">Zoom %1$s</string>
     <string name="writer_viewport_lock_on">Pan Lock: On</string>
     <string name="writer_viewport_lock_off">Pan Lock: Off</string>
@@ -41,7 +41,7 @@
     <string name="writer_zoom_in">+ Zoom In</string>
     <string name="writer_fit">Fit Page</string>
     <string name="writer_auto">Auto</string>
-    <string name="writer_storage_explanation">Alexandria Can Keep Your Notebook Library At %1$s So It Survives App Updates And Reinstalls. Grant “All Files Access” To Move It There. Until Then Your Notes Are Stored Privately And Work Normally.</string>
+    <string name="writer_storage_explanation">Alexandria can keep your notebook library at %1$s so it survives app updates and reinstalls. Grant “All Files Access” to move it there. Until then your notes are stored privately and work normally.</string>
     <string name="writer_cut">Cut</string>
     <string name="writer_copy">Copy</string>
     <string name="writer_copied">Copied</string>
@@ -60,7 +60,7 @@
         <item quantity="other">Delete %1$s Notebooks</item>
     </plurals>
     <plurals name="writer_delete_notebooks_prompt">
-        <item quantity="one">Move %1$s Notebook To The Recycle Bin?</item>
-        <item quantity="other">Move %1$s Notebooks To The Recycle Bin?</item>
+        <item quantity="one">Move %1$s notebook to the Recycle Bin?</item>
+        <item quantity="other">Move %1$s notebooks to the Recycle Bin?</item>
     </plurals>
 </resources>

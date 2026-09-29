@@ -1,12 +1,12 @@
 <resources>
     <string name="library_export">Export…</string>
-    <string name="library_export_preparing">Preparing Export…</string>
-    <string name="library_export_writing">Writing Export…</string>
-    <string name="library_export_busy">An Export Is Already In Progress</string>
+    <string name="library_export_preparing">Preparing export…</string>
+    <string name="library_export_writing">Writing export…</string>
+    <string name="library_export_busy">An export is already in progress</string>
     <string name="library_export_finished">Exported %1$s</string>
-    <string name="library_export_failed">Export Failed. Your Notebooks Are Unchanged.</string>
-    <string name="library_export_partial">Export Failed. The Destination May Contain An Incomplete File. Your Notebooks Are Unchanged.</string>
-    <string name="library_management_failed">Could Not Complete This Action. Refresh The Library And Try Again.</string>
+    <string name="library_export_failed">Export failed. Your notebooks are unchanged.</string>
+    <string name="library_export_partial">Export failed. The destination may contain an incomplete file. Your notebooks are unchanged.</string>
+    <string name="library_management_failed">Could not complete this action. Refresh the library and try again.</string>
     <string name="library_manage_notebooks">Notebook Actions</string>
     <string name="library_manage_select">Select Notebooks</string>
     <string name="library_manage_done">Done Selecting</string>
@@ -14,12 +14,12 @@
     <string name="library_manage_move">Move To…</string>
     <string name="library_manage_trash">Move To Recycle Bin</string>
     <string name="library_manage_bin">Recycle Bin</string>
-    <string name="library_manage_empty">Recycle Bin Is Empty</string>
+    <string name="library_manage_empty">Recycle Bin is empty</string>
     <string name="library_manage_restore">Restore</string>
     <string name="library_manage_root">Library Root</string>
     <plurals name="library_manage_confirm">
-        <item quantity="one">Move %1$d Notebook To The Recycle Bin? Ink Is Kept And Can Be Restored.</item>
-        <item quantity="other">Move %1$d Notebooks To The Recycle Bin? Ink Is Kept And Can Be Restored.</item>
+        <item quantity="one">Move %1$d notebook to the Recycle Bin? Ink is kept and can be restored.</item>
+        <item quantity="other">Move %1$d notebooks to the Recycle Bin? Ink is kept and can be restored.</item>
     </plurals>
     <string name="library_manage_working">Working…</string>
     <string name="library_notebook_view_heading">Notebook View · This Device</string>
@@ -29,9 +29,9 @@
     <string name="library_search_all">All Content</string>
     <string name="library_search_text">Text</string>
     <string name="library_search_handwriting">Handwriting</string>
-    <string name="library_content_searching">Searching This Folder…</string>
-    <string name="library_content_search_failed">Search Unavailable. Change The Query To Retry.</string>
-    <string name="library_content_search_empty">No Matching Content In This Folder</string>
+    <string name="library_content_searching">Searching this folder…</string>
+    <string name="library_content_search_failed">Search unavailable. Change the query to retry.</string>
+    <string name="library_content_search_empty">No matching content in this folder</string>
     <string name="library_book_view_heading">Book View · This Device</string>
     <string name="library_book_list">List</string>
     <string name="library_book_tiles">Tiles</string>
@@ -54,15 +54,15 @@
     <string name="shared_library_trash">Trash</string>
     <string name="shared_library_more">Show More</string>
     <string name="shared_library_retry">Retry</string>
-    <string name="shared_library_loading">Loading Books…</string>
-    <plurals name="shared_library_count"><item quantity="one">%1$d Book</item><item quantity="other">%1$d Books</item></plurals>
+    <string name="shared_library_loading">Loading books…</string>
+    <plurals name="shared_library_count"><item quantity="one">%1$d book</item><item quantity="other">%1$d books</item></plurals>
     <string name="shared_library_filter">%1$s ▾</string>
-    <string name="shared_library_empty">No Matching Books</string>
-    <string name="shared_library_failed">Library Action Failed · Retry</string>
-    <string name="shared_library_limit">%1$d Books · Narrow The Search To See More</string>
-    <string name="shared_library_available">%1$s · %2$s · Available On This Device</string>
-    <string name="shared_library_pending">%1$s · %2$s · Content Pending</string>
-    <string name="shared_library_trashed">%1$s · %2$s · In Trash</string>
+    <string name="shared_library_empty">No matching books</string>
+    <string name="shared_library_failed">Library action failed · retry</string>
+    <string name="shared_library_limit">%1$d books · narrow the search to see more</string>
+    <string name="shared_library_available">%1$s · %2$s · available on this device</string>
+    <string name="shared_library_pending">%1$s · %2$s · content pending</string>
+    <string name="shared_library_trashed">%1$s · %2$s · in trash</string>
     <string name="shared_library_book_actions">Book Actions</string>
     <string name="shared_library_annotations">Annotations</string>
     <string name="shared_library_rename">Rename Book</string>
@@ -70,6 +70,6 @@
     <string name="shared_library_restore">Restore Book</string>
     <string name="shared_library_cancel">Cancel</string>
     <string name="shared_library_apply">Apply</string>
-    <string name="shared_library_name_required">Enter A Book Title</string>
-    <string name="shared_library_writer_pending">Notebook Browsing · Notebook Editor Attachment Comes Next</string>
+    <string name="shared_library_name_required">Enter a book title</string>
+    <string name="shared_library_writer_pending">Notebook browsing · notebook editor attachment comes next</string>
 </resources>

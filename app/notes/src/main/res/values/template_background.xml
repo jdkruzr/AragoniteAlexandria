@@ -6,5 +6,5 @@
     <string name="template_preview_defaults">Preview • New Pages Use Their Creating Device’s Canvas Shape</string>
     <string name="template_preview_failed">Preview Unavailable</string>
     <string name="template_use_defaults">Use Current Defaults</string>
-    <string name="template_save_failed">Could Not Save The Background. Please Try Again.</string>
+    <string name="template_save_failed">Could not save the background. Please try again.</string>
 </resources>

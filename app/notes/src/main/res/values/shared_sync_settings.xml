@@ -20,16 +20,16 @@
     <string name="sync_setup_busy">Working…</string>
     <string name="sync_setup_invalid">Check the HTTPS base URL, username and password. For scheduling, enter a whole number from 0 to 1440.</string>
     <string name="sync_setup_unavailable">Sync setup is unavailable for this library owner.</string>
-    <string name="sync_setup_local">Not Connected. Your Library Is Local Only.</string>
-    <string name="sync_setup_prepared">Connection Pending. Retry With The Same Server And Username.</string>
-    <string name="sync_setup_confirmed">Device Connection Saved. This Is Not A Backup Completion Status.</string>
-    <string name="sync_setup_recovery">Private Device Identity Needs Recovery. No Replacement Identity Was Created.</string>
-    <string name="sync_setup_target">This Library Is Already Bound To A Different Server Or Username.</string>
+    <string name="sync_setup_local">Not connected. Your library is local only.</string>
+    <string name="sync_setup_prepared">Connection pending. Retry with the same server and username.</string>
+    <string name="sync_setup_confirmed">Device connection saved. This is not a backup completion status.</string>
+    <string name="sync_setup_recovery">Private device identity needs recovery. No replacement identity was created.</string>
+    <string name="sync_setup_target">This library is already bound to a different server or username.</string>
     <string name="sync_setup_rejected">Server Rejected The Username Or Password.</string>
-    <string name="sync_setup_conflict">Server Library Binding Conflicts. No Existing Library Was Adopted.</string>
-    <string name="sync_setup_unsupported">Server Does Not Support Device Enrollment.</string>
-    <string name="sync_setup_retryable">Connection Did Not Complete. Check The Network And Retry.</string>
-    <string name="sync_setup_tls">A Trusted HTTPS Connection Is Required.</string>
-    <string name="sync_setup_request">Server Did Not Accept The Enrollment Request.</string>
-    <string name="sync_setup_private">Private Settings Could Not Be Verified Or Saved. Sync Is Paused. Restart To Check Storage Before Retrying.</string>
+    <string name="sync_setup_conflict">Server library binding conflicts. No existing library was adopted.</string>
+    <string name="sync_setup_unsupported">Server does not support device enrollment.</string>
+    <string name="sync_setup_retryable">Connection did not complete. Check the network and retry.</string>
+    <string name="sync_setup_tls">A trusted HTTPS connection is required.</string>
+    <string name="sync_setup_request">Server did not accept the enrollment request.</string>
+    <string name="sync_setup_private">Private settings could not be verified or saved. Sync is paused. Restart to check storage before retrying.</string>
 </resources>

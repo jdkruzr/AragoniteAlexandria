@@ -10,5 +10,5 @@
     <string name="library_modified">Modified: %1$s</string>
     <string name="library_pages_loading">Pages: …</string>
     <string name="library_pages">Pages: %1$d</string>
-    <string name="library_folder_create_failed">Folder Could Not Be Created</string>
+    <string name="library_folder_create_failed">Folder could not be created</string>
 </resources>

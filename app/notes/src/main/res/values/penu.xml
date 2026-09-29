@@ -1,7 +1,7 @@
 <resources>
     <string name="penu_close" translatable="false">@string/reader_close_pen_settings</string>
     <string name="penu_base_width">Base Width</string>
-    <string name="penu_width_range">Enter A Width From 7 To 250</string>
+    <string name="penu_width_range">Enter a width from 7 to 250</string>
     <string name="penu_width_choice">Thickness %1$s · Base Width %2$d</string>
     <string name="penu_pens" translatable="false">@string/reader_pens</string>
     <string name="penu_pencils" translatable="false">@string/reader_pencils</string>
