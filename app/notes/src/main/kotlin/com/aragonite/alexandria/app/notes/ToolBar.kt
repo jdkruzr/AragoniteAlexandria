@@ -43,6 +43,8 @@ class ToolBar(
     private var penVariantCallback: ((PenVariant) -> Unit)? = null
     private var penWidthCallback: ((PenWidthLevel) -> Unit)? = null
     private var penWidthValueCallback: ((Int) -> Unit)? = null
+    private var fountainTaper = com.aragonite.alexandria.core.ink.FountainTaper.NONE
+    private var taperCallback: ((com.aragonite.alexandria.core.ink.FountainTaper) -> Unit)? = null
 
     // Text-box style state (font name + size in virtual units), surfaced by the Text chooser.
     private var fontNames: List<String> = emptyList()
@@ -96,6 +98,12 @@ class ToolBar(
      * (see [onPopupVisibilityChanged] — the firmware otherwise leaves it invisible + untouchable).
      */
     private fun showTrackedPopup(popup: PopupWindow, anchor: View) {
+        // Background borders paint before children. Frame every writer menu once, with a
+        // clipped inset viewport and foreground border, including when its contents scroll.
+        popup.contentView=LibrarySurfaceStyle.popupFrame(popup.contentView)
+        popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        if(popup.height>0) popup.height=minOf(popup.height+2*EinkUiStyle.borderPixels(anchor.context),
+            popup.getMaxAvailableHeight(anchor)).coerceAtLeast(1)
         openPopup = popup
         onPopupVisibilityChanged?.invoke(true)
         // A chooser is modal for the entire contact, not just its first DOWN. Keep
@@ -326,6 +334,8 @@ class ToolBar(
     fun loadPenWidthValues(values:Map<PenVariant,Int>)=logic.loadPenWidthValues(values)
     fun currentPenWidthValues():Map<PenVariant,Int> = logic.allPenWidthValues()
     fun setOnPenWidthValueSelected(callback:(Int)->Unit) {penWidthValueCallback=callback}
+    fun loadFountainTaper(value:com.aragonite.alexandria.core.ink.FountainTaper) {fountainTaper=value}
+    fun setOnFountainTaperSelected(callback:(com.aragonite.alexandria.core.ink.FountainTaper)->Unit) {taperCallback=callback}
 
     // -- Text-box font/size chooser (Phase 4) ------------------------------------
 
@@ -459,7 +469,9 @@ class ToolBar(
                 logic.selectPenWidth(level);penWidthCallback?.invoke(level)
             },pickWidth={value ->
                 logic.selectPenWidthValue(value);penWidthValueCallback?.invoke(value)
-            },close={popup.dismiss()})
+            },close={popup.dismiss()},taper={fountainTaper},pickTaper={value ->
+                fountainTaper=value;taperCallback?.invoke(value)
+            })
         popup.contentView=ScrollView(ctx).apply {addView(content)}
         popup.setBackgroundDrawable(LibrarySurfaceStyle.surface(ctx))
         popup.isOutsideTouchable=true

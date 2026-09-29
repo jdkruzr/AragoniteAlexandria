@@ -260,10 +260,13 @@ class NotebookStore(
         readerLibrary ?: ReaderLibraryAccess({withReader {it}},cacheDirectory,readTools={
             val settings=syncSettings()
             val pen=runCatching {com.aragonite.alexandria.core.ink.PenVariant.valueOf(settings.writerPenVariant)}.getOrDefault(com.aragonite.alexandria.core.ink.PenVariant.FOUNTAIN)
-            ReaderEditorTools(pen.brushKind.name,(settings.penWidthValues[pen.name] ?: 35).coerceIn(7,250))
+            val taper=com.aragonite.alexandria.core.ink.FountainTaper.fromSettings(settings.fountainTaperStart,settings.fountainTaperEnd)
+            ReaderEditorTools(pen.brushKind.name,(settings.penWidthValues[pen.name] ?: 35).coerceIn(7,250),
+                taperStart=taper.start,taperEnd=taper.end)
         },saveTools={tools ->
             val pen=com.aragonite.alexandria.core.ink.PenVariant.entries.first {it.brushKind.name==tools.pen}
-            changeSettings {it.copy(writerPenVariant=pen.name,penWidthValues=it.penWidthValues+(pen.name to tools.width))}
+            changeSettings {it.copy(writerPenVariant=pen.name,penWidthValues=it.penWidthValues+(pen.name to tools.width),
+                fountainTaperStart=tools.taper.start,fountainTaperEnd=tools.taper.end)}
         }).also {
             readerLibrary=it;readerCachePath=cacheDirectory.absolutePath
         }

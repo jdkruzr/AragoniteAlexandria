@@ -15,11 +15,15 @@ internal class WriterPenuView(context:Context,
     private val variant:()->PenVariant,private val width:()->Int,
     private val pickPen:(PenVariant)->Unit,private val pickPreset:(PenWidthLevel)->Unit,
     private val pickWidth:(Int)->Unit,close:()->Unit,
+    private val taper:()->com.aragonite.alexandria.core.ink.FountainTaper={com.aragonite.alexandria.core.ink.FountainTaper.NONE},
+    private val pickTaper:(com.aragonite.alexandria.core.ink.FountainTaper)->Unit={},
 ):LinearLayout(context) {
     private val pens=mutableMapOf<PenVariant,Button>()
     private val presets=mutableMapOf<PenWidthLevel,Button>()
     private val number=EditText(context)
     private val active=TextView(context)
+    private val taperControls=LinearLayout(context).apply {orientation=VERTICAL;tag="fountainTaper"}
+    private val taperChoices=mutableListOf<Triple<Boolean,Int,Button>>()
     private val gap=resources.getDimensionPixelSize(R.dimen.library_compact_gap)
     private fun button(label:String,action:()->Unit)=Button(context).apply {
         text=label;LibrarySurfaceStyle.action(this,compact=true);setOnClickListener {action()}
@@ -61,6 +65,25 @@ internal class WriterPenuView(context:Context,
             strip.addView(choice,LayoutParams(resources.getDimensionPixelSize(R.dimen.penu_preset_width),-2).apply {marginEnd=gap/2})
         }
         addView(HorizontalScrollView(context).apply {isHorizontalScrollBarEnabled=false;addView(strip)},LayoutParams(-1,-2))
+        val taperLabels=listOf(R.string.reader_taper_off,R.string.reader_taper_short,R.string.reader_taper_medium,R.string.reader_taper_long)
+        for((start,label) in listOf(true to R.string.reader_start_taper,false to R.string.reader_end_taper)) {
+            taperControls.addView(TextView(context).apply {
+                setText(label);EinkUiStyle.text(this,R.dimen.eink_ui_meta_text,medium=true)
+            })
+            val row=LinearLayout(context)
+            for((level,name) in taperLabels.withIndex()) {
+                val choice=button(context.getString(name)) {
+                    pickTaper(if(start)taper().copy(start=level) else taper().copy(end=level));sync()
+                }.apply {
+                    tag="fountainTaper:${if(start) "start" else "end"}:$level"
+                    contentDescription="${context.getString(label)}: ${context.getString(name)}"
+                }
+                taperChoices+=Triple(start,level,choice)
+                row.addView(choice,LayoutParams(0,-2,1f).apply {marginEnd=gap/2})
+            }
+            taperControls.addView(row)
+        }
+        addView(taperControls)
         for((title,variants) in PenUiLabels.groups) {
             addView(TextView(context).apply {
                 setText(title);EinkUiStyle.text(this,R.dimen.eink_ui_meta_text,medium=true)
@@ -82,6 +105,11 @@ internal class WriterPenuView(context:Context,
         sync()
     }
     private fun sync() {
+        taperControls.visibility=if(variant()==PenVariant.FOUNTAIN) VISIBLE else GONE
+        for((start,level,choice) in taperChoices) {
+            choice.isSelected=level==if(start)taper().start else taper().end
+            LibrarySurfaceStyle.action(choice,primary=choice.isSelected,compact=true)
+        }
         active.setText(PenUiLabels.name(variant()))
         if(number.text.toString()!=width().toString()) number.setText(width().toString())
         for((pen,choice) in pens) {

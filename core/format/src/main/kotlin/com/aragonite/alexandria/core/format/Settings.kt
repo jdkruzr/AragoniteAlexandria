@@ -91,6 +91,9 @@ data class Settings(
     val penWidthValues: Map<String, Int> = emptyMap(),
     /** Last Writer pen in this local library; stable name, never a translated label. */
     val writerPenVariant: String = "FOUNTAIN",
+    /** New Fountain strokes only; the completed shape is baked into portable ink. */
+    val fountainTaperStart: Int = 0,
+    val fountainTaperEnd: Int = 0,
     /** Active text-box font (a /system/fonts basename). Empty ⇒ the system default font. */
     val textFontName: String = "",
     /** Active text-box font size in virtual units (short axis = 10,000). */

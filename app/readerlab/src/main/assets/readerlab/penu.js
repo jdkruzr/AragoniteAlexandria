@@ -1,10 +1,33 @@
 import { tr, number } from './reader-locale.js';
-export function createPenu($, { onChange, rememberedWidth }) {
+export function createPenu($, { onChange, rememberedWidth, taper, onTaperChange }) {
 const widthValues = [15, 24, 30, 35, 42, 50, 70, 100, 140];
+let taperSection;
+const taperButtons = [];
 function syncPenChoice() {
   $('activePenName').textContent = $('pen').selectedOptions[0].textContent;
   for (const button of $('widthPresets').querySelectorAll('button')) button.setAttribute('aria-pressed', String(Number(button.dataset.width) === Number($('width').value)));
   for (const button of $('penGroups').querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.pen === $('pen').value));
+  if (taperSection) {
+    taperSection.hidden = $('pen').value !== 'FOUNTAIN';
+    for (const { button, side, level } of taperButtons) button.setAttribute('aria-pressed', String(taper()[side] === level));
+  }
+}
+if (taper && onTaperChange) {
+  taperSection = document.createElement('section'); taperSection.id = 'fountainTaper'; taperSection.className = 'penuBody';
+  const levels = ['reader_taper_off', 'reader_taper_short', 'reader_taper_medium', 'reader_taper_long'];
+  for (const [side, label] of [['start', 'reader_start_taper'], ['end', 'reader_end_taper']]) {
+    const heading = document.createElement('h3'), row = document.createElement('div');
+    heading.textContent = tr(label); heading.id = `taper-${side}`; heading.className = 'penuSectionTitle';
+    row.className = 'taperChoices'; row.setAttribute('role', 'group'); row.setAttribute('aria-labelledby', heading.id);
+    for (const [level, name] of levels.entries()) {
+      const button = document.createElement('button'); button.textContent = tr(name);
+      button.dataset.taper = side; button.dataset.level = level;
+      button.onclick = () => onTaperChange({ ...taper(), [side]: level });
+      row.append(button); taperButtons.push({ button, side, level });
+    }
+    taperSection.append(heading, row);
+  }
+  $('penGroups').before(taperSection);
 }
 for (const [index, group] of [...$('pen').querySelectorAll('optgroup')].entries()) {
   const section = document.createElement('section'), heading = document.createElement('h3'), rows = document.createElement('div');

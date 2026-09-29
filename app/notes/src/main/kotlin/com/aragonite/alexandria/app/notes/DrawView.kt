@@ -228,8 +228,9 @@ class DrawView @JvmOverloads constructor(
     /** Active pen width level (A10); set by MainActivity on width pick / variant switch / launch. */
     var activePenWidthLevel: PenWidthLevel = PenWidthLevel.DEFAULT
     var activePenWidthValue: Int? = null
-    fun activePenParams():PenParams = activePenWidthValue?.let {PenParams.ofBaseWidth(activePenVariant,it)}
-        ?: PenParams.of(activePenVariant,activePenWidthLevel)
+    var fountainTaper = com.aragonite.alexandria.core.ink.FountainTaper.NONE
+    fun activePenParams():PenParams = (activePenWidthValue?.let {PenParams.ofBaseWidth(activePenVariant,it)}
+        ?: PenParams.of(activePenVariant,activePenWidthLevel)).copy(fountainTaper=fountainTaper)
     var onStrokeSaved: ((Stroke) -> Unit)? = null
 
     private var editorZoomSetting: Float = EditorZoomPolicy.AUTO_SETTING
@@ -1786,6 +1787,7 @@ class DrawView @JvmOverloads constructor(
                     currentStroke = StrokeBuilder(
                         params.color, params.wMin, params.wMax,
                         brushKind = params.brushKind,
+                        fountainTaper = params.fountainTaper,
                     )
 
                     currentStroke?.addPoint(admitted.toPoint())
@@ -1819,7 +1821,7 @@ class DrawView @JvmOverloads constructor(
                     val stroke = currentStroke ?: return
                     stroke.addPoint(admitted.toPoint())
 
-                    val completed = stroke.toStroke()
+                    val completed = stroke.finish()
                     completedStrokes.add(completed)
                     currentStroke = null
 

@@ -33,7 +33,7 @@ internal class ReaderDocumentInkView(context:Context,val edit:ReaderDocumentEdit
         ink.canvasWidth=placement.canvasWidth;ink.sliceStart=placement.start;ink.sliceEnd=placement.end
         ink.strokes=queue.preview().toMutableList();ink.eraseEnabled=true
         val tools=queue.session.owner.editorTools
-        ink.params=readerPenParams(BrushKind.valueOf(tools.pen),tools.width);ink.tool=if(tools.erasing) Tool.StrokeEraser else Tool.Pen
+        ink.params=readerPenParams(BrushKind.valueOf(tools.pen),tools.width).copy(fountainTaper=tools.taper);ink.tool=if(tools.erasing) Tool.StrokeEraser else Tool.Pen
         ink.inputEnabled={resumed && hasWindowFocus() && !menuOpen && !failed && !geometryChanged && (ink.inStroke || queue.state.value.canDraw)}
         ink.canPresent={resumed && hasWindowFocus() && !menuOpen && !geometryChanged}
         ink.admitGesture={admitting=true;try {gesture=queue.reserveGesture();gesture!=null} finally {admitting=false}}
@@ -66,7 +66,7 @@ internal class ReaderDocumentInkView(context:Context,val edit:ReaderDocumentEdit
         check(!ink.inStroke && !ink.workPending) {"Lift the pen first"}
         val wasMenu=menuOpen;menuOpen=true
         backend.setInputSuspended(true)
-        ink.params=readerPenParams(BrushKind.valueOf(tools.pen),tools.width)
+        ink.params=readerPenParams(BrushKind.valueOf(tools.pen),tools.width).copy(fountainTaper=tools.taper)
         ink.tool=if(tools.erasing) Tool.StrokeEraser else Tool.Pen
         backend.updatePen(ink.params);backend.setActiveTool(ink.tool)
         backend.attachInput(input ?: ink,ink,emptyList());syncInput();ink.reconcile()

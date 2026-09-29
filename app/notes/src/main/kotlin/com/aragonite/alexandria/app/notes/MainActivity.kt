@@ -178,8 +178,8 @@ open class MainActivity : Activity() {
 
     // On-device handwriting recognition (MLKit Digital Ink). Held for the activity's life;
     // released in onDestroy. Both wrappers are defensive — never throw, never crash.
-    val recognizer = MlKitRecognizer()
-    val modelManager = RecognitionModelManager()
+    val recognizer by lazy { MlKitRecognizer(this) }
+    val modelManager by lazy { RecognitionModelManager(this) }
     private lateinit var deviceOcrScheduler: DeviceOcrScheduler
     private lateinit var transcriptionClient: TranscriptionClient
 
@@ -500,6 +500,8 @@ open class MainActivity : Activity() {
             drawView.activePenVariant = toolBar.restorePenVariant(settings.writerPenVariant)
             drawView.activePenWidthLevel = toolBar.activePenWidthLevel()
             drawView.activePenWidthValue = toolBar.activePenWidthValue()
+            drawView.fountainTaper = com.aragonite.alexandria.core.ink.FountainTaper.fromSettings(settings.fountainTaperStart,settings.fountainTaperEnd)
+            toolBar.loadFountainTaper(drawView.fountainTaper)
             backend.updatePen(drawView.activePenParams())
             // Seed the active text-box style (font + size) from settings.
             toolBar.loadTextStyle(settings.textFontName, settings.textFontSizeV, settings.textShowBorder)
@@ -649,6 +651,11 @@ open class MainActivity : Activity() {
             applyAndSaveWriterPenWidth()
         }
         toolBar.setOnPenWidthValueSelected {applyAndSaveWriterPenWidth()}
+        toolBar.setOnFountainTaperSelected {taper ->
+            drawView.fountainTaper=taper
+            backend.updatePen(drawView.activePenParams())
+            store.updateSettings({it.copy(fountainTaperStart=taper.start,fountainTaperEnd=taper.end)})
+        }
 
         // Text-box font/size choices: apply to the canvas (next-created box) and persist.
         toolBar.setOnTextFontSelected { name ->

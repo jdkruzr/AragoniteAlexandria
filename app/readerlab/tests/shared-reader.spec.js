@@ -13,7 +13,7 @@ test('failed startup resume returns to Library and still publishes readiness', a
   await page.goto('http://127.0.0.1:4173/readerlab/shared-reader.html');
   await page.waitForFunction(()=>typeof forestReadOpen==='function');
   await expect(page.locator('#shelves')).toBeVisible();
-  await expect(page.locator('#status')).toContainText('Stored Data Preserved');
+  await expect(page.locator('#status')).toContainText('stored data preserved');
 });
 
 test('saved reading defaults apply on Settings return and annotation height follows line count', async ({page}) => {
@@ -87,7 +87,7 @@ test('saved shared annotations compose into the book with native tiles and width
       const metadata = () => ({ id: 'note', status: 'READY', width: 10000, height: noteHeight, highlightPresent: false, hasInk: true, inputHash: 'canonical', anchor: { version: 1, section: 0, start: 0, end: 11, quote: 'Write here.' } });
       if (r.action === 'annotations') result = { annotations: [metadata()], next: null };
       if (r.action === 'editToolsState') result = toolState;
-      if (r.action === 'editTools') toolState = { pen: r.pen, width: r.width, erasing: r.erasing, widths: { ...toolState.widths, [r.pen]: r.width } };
+      if (r.action === 'editTools') toolState = { pen: r.pen, width: r.width, erasing: r.erasing, taperStart: r.taperStart, taperEnd: r.taperEnd, widths: { ...toolState.widths, [r.pen]: r.width } };
       if (r.action === 'editResize') {
         noteHeight = Math.max(3000, r.height); result = metadata();
         if (window.failResizeReply) {
@@ -168,6 +168,18 @@ test('saved shared annotations compose into the book with native tiles and width
   await expect(page.locator('#editBackdrop')).toBeVisible();
   expect(await page.locator('#reader').boundingBox()).toEqual(beforeEdit);
   await expect(page.locator('#penGroups h3')).toHaveText(['Pens','Pencils','Markers','Calligraphy']);
+  await expect(page.locator('#fountainTaper')).toBeVisible();
+  await page.locator('[data-taper=start][data-level="1"]').click();
+  await page.locator('[data-taper=end][data-level="3"]').click();
+  await expect(page.locator('[data-taper=start][data-level="1"]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('[data-taper=end][data-level="3"]')).toHaveAttribute('aria-pressed','true');
+  const taperCall=await page.evaluate(()=>calls.filter(c=>c.action==='editTools').at(-1));
+  expect(taperCall.taperStart).toBe(1);expect(taperCall.taperEnd).toBe(3);
+  expect(await page.locator('#reader').boundingBox()).toEqual(beforeEdit);
+  await page.locator('#penGroups [data-pen=CALLIGRAPHY]').click();
+  await expect(page.locator('#fountainTaper')).toBeHidden();
+  await page.locator('#penGroups [data-pen=FOUNTAIN]').click();
+  await expect(page.locator('[data-taper=end][data-level="3"]')).toHaveAttribute('aria-pressed','true');
   await page.locator('#penGroups [data-pen=CALLIGRAPHY]').click();
   await page.locator('#widthPresets [data-width="70"]').click();
   await page.locator('#width').fill('83'); await page.locator('#width').press('Tab');
@@ -262,7 +274,7 @@ test('shared selections preview live, keep header bounds, retry stable intents a
   await expect(page.locator('#status')).toContainText('Lost Selection Reply');
   await expect(page.locator('#cancel')).toBeDisabled();
   await page.locator('#retrySelection').click();
-  await expect(page.locator('#status')).toContainText('Highlight Saved');
+  await expect(page.locator('#status')).toContainText('Highlight saved');
   expect(await page.evaluate(() => calls.filter(c => c.action === 'refresh').at(-1).selectionChrome)).toBe(false);
   const commands = await page.evaluate(() => calls.filter(c => c.action === 'selectionCommit').map(c => c.command));
   expect(commands).toHaveLength(2); expect(new Set(commands).size).toBe(1);
@@ -306,7 +318,7 @@ test('late ink tile replies cannot paint a different page or retain offscreen im
     const { createInkSlices } = await import('/readerlab/shared-annotations.js');
     const slot = document.createElement('span'); slot.dataset.annotation = 'one'; slot.dataset.start = '0'; document.body.append(slot);
     const later = slot.cloneNode(); later.dataset.start = '1000'; document.body.append(later);
-    const reader = { doc: document, annotations: [{ id: 'one', inputHash: 'hash', hasInk: true, width: 10000 }] };
+    const reader = { doc: document, annotationElements:()=>[slot,later], annotations: [{ id: 'one', inputHash: 'hash', hasInk: true, width: 10000 }] };
     let current = { token: 'first' }, respond; let calls = 0;
     const slices = createInkSlices(reader, () => { calls++; return new Promise(resolve => { respond = resolve; }); }, () => current, () => {});
     slices.update({ slots: [{ id: 'one', start: 0, end: 1000, width: 600 }, { id: 'one', start: 1000, end: 2000, width: 600 }] });

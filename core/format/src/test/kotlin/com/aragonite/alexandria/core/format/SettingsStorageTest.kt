@@ -32,6 +32,8 @@ class SettingsStorageTest {
                 startView = StartView.LIBRARY,
                 syncServerUrl = "https://sync.example",
                 textShowBorder = false,
+                fountainTaperStart = 1,
+                fountainTaperEnd = 3,
             )
         }
 
@@ -42,6 +44,8 @@ class SettingsStorageTest {
         assertEquals(StartView.LIBRARY, s.startView)
         assertEquals("https://sync.example", s.syncServerUrl)
         assertEquals(false, s.textShowBorder)
+        assertEquals(1,s.fountainTaperStart)
+        assertEquals(3,s.fountainTaperEnd)
     }
 
     @Test

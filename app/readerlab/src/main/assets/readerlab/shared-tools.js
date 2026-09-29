@@ -2,10 +2,12 @@ import { tr, number } from './reader-locale.js';
 import { createPenu } from './penu.js';
 
 export function setupEditorTools(reader, $, { rpc, current, getEdit, attachEdit, report, popups }) {
-  let state = { pen: 'FOUNTAIN', width: 35, erasing: false, widths: {} };
+  let state = { pen: 'FOUNTAIN', width: 35, erasing: false, widths: {}, taperStart: 0, taperEnd: 0 };
   let busy = false, menu = false, resizing = false, resizeIntent = null;
   const call = (action, args = {}) => rpc(action, { token: current().token, ...args });
-  const penu = createPenu($, { rememberedWidth: pen => state.widths[pen] ?? 35, onChange: () => void setTool(false) });
+  const penu = createPenu($, { rememberedWidth: pen => state.widths[pen] ?? 35, onChange: () => void setTool(false),
+    taper: () => ({ start: state.taperStart, end: state.taperEnd }),
+    onTaperChange: value => void setTool(false, { taperStart: value.start, taperEnd: value.end }) });
   function sync() {
     $('draw').setAttribute('aria-pressed', String(!state.erasing)); $('erase').setAttribute('aria-pressed', String(state.erasing));
     penu.sync();
@@ -16,17 +18,17 @@ export function setupEditorTools(reader, $, { rpc, current, getEdit, attachEdit,
   }
   async function load() {
     const result = await call('editToolsState');
-    if (result) state = result;
+    if (result) state = { ...state, ...result };
     $('pen').value = state.pen; $('width').value = state.width; sync();
   }
   const label = () => state.erasing ? tr('reader_stroke_eraser') : tr('reader_tool_width',$('pen').selectedOptions[0].textContent,number(state.width));
-  async function setTool(erasing) {
+  async function setTool(erasing, taper = {}) {
     if (busy || !getEdit()?.attached) return;
     const width = Number($('width').value), pen = $('pen').value;
     if (!Number.isInteger(width) || width < 7 || width > 250) { report(tr('reader_thickness_must_be_7_250')); return; }
     const old = state;
-    state = { pen, width, erasing, widths: { ...state.widths, [pen]: width } }; sync(); lock(true);
-    try { await call('editTools', { pen, width, erasing }); report(label()); }
+    state = { ...state, ...taper, pen, width, erasing, widths: { ...state.widths, [pen]: width } }; sync(); lock(true);
+    try { await call('editTools', { pen, width, erasing, taperStart: state.taperStart, taperEnd: state.taperEnd }); report(label()); }
     catch (error) { state = old; $('pen').value = old.pen; $('width').value = old.width; sync(); report(error.message); }
     finally { lock(false); }
   }

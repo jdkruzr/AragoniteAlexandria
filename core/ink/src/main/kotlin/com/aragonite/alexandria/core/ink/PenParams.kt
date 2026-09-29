@@ -15,6 +15,7 @@ data class PenParams(
     val wMax: Int,
     val behind: Boolean,
     val brushKind: BrushKind = BrushKind.FOUNTAIN,
+    val fountainTaper: FountainTaper = FountainTaper.NONE,
 ) {
     companion object {
         /** Opaque black ink (Fountain, Fineliner). */

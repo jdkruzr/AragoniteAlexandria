@@ -272,7 +272,7 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
             if (!admitGesture()) return
             inStroke = true; strokeState?.invoke(true)
             cancelPreview(); previewFrames = 0; worstPreviewUs = 0
-            builder = StrokeBuilder(params.color, params.wMin, params.wMax, params.brushKind)
+            builder = StrokeBuilder(params.color, params.wMin, params.wMax, params.brushKind, fountainTaper=params.fountainTaper)
             if (!backend.ownsInput() && !matchedPreview) {
                 renderPreview()
                 liveBitmap?.let { backend.startStroke(it, location()) }
@@ -285,7 +285,7 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
             // Non-Boox display accelerators retain the bitmap supplied at startStroke.
             val acceleratorBitmap = if (!matchedPreview) liveBitmap else null
             cancelPreview()
-            val completed = current.toStroke()
+            val completed = current.finish()
             strokes.add(completed); inkRevision++; builder = null
             // Firmware batches arrive in one UI callback. Never replay the page per sample:
             // that makes each new stroke O(samples * all previous ink) and starves Android input.

@@ -41,6 +41,7 @@ class StrokeBuilder(
     val penWidthMax: Int = Stroke.DEFAULT_WIDTH_MAX,
     val brushKind: BrushKind = BrushKind.FOUNTAIN,
     val brushVersion: Int = BrushKind.CURRENT_VERSION,
+    val fountainTaper: FountainTaper = FountainTaper.NONE,
 ) {
     private val id = Ulid.generate()
     private val _points = mutableListOf<StrokePoint>()
@@ -62,4 +63,7 @@ class StrokeBuilder(
     )
 
     fun isEmpty(): Boolean = _points.isEmpty()
+
+    /** Finalize once at pen-up; preview snapshots deliberately retain the native pressure. */
+    fun finish(): Stroke = fountainTaper.finish(toStroke())
 }
