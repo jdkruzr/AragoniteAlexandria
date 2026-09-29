@@ -10,10 +10,10 @@ dependencies and explicitly paused/deferred work.
 
 - Root: `/home/jtd/AragoniteAlexandria`; branch `main`.
 - Implementation HEAD at handoff: `3a6af19` (Zoom and Pan menu restyle).
-- **Substantial uncommitted implementation is present.** PDF/stickies, corrected
-  transcription, Fountain taper, menu scrolling, recognition and related tests
-  are among the tracked edits and new files. They were not included in Hosting's
-  `2a2aa22` push. Preserve them; inspect `git status` before staging anything.
+- The formerly uncommitted PDF/stickies, corrected transcription, Fountain taper,
+  menu scrolling and recognition work was committed and pushed on 2026-09-29
+  (`a6725b7`..`a31b957`); see C1 in [remaining steps](remaining-steps.md).
+  Still inspect `git status` before staging anything.
 - The context migration commits only instructions, this handoff and the coordinated
   documentation-only Rhizome revision pin. It does not release that dirty code.
 - Package base is `com.aragonite.alexandria`. Qualification uses a separate package

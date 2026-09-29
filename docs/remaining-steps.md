@@ -7,9 +7,16 @@ Cloud porting/deployment remains paused; writing this list does not resume it.
 
 ## C1. Secure and review the current implementation checkpoint
 
-- [ ] Review and checkpoint the existing uncommitted PDF/sticky/correction,
+- [x] Review and checkpoint the existing uncommitted PDF/sticky/correction,
   Fountain taper, menu-scroll and recognition changes in focused commits. Preserve
   unrelated work; documentation pushes did not save those implementation changes.
+  2026-09-29: committed and pushed as `a6725b7` (copy), `b3da21d` (ML Kit access),
+  `62ee2d4` (menu scroll), `fc9dffc` (Fountain taper), `a31b957` (PDF/stickies/
+  corrections). Files spanning features went into the latest relevant commit, so
+  only the final commit is guaranteed to build. Kotlin unit tests passed on that
+  exact tree beforehand (app:notes 545, core:format 317, core:ink 128,
+  core:reader 117; 0 failures, 0 reported skips). Browser (`npm test`),
+  qualification and Stage 2 harness runs were not repeated.
 - [ ] Reconcile the corresponding local UltraBridge reader-contract/search edits
   and record compatible source revisions before future integration testing.
 - [ ] Run fresh Android/core/browser tests and the required real-HTTP/parity
