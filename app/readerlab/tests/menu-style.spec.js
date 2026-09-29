@@ -28,6 +28,61 @@ async function centeredDots(locator) {
   expect(shape.dx).toBeLessThan(.6); expect(shape.dy).toBeLessThan(.6);
 }
 
+test('Shared popup borders stay outside scrolling content at both ends', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 480 });
+  await openBook(page); await addNote(page);
+  const check = async selector => {
+    const popup = page.locator(selector);
+    await expect(popup).toBeVisible();
+    for (const end of [false, true]) {
+      const protectedEdges = await popup.evaluate((el, end) => {
+        el.scrollTop = end ? el.scrollHeight : 0;
+        const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return { overflow: s.overflowY, top: s.borderTopWidth, bottom: s.borderBottomWidth,
+          hits: [r.top + 1, r.bottom - 1].map(y => document.elementFromPoint(r.left + r.width / 2, y) === el) };
+      }, end);
+      expect(protectedEdges).toEqual({ overflow: 'auto', top: '3px', bottom: '3px', hits: [true, true] });
+    }
+    await page.keyboard.press('Escape');
+  };
+  await page.locator('#draw').click(); await check('#penOptions');
+  await page.locator('#noteMenu').click(); await check('#noteOptions');
+  await page.locator('#done').click(); await page.waitForFunction(() => !reader.busy);
+  await page.locator('#menu').click(); await check('#controls');
+  await page.locator('#menu').click(); await page.locator('#toc').click(); await check('#list');
+});
+
+test('Menu arrows track overflow, scroll without choosing tools, and recover after filtering and resize', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 480 });
+  await openBook(page); await addNote(page);
+  await page.locator('#draw').click();
+  const popup = page.locator('#penOptions');
+  const up = popup.getByRole('button', { name: 'Scroll Menu Up' });
+  const down = popup.getByRole('button', { name: 'Scroll Menu Down' });
+  await expect(up).toBeHidden(); await expect(down).toBeVisible();
+  const before = await popup.boundingBox(), pen = await page.locator('#pen').inputValue();
+  await down.click(); await expect(up).toBeVisible();
+  expect(await page.locator('#pen').inputValue()).toBe(pen);
+  await popup.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(down).toBeHidden(); await expect(up).toBeVisible();
+  expect(await popup.boundingBox()).toEqual(before);
+  await up.click(); await expect(down).toBeVisible();
+  await page.setViewportSize({ width: 720, height: 2400 });
+  await expect(down).toBeHidden(); await expect(up).toBeHidden();
+  await page.setViewportSize({ width: 360, height: 480 });
+  await expect(down).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.locator('#draw').click();
+  await expect(down).toBeVisible();
+  await popup.evaluate(el => { el.scrollTop = 0; });
+  await expect(up).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.locator('#done').click(); await page.waitForFunction(() => !reader.busy);
+  await page.locator('#menu').click(); await page.locator('#toc').click();
+  await page.locator('#listSearch').fill('no such chapter anywhere');
+  await expect(page.locator('#list .menuScrollHint:visible')).toHaveCount(0);
+});
+
 for (const width of [320, 720]) test(`Compact toolbar uses wide rectangular controls without changing height across modes at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 800 });
   await openBook(page);
@@ -86,6 +141,7 @@ test('All menu actions are bordered, including dynamic rows; headings and status
   await page.locator('#closeList').click();
   await page.locator('#menu').click(); await page.locator('#notes').click();
   const unbordered = await page.locator('dialog button, dialog summary').evaluateAll(buttons => buttons.filter(button => {
+    if (button.classList.contains('menuScrollHint')) return false; // Viewport chrome, not a menu choice.
     const s = getComputedStyle(button);
     return ['Top', 'Right', 'Bottom', 'Left'].some(side => parseFloat(s[`border${side}Width`]) < 1 || s[`border${side}Style`] === 'none');
   }).map(b => b.id || b.textContent || b.getAttribute('aria-label')));

@@ -11,6 +11,17 @@ import android.widget.EditText
 
 /** View counterparts of the Compose library controls; presentation only, no store access. */
 internal object LibrarySurfaceStyle {
+    /** Stationary chrome outside the scrolling viewport; children cannot paint over its border. */
+    fun popupFrame(content:android.view.View)=android.widget.FrameLayout(content.context).apply {
+        val border=EinkUiStyle.borderPixels(context)
+        setPadding(border,border,border,border)
+        background=surface(context,outlined=false)
+        foreground=surface(context,fillColor=Color.TRANSPARENT)
+        clipToOutline=true;clipChildren=true;clipToPadding=true
+        val viewport=if(content is android.widget.ScrollView) MenuScrollFrame(content) else content
+        addView(viewport,android.widget.FrameLayout.LayoutParams(-1,-1))
+    }
+
     fun px(context: Context, dimension: Int) = context.resources.getDimensionPixelSize(dimension)
     fun surface(context: Context, filled: Boolean = false, outlined: Boolean = true, fillColor: Int = Color.WHITE) = GradientDrawable().apply {
         setColor(if (filled) Color.BLACK else fillColor)

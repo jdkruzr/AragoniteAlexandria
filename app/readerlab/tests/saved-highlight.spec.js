@@ -25,7 +25,7 @@ for (const format of ['epub', 'mobi']) test(`${format}: accepted highlight opens
   const before = await page.evaluate(() => ({ box: reader.host.getBoundingClientRect().toJSON(), metrics: reader.metrics.length, page: reader.renderer.page }));
   await tap(page);
   await expect(page.getByRole('dialog', { name: 'Highlight Actions' })).toBeVisible();
-  await expect(page.locator('#savedHighlightOptions > button')).toHaveText(['Write Note', 'Adjust Highlight', 'Delete Highlight']);
+  await expect(page.locator('#savedHighlightOptions > button:not(.menuScrollHint)')).toHaveText(['Write Note', 'Adjust Highlight', 'Delete Highlight']);
   expect((await page.locator('#savedHighlightOptions').boundingBox()).y).toBeLessThan(100);
   expect(await page.evaluate(() => ({ box: reader.host.getBoundingClientRect().toJSON(), metrics: reader.metrics.length, page: reader.renderer.page }))).toEqual(before);
   await page.evaluate(() => reader.turn(1));

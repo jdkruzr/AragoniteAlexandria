@@ -97,7 +97,7 @@ internal class WriterTextMenuView(context:Context,
             })
         },LayoutParams(-1,-2).apply {bottomMargin=gap})
         val frame=FrameLayout(context)
-        frame.addView(list,FrameLayout.LayoutParams(-1,-1))
+        frame.addView(MenuScrollFrame(list),FrameLayout.LayoutParams(-1,-1))
         val empty=TextView(context).apply {setText(R.string.writer_text_no_fonts);EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}
         frame.addView(empty,FrameLayout.LayoutParams(-1,-2));list.emptyView=empty
         addView(frame,LayoutParams(-1,0,1f))

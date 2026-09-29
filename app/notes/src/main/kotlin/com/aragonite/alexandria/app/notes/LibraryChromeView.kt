@@ -70,7 +70,7 @@ internal class LibraryChromeView(
                 val stacked = maxWidth < 640.dp
                 val actionWidth = maxWidth * 0.6f
                 @Composable fun tabs(modifier: Modifier = Modifier) {
-                    Row(modifier.horizontalScroll(rememberScrollState())
+                    Row(modifier.testTag("shelfSelector").horizontalScroll(rememberScrollState())
                         .border(dimensionResource(R.dimen.eink_ui_border), Color.Black,
                             RoundedCornerShape(dimensionResource(R.dimen.library_surface_radius)))
                         .padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -93,7 +93,9 @@ internal class LibraryChromeView(
                     }
                 }
                 if (stacked) Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                    tabs(Modifier.fillMaxWidth())
+                    // Stack the actions on narrow screens, not a full-width outline around
+                    // two content-sized tabs. The scroll viewport still respects maxWidth.
+                    tabs()
                     if (hasActions) actions(Modifier.fillMaxWidth())
                 } else Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(gap)) {

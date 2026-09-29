@@ -1,5 +1,6 @@
 // Anchored menu mechanics only. Feature controllers own actions and commit policy.
 // Full-screen image zoom and cancellable import progress deliberately keep their own lifecycle.
+import { createMenuScrollHints } from './menu-scroll.js';
 export function createPopupHost({ onChange = () => {} } = {}) {
   const registrations = new Map(), sessions = new Map();
   let switching = false, resizeFrame;
@@ -8,6 +9,7 @@ export function createPopupHost({ onChange = () => {} } = {}) {
     const session = sessions.get(dialog);
     if (!session) return;
     sessions.delete(dialog);
+    registrations.get(dialog)?.scrollHints.stop();
     session.trigger?.setAttribute('aria-expanded', 'false');
     registrations.get(dialog)?.onClose?.();
     if (restoreFocus && !document.querySelector('dialog[open]')) {
@@ -17,8 +19,10 @@ export function createPopupHost({ onChange = () => {} } = {}) {
     if (!switching) onChange();
   }
   function close(dialog, restoreFocus = true) {
+    if (registrations.get(dialog)?.canClose?.() === false) return false;
     dialog.close();
     finish(dialog, restoreFocus);
+    return true;
   }
   function position(dialog) {
     const session = sessions.get(dialog);
@@ -39,10 +43,11 @@ export function createPopupHost({ onChange = () => {} } = {}) {
       left: `${Math.max(left + margin, Math.min(preferred, left + width - popupWidth - margin))}px`,
       top: `${y}px`, maxHeight: `${Math.max(0, top + height - y - margin)}px`,
     });
+    registrations.get(dialog)?.scrollHints.update();
   }
-  function register(dialog, { closeButton, onClose, modal = true } = {}) {
+  function register(dialog, { closeButton, onClose, modal = true, scrollViewport, canClose } = {}) {
     if (registrations.has(dialog)) throw new Error(`Popup already registered: ${dialog.id}`);
-    registrations.set(dialog, { onClose, modal });
+    registrations.set(dialog, { onClose, modal, canClose, scrollHints: createMenuScrollHints(dialog, scrollViewport) });
     if (closeButton) closeButton.onclick = () => close(dialog);
     // Native close events are queued. Ignore an old event if this dialog has since reopened.
     dialog.addEventListener('close', () => { if (!dialog.open) finish(dialog); });
@@ -64,7 +69,7 @@ export function createPopupHost({ onChange = () => {} } = {}) {
     if (dialog.open) { position(dialog); return; }
     switching = true;
     try {
-      for (const other of [...sessions.keys()]) close(other, false);
+      for (const other of [...sessions.keys()]) if (close(other, false) === false) return;
       sessions.set(dialog, { anchor, trigger });
       if (trigger) {
         trigger.setAttribute('aria-haspopup', 'dialog');
@@ -74,6 +79,7 @@ export function createPopupHost({ onChange = () => {} } = {}) {
       position(dialog);
       if (registrations.get(dialog).modal) dialog.showModal();
       else dialog.show();
+      registrations.get(dialog).scrollHints.start();
     } catch (error) {
       finish(dialog, false); throw error;
     } finally { switching = false; onChange(); }

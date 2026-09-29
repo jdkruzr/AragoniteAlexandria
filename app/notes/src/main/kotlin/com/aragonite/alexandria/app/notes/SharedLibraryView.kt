@@ -426,7 +426,7 @@ internal class SharedLibraryView(
         }
         val details=LinearLayout(context).apply {orientation=VERTICAL}
         val metadata=TextView(context).apply {
-            val format=if(book.book.mediaType=="application/epub+zip") "EPUB" else "MOBI"
+            val format=when(book.book.mediaType) {"application/epub+zip"->"EPUB";"application/pdf"->"PDF";else->"MOBI"}
             text=context.getString(if(book.deleted) R.string.shared_library_trashed else if(book.contentReady) R.string.shared_library_available else R.string.shared_library_pending,
                 format,android.text.format.Formatter.formatShortFileSize(context,book.book.byteLength))
             EinkUiStyle.text(this,if(compact) R.dimen.library_compact_meta_text else R.dimen.eink_ui_meta_text);setPadding(0,0,0,pixels(3))
@@ -497,8 +497,8 @@ internal class SharedLibraryView(
     private fun menu(anchor:View,choices:List<Pair<String,()->Unit>>,heading:Int=R.string.library_book_menu_heading,selectedLabel:String?=null) {
         popup?.dismiss();val content=LinearLayout(context).apply {orientation=VERTICAL;setPadding(gap,gap,gap,gap)}
         val panel=ScrollView(context).apply {addView(content)}
-        val window=PopupWindow(panel,pixels(320).coerceAtMost(width-inset*2),-2,true).apply {
-            setBackgroundDrawable(frame());isOutsideTouchable=true;elevation=0f;inputMethodMode=PopupWindow.INPUT_METHOD_NOT_NEEDED
+        val window=PopupWindow(LibrarySurfaceStyle.popupFrame(panel),pixels(320).coerceAtMost(width-inset*2),-2,true).apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));isOutsideTouchable=true;elevation=0f;inputMethodMode=PopupWindow.INPUT_METHOD_NOT_NEEDED
         }
         content.addView(TextView(context).apply {
             setText(heading);EinkUiStyle.text(this,R.dimen.eink_ui_meta_text,medium=true)

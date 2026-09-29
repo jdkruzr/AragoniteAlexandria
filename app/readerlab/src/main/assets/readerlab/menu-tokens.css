@@ -22,8 +22,11 @@
   --menu-gap: 4px;
   --menu-inset: 6px;
   --menu-heading-inset: 8px;
+  --menu-form-inset: 12px;
+  --menu-form-gap: 12px;
   --menu-section-padding: 1px 5px;
   --menu-icon-target: 40px;
+  --menu-scroll-strip-height: 24px;
   --reader-toolbar-control-height: 32px;
   --reader-toolbar-icon-size: 24px;
   --reader-toolbar-font-size: 17px;
