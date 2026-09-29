@@ -24,6 +24,10 @@ Cloud porting/deployment remains paused; writing this list does not resume it.
   pairs with client `a31b957` and Rhizome `21a77ad`.
 - [ ] Run fresh Android/core/browser tests and the required real-HTTP/parity
   harness against the exact checkpoint. Record skips explicitly, not as passes.
+  2026-09-29 partial: readerlab `npm test` at `8ea7fee` passed 160/160 Playwright
+  tests (headless system Chrome, 600×800, 2.1 min), including the new PDF, sticky
+  layout/notes and transcription-editor specs. Stage 2 harness and on-device
+  qualification still pending for this checkpoint.
 - [ ] Reconcile stale opening checklists against later dated results in the
   [larger review](design-plans/2026-09-12-forestread-progress-review.md) and
   [PDF plan](design-plans/2026-09-20-pdf-sticky-annotations.md); retain the history.
