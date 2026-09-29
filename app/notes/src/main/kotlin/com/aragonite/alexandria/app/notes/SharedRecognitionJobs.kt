@@ -18,12 +18,15 @@ internal class SharedRecognitionJobs(private val context:Context,private val sto
         job=scope.launch {
             previousJob?.cancelAndJoin()
             mutable.value=State(running=true)
-            val recognizer=MlKitRecognizer()
+            val recognizer=MlKitRecognizer(context)
             try {
                 val language=HandwritingPreferences.shared(context).current()
                 val endpoint=HandwritingPreferences.shared(context).usesEndpoint()
-                val models=RecognitionModelManager()
-                if(!endpoint && !models.isDownloaded(language))models.download(language).getOrThrow()
+                if(!endpoint) {
+                    val models=RecognitionModelManager(context)
+                    models.requireAvailable()
+                    if(!models.isDownloaded(language))models.download(language).getOrThrow()
+                }
                 for(notebook in store.syncNotebookIds()) {
                     for(page in store.recognitionPages(notebook,replace,endpoint)) {
                         ensureActive()

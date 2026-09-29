@@ -21,16 +21,22 @@ internal class RecognitionSettingsForm(context:Context,store:NotebookStore,books
         }) {jobs.cancel();jobs.start();books.resumeRecognition();books.retryRecognition();endpoint.changed()}}
         val queue=RecognitionQueueSection(this,endpoint,scope)
         val rows=LinearLayout(context).apply {orientation=VERTICAL}
-        fun refresh() {work({withContext(Dispatchers.IO) {RecognitionModelManager().installedLanguages()} to preferences.current()}) {(installed,current) ->
+        fun refresh() {
+            if(runCatching {RecognitionModelManager(context).requireAvailable()}.isFailure) {
+                status.visibility=android.view.View.VISIBLE
+                status.setText(R.string.recognition_permissions_unavailable)
+                return
+            }
+            work({withContext(Dispatchers.IO) {RecognitionModelManager(context).installedLanguages()} to preferences.current()}) {(installed,current) ->
             rows.removeAllViews()
             for(language in HandwritingPreferences.languages) {
                 val row=LinearLayout(context).apply {orientation=VERTICAL}
                 rows.addView(row)
                 row.addView(TextView(context).apply {text=context.getString(if(language in installed) R.string.settings_model_installed else R.string.settings_model_missing,ReaderRecognitionText.language(context,language));EinkUiStyle.text(this,R.dimen.eink_ui_body_text)})
-                if(language !in installed) action(R.string.settings_download_model,"modelDownload:$language",row) {work({withContext(Dispatchers.IO) {RecognitionModelManager().download(language).getOrThrow()}}) {books.retryRecognition();jobs.start();scope.launch {yield();refresh()}}}
+                if(language !in installed) action(R.string.settings_download_model,"modelDownload:$language",row) {work({withContext(Dispatchers.IO) {RecognitionModelManager(context).download(language).getOrThrow()}}) {books.retryRecognition();jobs.start();scope.launch {yield();refresh()}}}
                 else if(language.substringBefore('-')!=current.substringBefore('-')) action(R.string.settings_remove_model,"modelRemove:$language",row) {work({
                     check(language.substringBefore('-')!=preferences.current().substringBefore('-'))
-                    withContext(Dispatchers.IO) {RecognitionModelManager().delete(language).getOrThrow()}
+                    withContext(Dispatchers.IO) {RecognitionModelManager(context).delete(language).getOrThrow()}
                 }) {scope.launch {yield();refresh()}}}
             }
         }}

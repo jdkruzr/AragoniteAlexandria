@@ -88,8 +88,8 @@ class ReaderRecognitionSettingsQualificationTest {
         val config=android.content.res.Configuration(context.resources.configuration).apply {setLocale(java.util.Locale.ENGLISH)}
         val english=context.createConfigurationContext(config)
         for(phase in ReaderRecognitionPhase.entries) assertTrue(ReaderRecognitionText.message(english,ReaderRecognitionStatus(phase=phase,failures=1)).isNotBlank())
-        assertEquals("1 Annotation Could Not Be Recognized",ReaderRecognitionText.message(english,ReaderRecognitionStatus(phase=ReaderRecognitionPhase.PARTIAL_FAILURE,failures=1)))
-        assertEquals("3 Annotations Could Not Be Recognized",ReaderRecognitionText.message(english,ReaderRecognitionStatus(phase=ReaderRecognitionPhase.PARTIAL_FAILURE,failures=3)))
+        assertEquals("1 annotation could not be recognized",ReaderRecognitionText.message(english,ReaderRecognitionStatus(phase=ReaderRecognitionPhase.PARTIAL_FAILURE,failures=1)))
+        assertEquals("3 annotations could not be recognized",ReaderRecognitionText.message(english,ReaderRecognitionStatus(phase=ReaderRecognitionPhase.PARTIAL_FAILURE,failures=3)))
         assertTrue(ReaderRecognitionText.language(english,"en-US").startsWith("English"))
     }
 }

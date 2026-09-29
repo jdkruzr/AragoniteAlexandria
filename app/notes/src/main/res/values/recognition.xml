@@ -12,16 +12,17 @@
     <string name="recognition_language">Language: %1$s</string>
     <string name="recognition_not_configured">Recognition is not configured for this host.</string>
     <string name="recognition_paused">Paused</string>
-    <string name="recognition_waiting_for_ink">Recognition Waits Until Writing Is Finished</string>
-    <string name="recognition_checking_model">Checking Handwriting Model…</string>
-    <string name="recognition_downloading_model">Downloading Handwriting Model…</string>
-    <string name="recognition_model_unavailable">Handwriting Model Unavailable · Retry When Connected</string>
-    <string name="recognition_running">Recognizing Handwriting…</string>
-    <string name="recognition_up_to_date">Handwriting Recognition Up To Date</string>
-    <string name="recognition_unavailable">Handwriting Recognition Unavailable</string>
+    <string name="recognition_waiting_for_ink">Recognition waits until writing is finished</string>
+    <string name="recognition_checking_model">Checking handwriting model…</string>
+    <string name="recognition_downloading_model">Downloading handwriting model…</string>
+    <string name="recognition_model_unavailable">Handwriting model unavailable · retry when connected</string>
+    <string name="recognition_running">Recognizing handwriting…</string>
+    <string name="recognition_up_to_date">Handwriting recognition up to date</string>
+    <string name="recognition_unavailable">Handwriting recognition unavailable</string>
+    <string name="recognition_permissions_unavailable">On-device handwriting recognition is unavailable in this build: Internet and network-state permissions are required. Already downloaded models can still be used offline in a build with these permissions.</string>
     <string name="recognition_closed">Closed</string>
     <plurals name="recognition_failed_annotations">
-        <item quantity="one">%1$d Annotation Could Not Be Recognized</item>
-        <item quantity="other">%1$d Annotations Could Not Be Recognized</item>
+        <item quantity="one">%1$d annotation could not be recognized</item>
+        <item quantity="other">%1$d annotations could not be recognized</item>
     </plurals>
 </resources>

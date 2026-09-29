@@ -11,20 +11,16 @@ internal class AndroidReaderRecognitionEngine(context:android.content.Context,ov
     override val languageChanges get()=HandwritingPreferences.shared(context).language
     override fun forLanguage(language:String)=AndroidReaderRecognitionEngine(context,language)
     override val model="mlkit-digital-ink:$language"
-    private val models by lazy {RecognitionModelManager()}
+    private val models by lazy {RecognitionModelManager(context)}
     override suspend fun prepare(downloading:()->Unit) {
-        // ML Kit's downloader throws on its own executor if connectivity permission is
-        // missing: a coroutine catch cannot contain that process-fatal SDK exception.
-        check(listOf(android.Manifest.permission.INTERNET,android.Manifest.permission.ACCESS_NETWORK_STATE).all {
-            context.checkSelfPermission(it)==android.content.pm.PackageManager.PERMISSION_GRANTED
-        }) {"Recognition Requires The Network-Enabled Qualification Build"}
+        models.requireAvailable()
         if(!models.isDownloaded(language)) {
             currentCoroutineContext().ensureActive();downloading();models.download(language).getOrThrow()
         }
         currentCoroutineContext().ensureActive()
     }
     override suspend fun recognize(ink:List<StoredRecord>):String {
-        val recognizer=MlKitRecognizer()
+        val recognizer=MlKitRecognizer(context)
         try {
             val lines=FullPageOcr.segmentLines(ink.map(ReaderInkCodec::decode))
             val text=mutableListOf<String>()

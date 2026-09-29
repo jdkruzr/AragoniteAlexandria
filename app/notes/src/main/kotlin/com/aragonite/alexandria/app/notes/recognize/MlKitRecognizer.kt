@@ -1,5 +1,6 @@
 package com.aragonite.alexandria.app.notes.recognize
 
+import android.content.Context
 import android.util.Log
 import com.aragonite.alexandria.core.ink.Stroke
 import com.google.mlkit.common.MlKitException
@@ -17,7 +18,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 // of the activity). Defensive throughout — every MLKit call wrapped, every
 // failure mode mapped to a typed RecognizerError so RecognizeFlowLogic can route.
 
-class MlKitRecognizer : Recognizer {
+class MlKitRecognizer internal constructor(private val access: MlKitAccess) : Recognizer {
+    constructor(context: Context) : this(MlKitAccess(context.applicationContext))
 
     private val cache = mutableMapOf<String, DigitalInkRecognizer>()
 
@@ -44,6 +46,11 @@ class MlKitRecognizer : Recognizer {
     ): Result<RecognizedText> {
         if (strokes.isEmpty() || strokes.all { it.points.isEmpty() }) {
             return Result.success(RecognizedText(text = "", candidates = emptyList()))
+        }
+        try {
+            access.requireAvailable()
+        } catch (e: IllegalStateException) {
+            return Result.failure(RecognizerError.Unknown(e.message.orEmpty()))
         }
         val recognizer = recognizerFor(langTag)
             ?: return Result.failure(RecognizerError.Unknown("Recognizer for '$langTag' is unavailable"))

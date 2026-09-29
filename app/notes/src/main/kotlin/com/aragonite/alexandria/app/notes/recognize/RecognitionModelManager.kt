@@ -1,5 +1,6 @@
 package com.aragonite.alexandria.app.notes.recognize
 
+import android.content.Context
 import android.util.Log
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -27,9 +28,16 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  * Defensive throughout: an unknown language tag, a transient GMS failure, or a model
  * library crash returns `Result.failure(...)` / `false` — never throws.
  */
-class RecognitionModelManager {
+class RecognitionModelManager internal constructor(
+    private val access: MlKitAccess,
+    remoteFactory: () -> RemoteModelManager = { RemoteModelManager.getInstance() }
+) {
+    constructor(context: Context) : this(MlKitAccess(context.applicationContext))
 
-    private val remote: RemoteModelManager = RemoteModelManager.getInstance()
+    private val remote by lazy(remoteFactory)
+
+    /** Explicit availability check for UI that should not display a missing-model list. */
+    fun requireAvailable() = access.requireAvailable()
 
     /** Build the per-language model handle. Returns null on an unknown tag. */
     private fun modelFor(langTag: String): DigitalInkRecognitionModel? = try {
@@ -43,8 +51,9 @@ class RecognitionModelManager {
 
     /** True iff the model for [langTag] is already on disk. False on any failure. */
     suspend fun isDownloaded(langTag: String): Boolean {
-        val model = modelFor(langTag) ?: return false
         return try {
+            access.requireAvailable()
+            val model = modelFor(langTag) ?: return false
             suspendCancellableCoroutine { cont ->
                 remote.isModelDownloaded(model)
                     .addOnSuccessListener { ok -> cont.resume(ok ?: false) }
@@ -68,10 +77,11 @@ class RecognitionModelManager {
         langTag: String,
         onProgress: (Int) -> Unit = {}
     ): Result<Unit> {
-        val model = modelFor(langTag)
-            ?: return Result.failure(IllegalArgumentException("Unknown language tag: $langTag"))
-        onProgress(0)
         return try {
+            access.requireAvailable()
+            val model = modelFor(langTag)
+                ?: return Result.failure(IllegalArgumentException("Unknown language tag: $langTag"))
+            onProgress(0)
             suspendCancellableCoroutine { cont ->
                 remote.download(model, DownloadConditions.Builder().build())
                     .addOnSuccessListener {
@@ -91,9 +101,10 @@ class RecognitionModelManager {
 
     /** Delete the on-disk model for [langTag]. No-op if it wasn't downloaded. */
     suspend fun delete(langTag: String): Result<Unit> {
-        val model = modelFor(langTag)
-            ?: return Result.failure(IllegalArgumentException("Unknown language tag: $langTag"))
         return try {
+            access.requireAvailable()
+            val model = modelFor(langTag)
+                ?: return Result.failure(IllegalArgumentException("Unknown language tag: $langTag"))
             suspendCancellableCoroutine { cont ->
                 remote.deleteDownloadedModel(model)
                     .addOnSuccessListener { cont.resume(Result.success(Unit)) }
