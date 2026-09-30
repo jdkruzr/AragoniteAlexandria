@@ -14,8 +14,10 @@ Cloud porting/deployment remains paused; writing this list does not resume it.
   `62ee2d4` (menu scroll), `fc9dffc` (Fountain taper), `a31b957` (PDF/stickies/
   corrections). Files spanning features went into the latest relevant commit, so
   only the final commit is guaranteed to build. Kotlin unit tests passed on that
-  exact tree beforehand (app:notes 545, core:format 317, core:ink 128,
-  core:reader 117; 0 failures, 0 reported skips). Browser (`npm test`),
+  exact tree beforehand (app:notes 545, core:format 317, core:ink 128; 0 failures,
+  0 skips). Correction: the "core:reader 117" originally listed here was a stale
+  September 21 result; the root build compiles no reader tests. The 117 reader
+  tests were run fresh by the Stage 2 harness below (22 suites, 0 failures/skips). Browser (`npm test`),
   qualification and Stage 2 harness runs were not repeated.
 - [x] Reconcile the corresponding local UltraBridge reader-contract/search edits
   and record compatible source revisions before future integration testing.
