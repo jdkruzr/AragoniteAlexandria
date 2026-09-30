@@ -10,10 +10,3 @@ object SyncBackoff {
         return if (grown >= capMs) capMs else grown.toLong()
     }
 }
-
-/** The pull-first join policy: drop the auto-created bootstrap notebook only when it was pristine
- *  AND the pull delivered some other notebook (so a first device keeps and uploads it). Pure. */
-object SyncJoinPlan {
-    fun shouldDiscardBootstrap(wasPristine: Boolean, bootstrapId: String, notebookIdsAfterPull: List<String>): Boolean =
-        wasPristine && notebookIdsAfterPull.any { it != bootstrapId }
-}
