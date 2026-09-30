@@ -268,7 +268,9 @@ class SimpleRestoreQualificationTest {
             withContext(Dispatchers.Main) {next.getButton(AlertDialog.BUTTON_POSITIVE).performClick()}
             val controller=withContext(Dispatchers.Main) {SettingsQualificationActivity::class.java.getDeclaredField("backups")
                 .apply {isAccessible=true}.get(activity) as SharedBackupController}
-            withTimeout(15000) {while(controller.state.value.busy) delay(30)}
+            // AlertDialog posts button listeners, so restore() may not have started yet: wait for a
+            // settled result, not merely !busy (which is also the untouched idle state).
+            withTimeout(15000) {while(controller.state.value.let {it.busy || it.message==R.string.library_backup_idle}) delay(30)}
             assertEquals(R.string.library_backup_failed,controller.state.value.message)
             assertEquals(before,store.readerIdentity());assertEquals(history,store.syncHistorySnapshot())
             assertNull(SelectedLibraryStore(EncryptedPrefsCredentialsBackend(context),workspace).read())

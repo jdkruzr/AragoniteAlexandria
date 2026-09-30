@@ -48,6 +48,13 @@ Cloud porting/deployment remains paused; writing this list does not resume it.
   so the selection test taps Highlight. Stage 2's recorded source hash for that
   device-only test predates the fix. Injected input only; no human pen/ghosting
   observation, and PdfCrossDevice/BooxRefreshProbe were not run (argument-gated).
+  2026-09-30 post-cleanup (`89724ea`..`333cf6e`, dead Boox SurfaceView path removed):
+  Go 10.3 Gen II Lumi `dfef8c1` (Android 15, `4.2-rel_04212`, WebView 148.0.7759.0),
+  in-place upgrade to app `9aa443c0…` (cert `e91d14f5…`): same five classes `OK (24
+  tests)`, one assumption skip. `cancelAndInvalidFileLeaveOwnerAndSelectionUntouched`
+  had a test race (AlertDialog posts button listeners, so `!busy` could be read before
+  `restore()` started); fixed to wait for a settled result, then 5/5 isolated passes.
+  A concurrent Go 6 II run during its Android 13 update is not counted as evidence.
 - [x] Reconcile stale opening checklists against later dated results in the
   [larger review](design-plans/2026-09-12-forestread-progress-review.md) and
   [PDF plan](design-plans/2026-09-20-pdf-sticky-annotations.md); retain the history.
