@@ -1773,11 +1773,9 @@ open class MainActivity : Activity() {
         if (backend.usesFirmwareInk()) {
             backend.setInputSuspended(true)
         }
-        if (!backend.ownsPageDisplay()) {
-            // Viwoods: the writing overlay composites ink ABOVE the View pipeline, so clear it now
-            // (DrawView still topmost) or the note's ink ghosts over the Library. Model preserved.
-            drawView.blankPanelForFullScreenUi()
-        }
+        // Viwoods: the writing overlay composites ink ABOVE the View pipeline, so clear it now
+        // (DrawView still topmost) or the note's ink ghosts over the Library. Model preserved.
+        drawView.blankPanelForFullScreenUi()
         val content = findViewById<android.view.ViewGroup>(android.R.id.content)
         libraryView.show(content, store, LibraryView.Callbacks(
             onOpenNotebook = { card -> goToNotebook(card.id) },
@@ -2482,7 +2480,7 @@ open class MainActivity : Activity() {
     private fun showPagePicker() {
         if (pagesView.isShowing) return
         if (backend.usesFirmwareInk()) backend.setInputSuspended(true)
-        if (!backend.ownsPageDisplay()) drawView.blankPanelForFullScreenUi()
+        drawView.blankPanelForFullScreenUi()
         val content = findViewById<ViewGroup>(android.R.id.content)
         pagesBrowserNeedsReload = false
         pagesView.show(content, store, drawView.isViewportLocked(), PagesView.Callbacks(

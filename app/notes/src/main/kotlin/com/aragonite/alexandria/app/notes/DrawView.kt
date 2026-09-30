@@ -841,10 +841,8 @@ class DrawView @JvmOverloads constructor(
      * be cleared by a host-level GC — it must be pushed clear here, while the DrawView is still the
      * topmost View (i.e. BEFORE the overlay is shown). Pushes a fully transparent frame so nothing of
      * the editor is stamped; returning to the editor re-renders from the intact model via [gcRefresh].
-     * No-op on an input-owning backend (Boox suspends firmware render + hardware-GCs instead).
      */
     fun blankPanelForFullScreenUi() {
-        if (backend?.ownsPageDisplay() == true) return
         val src = writingBitmap ?: return
         val blank = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888) // all-transparent
         val loc = IntArray(2)
@@ -2145,13 +2143,10 @@ class DrawView @JvmOverloads constructor(
      */
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        // Blit the offscreen bitmap containing all accumulated strokes unless a backend explicitly
-        // owns the retained page display. Input ownership is independent: Boox uses a firmware
-        // SurfaceView for transient live ink but keeps this host View as the committed renderer.
+        // Blit the offscreen bitmap containing all accumulated strokes. This View is the committed
+        // renderer on every backend; Boox's firmware SurfaceView only carries transient live ink.
         // Overlays below (lasso/text selection) are not part of the retained bitmap.
-        if (backend?.ownsPageDisplay() != true || inlineEditingBoxId != null) {
-            writingBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
-        }
+        writingBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
 
         // Lasso overlay (A6): selection highlight + dashed polygon, in screen coords.
         if (activeTool is Tool.Lasso || hasLassoSelection) {

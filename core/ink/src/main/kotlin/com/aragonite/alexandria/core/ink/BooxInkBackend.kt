@@ -89,7 +89,7 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
      * origin — i.e. the navbar+divider strip height. The surface spans the whole window so the
      * navbar can be excluded as a robust IN-BOUNDS positive top strip (the notable pattern), but
      * the page (DrawView/PageTransform) lives BELOW the navbar, so firmware points and the
-     * reconcile blit are shifted by this. Derived from the exclude rect's bottom in [attachInput].
+     * firmware limit rect are shifted by this. Derived from the exclude rect's bottom in [attachInput].
      */
     private var canvasTopOffset = 0
 
@@ -158,28 +158,6 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
     @Volatile
     private var cleanNextReconcile = false
 
-    /**
-     * True while a per-stroke commit ([commitInkStroke]) is queued/running. Coalesces a flurry of
-     * rapid pen-ups into a SINGLE blit+unfreeze pass over the accumulated [pendingCommitDirty] union
-     * — without this, fast handwriting backs up a queue of 300/500 ms render-toggles on
-     * [reconcileExecutor] and the firmware live-ink layer stays mostly suspended.
-     */
-    private val commitPending = AtomicBoolean(false)
-
-    /**
-     * The union (in bitmap/canvas coords) of stroke dirty rects awaiting a commit. Guarded by
-     * [commitDirtyLock]: written from the UI thread ([commitInkStroke]), drained on [reconcileExecutor].
-     */
-    private var pendingCommitDirty: Rect? = null
-
-    /**
-     * True when the coalesced commit contains alpha-composited ink whose final gray/color must be
-     * reproduced by a color-capable waveform. The Tab Ultra C Pro's fast handwriting waveform can
-     * turn neutral gray live ink green on the physical Kaleido panel even though screenshots remain
-     * perfectly neutral. Guarded by [commitDirtyLock] alongside [pendingCommitDirty].
-     */
-    private var pendingCommitNeedsAccurateColor = false
-    private val commitDirtyLock = Any()
 
     /**
      * Main-thread handler driving the debounced post-stroke un-freeze (see [commitInkStroke]). Lazy so
@@ -229,7 +207,6 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
     // refreshScreenRegion(surface, ...) acquires a green/blue cast while an ordinary Android View
     // remains neutral. The split preserves firmware latency without letting that surface color the
     // retained page.
-    override fun ownsPageDisplay(): Boolean = false
 
     override fun attachHost(host: View) {
         hostView = host
@@ -492,9 +469,10 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
             // in onSurfaceInit; it's the missing piece behind "the toolbar/overlay only updates on a
             // page change."
             EpdController.enablePost(1)
-            // Set the surface's DEFAULT update mode to the firmware handwriting-repaint waveform so a
-            // scoped surface post (the per-stroke commit blit in [commitInkStroke]) auto-refreshes just
-            // that region at handwriting speed — no explicit whole-canvas EpdController GC, hence no
+            // Set the surface's DEFAULT update mode to the firmware handwriting-repaint waveform.
+            // Originally this served per-stroke surface commit blits (since removed: DrawView owns
+            // committed pixels); kept because it is device-qualified and untested without it. A post
+            // then auto-refreshes just that region at handwriting speed — no explicit whole-canvas EpdController GC, hence no
             // per-stroke flash. This is the missing piece behind notable's flash-free per-stroke
             // commit; without it a post is silent and only an explicit refresh (the heavy reconcile)
             // shows ink. Falls back to REGAL where the handwriting mode isn't supported (notable's
@@ -847,7 +825,7 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
     override fun reconcileRepaint(bitmap: Bitmap, viewLocation: IntArray, dirtyRect: Rect?) {
         lastBitmap = bitmap
         lastViewLocation = viewLocation
-        val surface = surfaceView ?: return
+        if (surfaceView == null) return
         val th = touchHelper ?: return
         // Coalesce: if a pass is already queued, just leave the freshened lastBitmap for it to pick
         // up — don't pile on another expensive freeze.
@@ -857,10 +835,8 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
             // Clear the gate FIRST so triggers arriving during this pass queue a fresh follow-up.
             reconcilePending.set(false)
             val bmp = lastBitmap ?: return@execute
-            val w = bmp.width
-            val h = bmp.height
-            if (w <= 0 || h <= 0) return@execute
-            // Choose the waveform + consume the one-shot GC request HERE, at RUN time — NOT at queue
+            if (bmp.width <= 0 || bmp.height <= 0) return@execute
+            // Consume the one-shot GC request HERE, at RUN time — NOT at queue
             // time. A [cleanNextReconcile] set AFTER this pass was queued but before it runs must still
             // upgrade THIS pass to GC; computing the mode at queue time loses that request to coalescing
             // (every later reconcileRepaint early-returns without consuming the flag), so the ghost-clear
@@ -871,65 +847,25 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
             // that same framebuffer gray green. ANIMATION_MONO remains the cleanest mono default.
             val forceGc = cleanNextReconcile
             cleanNextReconcile = false
-            val mode = BooxRefreshPolicy.reconcileMode(colorDevice, forceGc)
             try {
-                if (!ownsPageDisplay()) {
-                    // Drop stale direct-to-panel firmware ink, then let the normal Android View
-                    // publish the canonical page. Do not blit/refresh the SurfaceView here: that is
-                    // precisely the path that tints neutral grays on Kaleido even with GC.
-                    th.isRawDrawingRenderEnabled = false
-                    hostView?.let { host -> host.post { host.invalidate() } }
-                    if (forceGc) {
-                        hostView?.postDelayed({
-                            try {
-                                EpdController.repaintEveryThing(UpdateMode.GC)
-                            } catch (t: Throwable) {
-                                Log.w(TAG, "host-page reconcile GC failed", t)
-                            }
-                        }, HOST_REPAINT_SETTLE_MS)
-                    }
-                    Thread.sleep(settleMs)
-                    th.isRawDrawingRenderEnabled = firmwareShouldBeLive()
-                    return@execute
-                }
-                // Suspending firmware render wipes its ink layer globally, so we always repaint the
-                // WHOLE canvas from the bitmap (a partial blit would blank the rest).
+                // Drop stale direct-to-panel firmware ink, then let the normal Android View
+                // publish the canonical page. Do not blit/refresh the SurfaceView here: that is
+                // precisely the path that tints neutral grays on Kaleido even with GC.
                 th.isRawDrawingRenderEnabled = false
-                blitFullCanvas(surface, bmp)
-                refreshRegion(surface, 0, canvasTopOffset, w, h, mode)
+                hostView?.let { host -> host.post { host.invalidate() } }
+                if (forceGc) {
+                    hostView?.postDelayed({
+                        try {
+                            EpdController.repaintEveryThing(UpdateMode.GC)
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "host-page reconcile GC failed", t)
+                        }
+                    }, HOST_REPAINT_SETTLE_MS)
+                }
                 Thread.sleep(settleMs)
-                // Restore render to the state the ACTIVE TOOL + suspension want — NOT unconditionally
-                // true. A blanket true re-lit the firmware ink passthrough under non-pen tools (the
-                // Text stray-ink bug). Pen & not-suspended → on; otherwise → stays off.
                 th.isRawDrawingRenderEnabled = firmwareShouldBeLive()
             } catch (t: Throwable) {
                 Log.w(TAG, "reconcileRepaint failed", t)
-            }
-        }
-    }
-
-    private fun blitFullCanvas(surface: SurfaceView, bitmap: Bitmap) {
-        // The bitmap is the canvas-sized page; the surface is full-screen, so blit into the canvas
-        // region BELOW the navbar strip ([canvasTopOffset]). The navbar region of the surface stays
-        // unblitted — it's hidden behind the opaque navbar view either way.
-        val src = Rect(0, 0, bitmap.width, bitmap.height)
-        val dst = Rect(0, canvasTopOffset, bitmap.width, canvasTopOffset + bitmap.height)
-        val canvas = try {
-            surface.holder.lockCanvas(dst)
-        } catch (t: Throwable) {
-            Log.w(TAG, "lockCanvas failed", t); null
-        } ?: return
-        try {
-            // The app's page bitmap has a TRANSPARENT background (an e-ink page is white by virtue
-            // of the panel; on Viwoods the overlay supplies it). The Onyx SurfaceView buffer is
-            // opaque/uninitialized, so lay white down first or a blank/sparse page reads as black.
-            canvas.drawColor(Color.WHITE)
-            canvas.drawBitmap(bitmap, src, dst, null)
-        } finally {
-            try {
-                surface.holder.unlockCanvasAndPost(canvas)
-            } catch (t: Throwable) {
-                Log.w(TAG, "unlockCanvasAndPost failed", t)
             }
         }
     }
@@ -938,77 +874,27 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
         lastBitmap = bitmap
         lastViewLocation = viewLocation
         if (surfaceView == null || touchHelper == null) return
-        if (!ownsPageDisplay()) {
-            // DrawView invalidates this region immediately after this callback. Keep the firmware
-            // surface out of the commit path: its live stroke served its purpose, while the ordinary
-            // View now publishes the canonical portable-brush pixels without Kaleido color cast.
-            val traceId = uiTraceId
-            lastCommitTraceId = traceId
-            lastCommitQueuedNs = SystemClock.elapsedRealtimeNanos()
-            mainHandler.removeCallbacks(unfreezeRunnable)
-            val idleDelay = if (explicitCommitRefresh) {
-                EXPLICIT_REFRESH_UNFREEZE_IDLE_MS
-            } else {
-                UNFREEZE_IDLE_MS
-            }
-            mainHandler.postDelayed(unfreezeRunnable, idleDelay)
-            Log.d(TAG, "ink trace id=$traceId committed by host view dirty=$dirtyRect")
-            return
-        }
-        // Accumulate this stroke's region into the pending union so a coalesced flurry blits ALL of
-        // them (a stroke whose region wasn't committed before the next render-toggle would vanish).
-        synchronized(commitDirtyLock) {
-            pendingCommitDirty = pendingCommitDirty?.apply { union(dirtyRect) } ?: Rect(dirtyRect)
-            pendingCommitNeedsAccurateColor = pendingCommitNeedsAccurateColor ||
-                BooxRefreshPolicy.needsAccurateColor(pen.brushKind)
-        }
+        // DrawView invalidates this region immediately after this callback. Keep the firmware
+        // surface out of the commit path: its live stroke served its purpose, while the ordinary
+        // View now publishes the canonical portable-brush pixels without Kaleido color cast.
         val traceId = uiTraceId
-        val queuedNs = SystemClock.elapsedRealtimeNanos()
         lastCommitTraceId = traceId
-        lastCommitQueuedNs = queuedNs
-        // COMMIT (per stroke) — blit the region to the surface buffer with render left ON: the
-        // firmware ink layer isn't wiped (prior strokes stay on the panel) and live ink keeps flowing
-        // uninterrupted. This only populates the buffer so a later render-toggle can reveal it; the
-        // handwriting view update mode refreshes the posted region. NO render toggle here — toggling
-        // per stroke suspends live ink for its settle window and makes fast strokes render late.
-        if (commitPending.compareAndSet(false, true)) {
-            reconcileExecutor.execute {
-                val commitStartNs = SystemClock.elapsedRealtimeNanos()
-                commitPending.set(false)
-                val surface = surfaceView ?: return@execute
-                val bmp = lastBitmap ?: return@execute
-                val (dirty, needsAccurateColor) = synchronized(commitDirtyLock) {
-                    val d = pendingCommitDirty
-                    pendingCommitDirty = null
-                    val accurate = pendingCommitNeedsAccurateColor
-                    pendingCommitNeedsAccurateColor = false
-                    d?.let { it to accurate }
-                } ?: return@execute
-                try {
-                    blitCanvasRegion(surface, bmp, dirty, needsAccurateColor)
-                    val commitEndNs = SystemClock.elapsedRealtimeNanos()
-                    Log.d(
-                        TAG,
-                        "ink trace id=$traceId commit queue-us=${elapsedUs(queuedNs, commitStartNs)} " +
-                            "blit-refresh-us=${elapsedUs(commitStartNs, commitEndNs)} dirty=$dirty"
-                    )
-                } catch (t: Throwable) {
-                    Log.w(TAG, "commitInkStroke blit failed", t)
-                }
-            }
-        }
-        // UN-FREEZE (debounced) — defer the render-only toggle until writing goes idle, so it never
-        // interrupts active writing; each pen-up cancels + re-arms it.
+        lastCommitQueuedNs = SystemClock.elapsedRealtimeNanos()
         mainHandler.removeCallbacks(unfreezeRunnable)
-        val idleDelay = if (explicitCommitRefresh) EXPLICIT_REFRESH_UNFREEZE_IDLE_MS else UNFREEZE_IDLE_MS
+        val idleDelay = if (explicitCommitRefresh) {
+            EXPLICIT_REFRESH_UNFREEZE_IDLE_MS
+        } else {
+            UNFREEZE_IDLE_MS
+        }
         mainHandler.postDelayed(unfreezeRunnable, idleDelay)
+        Log.d(TAG, "ink trace id=$traceId committed by host view dirty=$dirtyRect")
     }
 
     /**
      * The debounced post-stroke un-freeze body. Toggles ONLY the render passthrough (off → settle →
      * back to [firmwareShouldBeLive]) — NOT [TouchHelper.setRawDrawingEnabled] (toggling capture wipes
-     * live ink with no commit). Queued on [reconcileExecutor] AFTER any pending commit blit, so the
-     * surface buffer already holds every stroke when render drops → nothing vanishes, and the panel is
+     * live ink with no commit). DrawView has already published every committed stroke, so nothing
+     * vanishes when render drops, and the panel is
      * un-stuck so system refresh gestures + navbar taps work. notable's resetScreenFreeze, debounced.
      */
     private fun runUnfreeze() {
@@ -1024,7 +910,7 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
             val startNs = SystemClock.elapsedRealtimeNanos()
             try {
                 th.isRawDrawingRenderEnabled = false
-                if (!ownsPageDisplay()) hostView?.let { host -> host.post { host.invalidate() } }
+                hostView?.let { host -> host.post { host.invalidate() } }
                 Thread.sleep(settleMs)
                 th.isRawDrawingRenderEnabled = firmwareShouldBeLive()
                 Log.d(
@@ -1036,83 +922,6 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
                 Log.w(TAG, "post-stroke un-freeze failed", t)
             }
         }
-    }
-
-    /**
-     * Blit ONLY [canvasRect] (bitmap/canvas coords) of [bitmap] onto the surface — the scoped sibling
-     * of [blitFullCanvas]. `lockCanvas(dst)` clips drawing to the region and the system preserves the
-     * surface content outside it, so prior strokes are untouched. The locked region is laid white
-     * first (the page bitmap is transparent; the Onyx buffer is opaque) then the bitmap region drawn.
-     */
-    private fun blitCanvasRegion(
-        surface: SurfaceView,
-        bitmap: Bitmap,
-        canvasRect: Rect,
-        needsAccurateColor: Boolean,
-    ) {
-        val src = Rect(canvasRect)
-        if (!src.intersect(0, 0, bitmap.width, bitmap.height)) return
-        val dst = Rect(src.left, src.top + canvasTopOffset, src.right, src.bottom + canvasTopOffset)
-        var posted = false
-        val canvas = try {
-            surface.holder.lockCanvas(dst)
-        } catch (t: Throwable) {
-            Log.w(TAG, "lockCanvas(region) failed", t); null
-        } ?: return
-        try {
-            canvas.drawColor(Color.WHITE)
-            canvas.drawBitmap(bitmap, src, dst, null)
-        } finally {
-            try {
-                surface.holder.unlockCanvasAndPost(canvas)
-                posted = true
-            } catch (t: Throwable) {
-                Log.w(TAG, "unlockCanvasAndPost(region) failed", t)
-            }
-        }
-        if (posted) refreshCommitRegion(surface, dst, needsAccurateColor)
-    }
-
-    private fun refreshCommitRegion(
-        surface: SurfaceView,
-        region: Rect,
-        needsAccurateColor: Boolean,
-    ) {
-        if (!explicitCommitRefresh || region.isEmpty) return
-        val mode = BooxRefreshPolicy.commitMode(colorDevice, needsAccurateColor)
-        try {
-            refreshRegion(surface, region.left, region.top, region.width(), region.height(), mode)
-            Log.d(TAG, "explicit commit refresh mode=$mode region=$region")
-        } catch (t: Throwable) {
-            Log.w(TAG, "explicit commit refresh $mode failed; trying REGAL", t)
-            try {
-                refreshRegion(
-                    surface,
-                    region.left,
-                    region.top,
-                    region.width(),
-                    region.height(),
-                    UpdateMode.REGAL,
-                )
-            } catch (fallback: Throwable) {
-                Log.w(TAG, "explicit commit refresh REGAL fallback failed", fallback)
-            }
-        }
-    }
-
-    /** Boox's own renderer enables Regal before requesting REGAL/REGAL_PLUS updates. */
-    private fun refreshRegion(
-        surface: SurfaceView,
-        left: Int,
-        top: Int,
-        width: Int,
-        height: Int,
-        mode: UpdateMode,
-    ) {
-        if (mode == UpdateMode.REGAL || mode == UpdateMode.REGAL_PLUS) {
-            EpdController.enableRegal()
-        }
-        EpdController.refreshScreenRegion(surface, left, top, width, height, mode)
     }
 
     // ===== Lifecycle =====

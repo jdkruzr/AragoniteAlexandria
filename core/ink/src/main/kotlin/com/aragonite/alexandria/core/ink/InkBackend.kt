@@ -29,19 +29,12 @@ interface InkBackend {
 
     /**
      * True when the backend needs a sibling [android.view.SurfaceView] as the firmware raw-input
-     * target. This is deliberately independent from [ownsPageDisplay]: Boox needs the surface for
-     * TouchHelper's live under-the-pen preview, but ForestNote's ordinary View can still own the
-     * committed page. Keeping those responsibilities separate avoids routing retained grayscale
-     * pixels through a vendor surface whose color waveform may tint them on Kaleido panels.
+     * target. Boox needs the surface only for TouchHelper's live under-the-pen preview; the host's
+     * ordinary View always owns the committed page. Keeping those responsibilities separate avoids
+     * routing retained grayscale pixels through a vendor surface whose color waveform may tint them
+     * on Kaleido panels.
      */
     fun requiresInputSurface(): Boolean = false
-
-    /**
-     * True only when the backend's own surface is the sole renderer of the retained page bitmap.
-     * This is independent from [requiresInputSurface]: a firmware surface can provide transient
-     * live ink while DrawView keeps painting the ordinary retained frame above it.
-     */
-    fun ownsPageDisplay(): Boolean = false
 
     /**
      * True when firmware is drawing any live stylus preview that must be disabled while the editor
@@ -213,7 +206,7 @@ interface InkBackend {
      * Finish backend-specific bookkeeping for a just-completed APPEND stroke. The canonical bitmap
      * has already been composed and [dirtyRect] is in bitmap-local coordinates. A firmware-preview
      * backend may use this to settle or release its transient layer; it must not reinterpret the
-     * stored brush. The host publishes the canonical dirty region unless [ownsPageDisplay] is true.
+     * stored brush. The host always publishes the canonical dirty region itself.
      * No-op by default.
      */
     fun commitInkStroke(bitmap: Bitmap, viewLocation: IntArray, dirtyRect: Rect) {}
