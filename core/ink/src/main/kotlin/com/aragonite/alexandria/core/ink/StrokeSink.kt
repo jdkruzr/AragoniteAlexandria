@@ -4,8 +4,10 @@ package com.aragonite.alexandria.core.ink
  * The single ingest collaborator that turns a stream of [InkSample]s into a rendered +
  * persisted stroke. It is fed by EITHER input feeder:
  *
- *  - the MotionEvent feeder (Viwoods/Generic): `DrawView.onTouchEvent` → sink,
- *  - the firmware raw-input feeder (Boox/Onyx, Phase 2): `RawInputCallback` → sink.
+ *  - the MotionEvent feeder (Generic, and Viwoods without native preview):
+ *    `DrawView.onTouchEvent` → sink,
+ *  - a firmware/vendor feeder: Boox/Onyx `RawInputCallback` → sink, or Viwoods ENote callbacks → sink
+ *    when its opt-in native preview is enabled.
  *
  * Extracting this seam is what lets a backend OWN input (see [InkBackend.ownsInput]) and
  * still reuse the app's exact stroke accumulation / bitmap rendering / persistence path.

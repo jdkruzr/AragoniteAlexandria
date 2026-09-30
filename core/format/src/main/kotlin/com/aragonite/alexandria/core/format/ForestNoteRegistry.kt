@@ -15,8 +15,9 @@ import io.rhizome.core.TableDef
  * hand-rolled [SyncWire]/[SyncMerge] declarations.
  *
  * **Live-cutover invariant:** [Registry.schemaHash] MUST equal ForestNote's production hash —
- * currently **v5**, which adds portable brushes, point dynamics, and exact notebook geometry
- * `ForestNoteRegistryHashTest`, and matched on the server by UltraBridge's `registry.ForestNote()`).
+ * currently **v5** (`ed367ffd…`), which adds portable brushes, point dynamics, and exact notebook
+ * geometry. The hash is pinned by `ForestNoteRegistryHashTest` and matched on the server by
+ * UltraBridge's `registry.ForestNote()`.
  * The prior v3 `724411eb…` was retired from UltraBridge's `AcceptsSchemaHash` grace window with UB
  * v1.4.0. Only column NAMES affect the hash; types drive the wire codec
  * (`ColorInt` = signed-ARGB↔unsigned-int64, `Blob` = base64, `Timestamp` = int64 ms / HLC).

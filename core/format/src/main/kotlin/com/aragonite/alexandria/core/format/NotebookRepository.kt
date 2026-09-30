@@ -136,11 +136,10 @@ class NotebookRepository private constructor(
     }
 
     /**
-     * The registry-driven RhizomeSync store (Phase 8 cutover). Its `init` creates the `rhizome_*`
-     * bookkeeping tables over [syncHandle], coexisting with the legacy `sync_state`/`outbox`/
-     * `sync_row_meta` tables until the C5 device migration retires them. Thread-confined to the
-     * NotebookStore writer, exactly like every other DB access here. The legacy capture/apply
-     * surface below still drives sync until C3/C4 route through this adapter.
+     * The registry-driven RhizomeSync store. [LegacySyncHistory.installAndMigrate] creates the
+     * `rhizome_*` bookkeeping tables over [syncHandle] and carries legacy sync history across before
+     * migration 18 drops the old logs. Thread-confined to the NotebookStore writer, exactly like
+     * every other DB access here.
      */
     internal var syncStore: SqliteStorageAdapter =
         db.transactionWithResult { LegacySyncHistory.installAndMigrate(syncHandle, ForestNoteRegistry.registry, clock) }
@@ -243,10 +242,9 @@ class NotebookRepository private constructor(
         private const val DEFAULT_NOTEBOOK_NAME = "Notebook 1"
 
         /**
-         * Gate for text-box sync. ENABLED (Phase 6 cutover, 2026-05-27): the UltraBridge server
-         * accepts schema v2 (folder/notebook/page/stroke/text_box, hash bc1953e2…), so text-box
-         * mutations now enqueue full-row-upsert ops to the outbox and `backfillOutbox` uploads any
-         * boxes created before the cutover. Paired with `SyncProtocol.SCHEMA_HASH` = the v2 value.
+         * Gate for text-box sync, enabled since the 2026-05-27 cutover: text-box mutations enqueue
+         * full-row-upsert ops and backfill uploads boxes created before it. The current schema hash
+         * is [ForestNoteRegistry]'s (pinned by `ForestNoteRegistryHashTest`).
          */
         internal const val TEXT_BOX_SYNC_ENABLED = true
 

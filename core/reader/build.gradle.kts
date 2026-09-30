@@ -23,6 +23,8 @@ kotlin {
 }
 java { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
 dependencies {
+    // Standalone Stage 2 harness build (not the root build): settings.gradle.kts includeBuild()s the
+    // Rhizome checkout, so these io.rhizome coordinates resolve to source; the version is nominal.
     implementation("io.rhizome:rhizome-core:0.8.2")
     implementation("io.rhizome:rhizome-sqlite:0.8.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")

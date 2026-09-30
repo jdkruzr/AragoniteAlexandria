@@ -1,5 +1,13 @@
 # ForestRead storage and projection foundation (Stage 2D1–D14)
 
+> **Current status (2026-09-29):** this module is now part of the root Android build as an
+> Android library (`android.gradle.kts`, main sources only) and is attached by `NotebookStore`
+> when reader storage is qualified. `build.gradle.kts` remains the standalone JVM harness that
+> runs its tests (`../rhizome/client-kotlin/gradlew -p core/reader test`, driven by the Stage 2
+> runner). Production activation of the reader is still a separate gate. See `CLAUDE.md` here
+> for current contracts; the stage log below is history ("not included in the Android project"
+> and "no Android integration" were true when written, and no longer are).
+
 Experimental, headless Kotlin repositories for the
 [Stage 1 contract](../../docs/design-plans/2026-09-07-forestread-stage-1.md).
 This standalone build is deliberately **not included in the Android project**.

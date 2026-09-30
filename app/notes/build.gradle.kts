@@ -103,7 +103,7 @@ dependencies {
 
     // Coroutines for the sync controller (network/orchestration off the main thread)
     implementation(libs.findLibrary("kotlinx-coroutines-android").get())
-    // Serialization is on core:sync's public surface (HttpUrlTransport's Json param) and used to
+    // Serialization is on Rhizome's public surface (HttpUrlTransport's Json param) and used to
     // build relay-op cols, so it must be on the app's compile classpath too.
     implementation(libs.findLibrary("kotlinx-serialization-json").get())
 
