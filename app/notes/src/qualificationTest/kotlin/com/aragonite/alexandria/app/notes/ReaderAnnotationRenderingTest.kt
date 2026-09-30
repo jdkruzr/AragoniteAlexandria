@@ -393,9 +393,9 @@ class ReaderAnnotationRenderingTest {
             js("document.getElementById('annotationSearch').value='absent';document.getElementById('annotationSearch').dispatchEvent(new Event('input'));true")
             waitFor("document.getElementById('annotationCount').textContent==='0 results · 1 checked'")
             js("document.getElementById('annotationSearch').value='cafe';document.getElementById('annotationSearch').dispatchEvent(new Event('input'));true")
-            waitFor("document.getElementById('annotationCount').textContent==='1 results · 1 checked'")
+            waitFor("document.getElementById('annotationCount').textContent==='1 result · 1 checked'")
             js("document.getElementById('contentsTab').click();document.getElementById('annotationsTab').click();true")
-            waitFor("document.getElementById('annotationCount').textContent==='1 results · 1 checked'")
+            waitFor("document.getElementById('annotationCount').textContent==='1 result · 1 checked'")
             assertEquals("\"cafe\"",js("document.getElementById('annotationSearch').value"))
             js("document.querySelector('#annotationRows .annotationJump').click();true")
             waitFor("document.getElementById('status').textContent==='Annotation · tap the highlight or writing to edit'")
@@ -528,7 +528,10 @@ class ReaderAnnotationRenderingTest {
             js("document.getElementById('next').click(); true")
             waitFor("window.forestReadState().inkTiles > 0 && document.querySelector('foliate-paginator').getContents()[0].doc.querySelector('[data-shared-ink]').parentElement.dataset.start !== '0'")
             activity.recreate();open()
-            assertEquals(before,history())
+            // Next is user navigation, which saves portable reading progress; nothing else is authored.
+            val after=history()
+            assertEquals(before,after.filter {it[0]!="reader_position"})
+            assertEquals("Next saves exactly one reading position",1,after.count {it[0]=="reader_position"})
             assertEquals(listOf("readback-session"),access.openAnnotationSessions(session.annotation).ids)
             assertEquals(projection.inputHash,access.annotation(session.annotation)?.inputHash)
         } finally {
@@ -761,6 +764,10 @@ class ReaderAnnotationRenderingTest {
             touch(android.view.MotionEvent.ACTION_DOWN)
             try {delay(800)} finally {touch(android.view.MotionEvent.ACTION_UP)}
             assertEquals("Touch injection must identify a finger", "true",js("touchTrace.some(e=>e[0]==='pointerdown' && e[1]==='touch')"))
+            // A finger hold opens Document Actions; its Highlight action proposes the held text.
+            waitFor("document.getElementById('documentContext').open")
+            val highlight=JSONObject.quote(context.getString(R.string.reader_highlight))
+            js("[...document.querySelectorAll('#documentContext button')].find(b=>b.textContent===$highlight).click();true")
             waitFor("!document.getElementById('selection').hidden && document.querySelectorAll('#draftHighlight span').length>0")
             assertEquals("true",js("document.querySelector('foliate-paginator').getContents()[0].doc.getSelection().isCollapsed"))
             val tree=checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)

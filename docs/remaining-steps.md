@@ -22,7 +22,7 @@ Cloud porting/deployment remains paused; writing this list does not resume it.
   2026-09-29: UltraBridge `integration/forestread` `17333fc` (PDF media type,
   sticky anchor v2, correction precedence; `go test ./internal/reader...` passed)
   pairs with client `a31b957` and Rhizome `21a77ad`.
-- [ ] Run fresh Android/core/browser tests and the required real-HTTP/parity
+- [x] Run fresh Android/core/browser tests and the required real-HTTP/parity
   harness against the exact checkpoint. Record skips explicitly, not as passes.
   2026-09-29 partial: readerlab `npm test` at `8ea7fee` passed 160/160 Playwright
   tests (headless system Chrome, 600×800, 2.1 min), including the new PDF, sticky
@@ -33,7 +33,19 @@ Cloud porting/deployment remains paused; writing this list does not resume it.
   13 HUFF/CDIC oracle vectors. Evidence `/tmp/forestread-stage-2-BlnfK5/report.json`.
   The first run stopped only on stale exact-count guards: the PDF checkpoint added
   one test each to `RestorePublicationTest` (now 4) and `ReaderHttpInteropTest`
-  (now 7). On-device qualification still pending for this checkpoint.
+  (now 7).
+  2026-09-29 device: Go 6 II `6D02351A` (firmware `D60_SMT_V02_2022_0309`, WebView
+  146.0.7680.178). Installed qualification app is byte-identical to the checkpoint
+  build (SHA-256 `98143d13…`, cert `e91d14f5…`); test APK upgraded in place, library
+  preserved. FountainTaper, MenuScroll, ReaderAnnotationRendering, ReaderRecognition
+  Settings and SimpleRestore: `OK (24 tests)`, one assumption skip (`processRestart
+  Phase`, needs `restorePhase`). First run had 3 deterministic failures, all stale
+  expectations in `ReaderAnnotationRenderingTest`, fixed in the same commit as this
+  note: Next now saves reading position (intended since `c00e756`); one hit reads
+  "1 result" via plural resources; finger hold opens Document Actions (sticky notes),
+  so the selection test taps Highlight. Stage 2's recorded source hash for that
+  device-only test predates the fix. Injected input only; no human pen/ghosting
+  observation, and PdfCrossDevice/BooxRefreshProbe were not run (argument-gated).
 - [ ] Reconcile stale opening checklists against later dated results in the
   [larger review](design-plans/2026-09-12-forestread-progress-review.md) and
   [PDF plan](design-plans/2026-09-20-pdf-sticky-annotations.md); retain the history.
