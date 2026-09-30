@@ -4,6 +4,21 @@ Compared the [approved contract](2026-09-07-forestread-stage-1.md), the
 [Stage 2 implementation log](../test-plans/forestread-stage-2/README.md), the current FN/Rhizome/UB
 code and fresh headless results. This is a source-and-test review, not a device or live-server audit.
 
+> **Status, 2026-09-29.** This file is now a historical log. The forward checklist is
+> [remaining steps](../remaining-steps.md) and the entry point is
+> [current state](../current-state.md). Specifically:
+> - The "Where we are" table and "Verification this slice" describe September 12 and
+>   are superseded by the dated D-entries below and by later plans; don't treat their
+>   "Still needed" column as current.
+> - Items 1–3 below were carried through D14…D79 and the September 16 checkpoints.
+>   Remaining release work is C2 (localization/recognition/Settings scope), C4
+>   (device matrix) and C5 (packaging) in the remaining-steps file.
+> - The 2026-09-17 ordering note ("finish production Server wiring now") is superseded:
+>   the user **paused** cloud deployment/porting. Item 4 (deploy) is C3/C5 and stays
+>   paused until the user lifts it.
+> - PDF/sticky/correction work (final paragraph) is committed and qualified except the
+>   cloud-Server tablet transfer; see that plan's status note.
+
 ## Where we are
 
 The headless path now reaches from real Kotlin reader commands through UB receipt, materialization,
@@ -506,7 +521,8 @@ the headless result does not activate production integration.
 
 PDF's former deferral is superseded by the approved
 [PDF, sticky annotations and corrected transcription plan](2026-09-20-pdf-sticky-annotations.md).
-Its local implementation is awaiting real-device and cross-device qualification; use that
-plan's checkpoint before release or server porting. A UB web reader, linking UI and migration
+Its implementation is committed and passed real-device and two-device archive
+qualification (2026-09-21/29); only cloud-Server tablet transfer remains (C3, paused).
+Use that plan's status note before release or server porting. A UB web reader, linking UI and migration
 of the disposable test article remain deferred; the user explicitly waived that migration.
 Those deferred features should not quietly become release blockers.

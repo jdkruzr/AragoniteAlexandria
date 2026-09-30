@@ -46,9 +46,11 @@ Cloud porting/deployment remains paused; writing this list does not resume it.
   so the selection test taps Highlight. Stage 2's recorded source hash for that
   device-only test predates the fix. Injected input only; no human pen/ghosting
   observation, and PdfCrossDevice/BooxRefreshProbe were not run (argument-gated).
-- [ ] Reconcile stale opening checklists against later dated results in the
+- [x] Reconcile stale opening checklists against later dated results in the
   [larger review](design-plans/2026-09-12-forestread-progress-review.md) and
   [PDF plan](design-plans/2026-09-20-pdf-sticky-annotations.md); retain the history.
+  2026-09-29: both plans now open with a dated status note mapping them onto this
+  checklist; superseded "next"/"awaiting" lines are annotated in place, not deleted.
 
 Done when the intended implementation is recoverable remotely, its dependency
 pins are explicit, and the evidence identifies the tested source/artifacts.

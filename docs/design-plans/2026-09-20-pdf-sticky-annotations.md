@@ -4,6 +4,16 @@ Return hook: [client integration/release checklist](2026-09-12-forestread-progre
 This explicitly supersedes PDF's former deferral. Do not promote the release or port an
 obsolete annotation contract to the cloud-native server while this work is incomplete.
 
+> **Status, 2026-09-29.** Implementation is committed and pushed (client `a31b957`,
+> UltraBridge `17333fc`) and passed fresh unit, browser, Stage 2 and Go 6 II checks;
+> see C1 in [remaining steps](../remaining-steps.md). Every hardware item listed under
+> "Resume here" was closed by the dated September 21 sections below: Go and Tab PDF
+> rendering, password flow including Android Back, pen/sticky/correction work, the
+> 77-page cartographic PDF, crowded/tall/image-anchored stickies, real-HTTP sync and
+> restore, and two-device archive transfer with correction. The **only** open item is
+> tablet → cloud Server → tablet transfer, tracked as C3 and paused by the user.
+> "Current limits" below still applies. Sections after this note are the historical log.
+
 ## Approved scope
 
 - PDFs are Books; preserve original bytes, including encryption, and existing asset sync.
@@ -35,7 +45,8 @@ obsolete annotation contract to the cloud-native server while this work is incom
 - [x] Floating sticky cards and unified contextual long press across reflowable books.
 - [x] PDF renderer/import, secure packaged resources and password flow.
 - [x] Fixed-page navigation/search, zoom, sticky placement, portable resume/TOC implementation.
-- [ ] Sync/archive/restart/cross-device qualification and real-device acceptance.
+- [x] Sync/archive/restart/cross-device qualification and real-device acceptance.
+  Closed 2026-09-21 (sections below), except live cloud-Server tablet transfer: C3.
 
 Keep document parsing and native storage off Android's main thread. Bound renderer
 allocations, cancel stale page renders, and retain the existing untrusted-book/native
@@ -69,8 +80,11 @@ Server changes are local in `/home/jtd/ultrabridge`; old servers must not be ass
 accept the new PDF/correction contract. No production service was deployed or changed,
 and the cloud-native server has not been ported. Client/server edits remain uncommitted;
 this checkpoint is not a claim that the new work has been pushed remotely.
+*(Superseded 2026-09-29: both sides committed and pushed; see the status note above.)*
 
 ### Resume here
+
+*Historical (September 20). All three items were closed on September 21; see below.*
 
 1. Signed in-place Go installation, then qualify its actual WebView: PDF rendering,
    password dialog, extracted search, zoom, pen input, sticky placement/resize/reopen,
@@ -141,6 +155,7 @@ new tablet already has that library or the same signing identity; inspect before
   needs a hardware pass; its browser regression passes.
 - Go: rotated raster fixture renders its checkerboard with aspect ratio 1.666667 and
   no selectable text. Native sticky/ink testing on that raster page remains next.
+  *(Closed on the Tab below; Android Back closed in the password follow-up.)*
 - Android build and JVM suite pass; 14 focused PDF/shared-reader browser tests passed,
   followed by all six PDF tests including prompt-state sequencing and Android Back.
   No server deployment, live-sync transfer, or cloud-native port occurred.

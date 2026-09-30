@@ -21,17 +21,19 @@ dependencies and explicitly paused/deferred work.
 
 ## Current plans, in reading order
 
-1. [PDF/stickies/corrections](design-plans/2026-09-20-pdf-sticky-annotations.md),
-   especially the **last** September 21 checkpoint. Earlier unchecked lists and
-   “awaiting device” notes in that file are historical, not the final result.
-2. [Larger integration review](design-plans/2026-09-12-forestread-progress-review.md).
-   Read later checkpoints and superseding decisions, not just the opening table.
+1. [PDF/stickies/corrections](design-plans/2026-09-20-pdf-sticky-annotations.md):
+   start with its 2026-09-29 status note; the rest is the dated log.
+2. [Larger integration review](design-plans/2026-09-12-forestread-progress-review.md):
+   historical log; its 2026-09-29 status note maps it onto the remaining steps.
 3. [Device harness](test-plans/forestread-device/README.md) and
    [headless integration harness](test-plans/forestread-stage-2/README.md).
 4. [Fountain taper](development/fountain-taper.md), [UI copy](development/ui-copy.md)
    and [EInkWise findings](research/boox-einkwise-2026-09.md) when touching those areas.
 
 ## Recorded verification, not rerun during this documentation split
+
+*2026-09-29: fresh unit, browser, Stage 2 and Go 6 II runs against the committed
+checkpoint are recorded under C1 in [remaining steps](remaining-steps.md).*
 
 The PDF plan records 117 reader tests with real desktop HTTP enabled, an isolated
 native backup/restore test, and real Tab Ultra C Pro -> Go 6 II -> Tab archive
@@ -90,8 +92,8 @@ old SSH addresses and wake/unlock state are not current facts.
 
 **User paused Alexandria/Rhizome cloud deployment/porting before this context split.**
 Do not deploy, enroll tablets or advance that step without a new request. The
-next client session should review the dirty checkpoint and the release backlog,
-then work on the user's chosen client task. Final small-device/cross-device release
+C1 (checkpoint and verification) was completed on 2026-09-29; the next client work is
+C2 in [remaining steps](remaining-steps.md), or whatever task the user chooses. Final small-device/cross-device release
 acceptance belongs near the end, packaging/signing last, README/branding polish
 after functional work; don't turn deferred features into surprise release blockers.
 
@@ -99,6 +101,6 @@ Cross-project ownership and legacy port sources live in the
 [shared project map](../../AragoniteAlexandriaServer/docs/project-map.md).
 Never assume the cloud Server contains the qualified SQLite UltraBridge adapter.
 
-Suggested opening prompt: “Read AGENTS.md and docs/current-state.md. Inspect the
-current worktree, preserve the uncommitted PDF/UI work, and summarize the client
-checkpoint. Leave cloud deployment paused until I specify the next task.”
+Suggested opening prompt: “Read AGENTS.md, docs/current-state.md and
+docs/remaining-steps.md. Check `git status`, summarize where C2 stands, and leave
+cloud deployment paused until I specify the next task.”
