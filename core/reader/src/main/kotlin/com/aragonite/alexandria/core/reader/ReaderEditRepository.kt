@@ -3,7 +3,7 @@ package com.aragonite.alexandria.core.reader
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
-class ReaderAnchorChangedException:IllegalStateException("Highlight Changed. Reopen The Book Before Adjusting It.")
+class ReaderAnchorChangedException:IllegalStateException("Highlight changed. Reopen the book before adjusting it.")
 
 class ReaderEditRepository internal constructor(private val s: ReaderStorage) {
     /** Explicit Apply: one receipt/transaction creates a finished anchor-only contribution.

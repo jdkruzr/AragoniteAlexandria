@@ -155,6 +155,7 @@
     <string name="reader_annotations_exceed_this_renderer_s_layout_budget">Annotations exceed this renderer’s layout budget</string>
     <string name="reader_invalid_annotation_cursor">Invalid annotation cursor</string>
     <string name="reader_invalid_ink_preview">Invalid ink preview</string>
+    <string name="reader_ink_redraw_failed">Ink redraw failed · finish or cancel before reopening</string>
     <string name="reader_saved_handwriting">Saved handwriting</string>
     <string name="reader_saved_ink_preview_unavailable_reopen_book_to_retry">Saved ink preview unavailable · reopen book to retry</string>
     <string name="reader_saved_ink_preview_unavailable_retry">Saved ink preview unavailable · retry</string>

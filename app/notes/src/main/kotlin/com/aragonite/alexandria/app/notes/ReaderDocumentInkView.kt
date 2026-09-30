@@ -42,7 +42,7 @@ internal class ReaderDocumentInkView(context:Context,val edit:ReaderDocumentEdit
         ink.strokesErased={queue.eraseReserved(checkNotNull(gesture),it)}
         ink.strokeState={active ->if(!active) {gesture?.let(queue::abandonGesture);gesture=null};syncInput()}
         ink.workStateChanged={syncInput()}
-        ink.workerError={failed=true;syncInput();unavailable("Ink Redraw Failed · Finish Or Cancel Before Reopening")}
+        ink.workerError={failed=true;syncInput();unavailable(context.getString(R.string.reader_ink_redraw_failed))}
         addView(ink,LayoutParams(-1,-1))
         ink.addOnLayoutChangeListener {_,_,_,_,_,_,_,_,_ ->
             if(ink.width>0) {

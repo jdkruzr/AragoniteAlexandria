@@ -38,10 +38,10 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
         item.version?.opTs,item.version?.opSeq,item.version?.siteId)) {
         val target=when(item.kind) {"book"->LifecycleTarget.BOOK;"annotation"->LifecycleTarget.ANNOTATION;else->error("Unknown trash kind")}
         val row=s.row(target.table,item.id)
-        check(row?.columns?.get("deleted")==1L && row.columns["changed_at"]==item.changedAt && row.version==item.version) {"Recycle Bin Changed"}
+        check(row?.columns?.get("deleted")==1L && row.columns["changed_at"]==item.changedAt && row.version==item.version) {"Recycle Bin changed"}
         if(item.kind=="annotation") {
             val book=checkNotNull(s.row("reader_annotation",item.id)?.columns?.get("book_id") as? String)
-            check(!s.deleted(LifecycleTarget.BOOK,book)) {"Restore The Book First"}
+            check(!s.deleted(LifecycleTarget.BOOK,book)) {"Restore the book first"}
         }
         s.put(target.table,item.id,mapOf("deleted" to 0L,"changed_at" to s.clock()));null
     }
