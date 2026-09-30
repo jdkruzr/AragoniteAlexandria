@@ -419,9 +419,9 @@ try {
     productionActivated:false,scope:'Additive candidate install, late failure/process-death rollback, same-file retry, preserved queues/provenance and old writer queries; Android safety tests run separately'};
   const readerHttp = report.suites.find(s => s.name === 'com.aragonite.alexandria.core.reader.ReaderHttpInteropTest');
   const restore = report.suites.find(s => s.name === 'com.aragonite.alexandria.core.reader.RestorePublicationTest');
-  if (!restore || restore.tests !== 3 || restore.skipped || restore.failures || restore.errors) throw new Error('Authoritative publication/adoption checks did not execute successfully');
+  if (!restore || restore.tests !== 4 || restore.skipped || restore.failures || restore.errors) throw new Error('Authoritative publication/adoption checks did not execute successfully');
   report.authoritativeRestore = { tests: restore.cases, candidateOnly: true, androidSelectionQualified: false };
-  if (!readerHttp || readerHttp.tests !== 6 || readerHttp.skipped || readerHttp.failures || readerHttp.errors) throw new Error('Actual reader HTTP interoperability did not execute successfully');
+  if (!readerHttp || readerHttp.tests !== 7 || readerHttp.skipped || readerHttp.failures || readerHttp.errors) throw new Error('Actual reader HTTP interoperability did not execute successfully');
   const columnUpgrades=report.suites.find(s=>s.name==='io.rhizome.sqlite.SqliteColumnUpgradeTest');
   if(!columnUpgrades || columnUpgrades.tests!==7 || columnUpgrades.skipped || columnUpgrades.failures || columnUpgrades.errors) throw Error('Column upgrade qualification incomplete');
   report.columnUpgrades={tests:columnUpgrades.cases,productionActivated:false,

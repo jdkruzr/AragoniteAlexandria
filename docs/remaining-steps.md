@@ -26,8 +26,14 @@ Cloud porting/deployment remains paused; writing this list does not resume it.
   harness against the exact checkpoint. Record skips explicitly, not as passes.
   2026-09-29 partial: readerlab `npm test` at `8ea7fee` passed 160/160 Playwright
   tests (headless system Chrome, 600×800, 2.1 min), including the new PDF, sticky
-  layout/notes and transcription-editor specs. Stage 2 harness and on-device
-  qualification still pending for this checkpoint.
+  layout/notes and transcription-editor specs.
+  2026-09-29: Stage 2 headless harness passed at client `82e384e` + runner count
+  fix, Rhizome `21a77ad`, UltraBridge `17333fc`: 219 Kotlin tests in 45 suites
+  (0 failures, 0 skips), 53 shared-library process scenarios, UB reader race tests,
+  13 HUFF/CDIC oracle vectors. Evidence `/tmp/forestread-stage-2-BlnfK5/report.json`.
+  The first run stopped only on stale exact-count guards: the PDF checkpoint added
+  one test each to `RestorePublicationTest` (now 4) and `ReaderHttpInteropTest`
+  (now 7). On-device qualification still pending for this checkpoint.
 - [ ] Reconcile stale opening checklists against later dated results in the
   [larger review](design-plans/2026-09-12-forestread-progress-review.md) and
   [PDF plan](design-plans/2026-09-20-pdf-sticky-annotations.md); retain the history.
