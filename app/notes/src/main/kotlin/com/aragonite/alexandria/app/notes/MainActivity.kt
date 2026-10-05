@@ -1289,6 +1289,11 @@ open class MainActivity : Activity() {
     /** Dim + disable the undo/redo buttons to reflect what the history currently allows. */
     private fun refreshUndoRedoButtons() {
         if (!::btnUndo.isInitialized) return
+        // Firmware ink (iReader) stalls if this repaints while the pen is writing.
+        if (::backend.isInitialized) backend.runWhenPenRests(::applyUndoRedoButtons) else applyUndoRedoButtons()
+    }
+
+    private fun applyUndoRedoButtons() {
         btnUndo.isEnabled = editHistory.canUndo
         btnUndo.alpha = if (editHistory.canUndo) 1f else 0.3f
         btnRedo.isEnabled = editHistory.canRedo
@@ -2588,6 +2593,7 @@ open class MainActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) uiFrameRefresh.cancel()
         if (!::backend.isInitialized) return
+        if (hasFocus) StatusBarPolicy.apply(this, backend)
         val regained = hasFocus && !wasFocused
         wasFocused = hasFocus
         // Boox: ANY AlertDialog / system window steals focus from this Activity's window. While firmware
@@ -2649,6 +2655,7 @@ open class MainActivity : Activity() {
             return
         }
         writerForeground = true
+        if (::backend.isInitialized) StatusBarPolicy.apply(this, backend)
         if (!::store.isInitialized) return
         if (::store.isInitialized) store.resumeReaderWork()
         if(attachment!=null)store.loadSettings {fileLogger.enabled=it.debugLogging}

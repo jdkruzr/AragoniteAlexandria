@@ -66,6 +66,7 @@ class ReaderQualificationActivityRead:ComponentActivity() {
                     owner.recognitionJobs(applicationContext).start()
                 }
                 backend=BackendDetector.detect(this@ReaderQualificationActivityRead).backend.also {it.setInputSuspended(true)}
+                StatusBarPolicy.apply(this@ReaderQualificationActivityRead,backend)
                 val shared=ReaderHostQualificationSession.store==null || ReaderHostQualificationSession.sharedLibrary
                 sharedLibraryEnabled=shared
                 val view=createReaderHost(library)
@@ -186,7 +187,7 @@ class ReaderQualificationActivityRead:ComponentActivity() {
     }
     override fun onWindowFocusChanged(hasFocus:Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if(hasFocus) refreshLibraryAfterDraw() else libraryRefresh.cancel()
+        if(hasFocus) {refreshLibraryAfterDraw();StatusBarPolicy.apply(this,backend)} else libraryRefresh.cancel()
     }
     private fun closeLibrary() {
         libraryRefresh.cancel()
@@ -258,6 +259,7 @@ class ReaderQualificationActivityRead:ComponentActivity() {
     override fun onResume() {
         super.onResume()
         restoreWatcher?.resume()
+        StatusBarPolicy.apply(this,backend)
         if(leavingForSetup) return
         if(store?.isClosingForReplacement==true) {finish();return}
         resumed=true

@@ -11,6 +11,8 @@ import android.util.Log
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
 
 /**
  * InkBackend for the Shenzhen iReader/Zhangyue e-ink platform (Musnap Ocean): the firmware's
@@ -123,6 +125,7 @@ class IReaderInkBackend internal constructor(
         canvasTopOffset = toolbarExcludeRects.firstOrNull()?.bottom ?: 0
         if (!port.connect(surface, listener)) return
         surfaceView = surface
+        surface.viewTreeObserver.addOnDrawListener(writingFrameProbe)
         surface.holder.addCallback(surfaceCallback)
         applyPen()
         // Added after the host placed the surface: if it already has a size, the framework's
@@ -132,6 +135,7 @@ class IReaderInkBackend internal constructor(
 
     override fun detachInput() {
         surfaceView?.holder?.removeCallback(surfaceCallback)
+        surfaceView?.viewTreeObserver?.let { if (it.isAlive) it.removeOnDrawListener(writingFrameProbe) }
         // Vendor listener removal must not happen inside its own dispatch (ConcurrentModification).
         if (surfaceView != null) {
             if (dispatching) mainHandler.post { if (surfaceView == null) port.disconnect() } else port.disconnect()
@@ -217,6 +221,7 @@ class IReaderInkBackend internal constructor(
     private val listener = object : IReaderAhwPort.Listener {
         override fun onPoint(action: Int, x: Float, y: Float, eventTime: Long, pressure: Float, tilt: Float) {
             onMain {
+                lastPointUptime = SystemClock.uptimeMillis()
                 if (action == IReaderInkLogic.ACTION_DOWN) {
                     onPenDown?.invoke()
                     schedulePublish()
@@ -287,26 +292,57 @@ class IReaderInkBackend internal constructor(
     override fun commitInkStroke(bitmap: Bitmap, viewLocation: IntArray, dirtyRect: Rect) {}
 
     /**
-     * Publish committed ink into the window buffer WITHOUT a panel update. Any panel update in flight
-     * aborts the start of the next firmware stroke (seen as a hesitating letter), so neither
-     * immediate nor timed visible repaints work: every timed delay eventually lands on a resumed
-     * pen (2026-10-04/05, Ocean). Meanwhile the ROM refreshes the window from its buffer shortly
-     * after handwriting stops; with the strokes already in that buffer, that refresh is what swaps
-     * firmware ink for the canonical pixels. Without the strokes it erased the writing. A deferred
-     * visible publish remains only as the fallback when the vendor call is unavailable.
+     * Hold committed ink until the pen rests, then publish it in one repaint. The ROM defers every
+     * window frame posted during handwriting and flushes them as a full-window refresh ~300 ms
+     * after pen-up; a pen-down during that refresh stalls live ink until it finishes (the
+     * "hesitating letter"). Even `EINK_EPDC_IGNORE_REFRESH` frames count. With no frames posted,
+     * firmware ink simply stays on the panel (probe, 2026-10-05), so waiting costs nothing visible.
      */
     override fun publishCommittedInk(host: View, dirty: Rect) {
         if (dirty.isEmpty) return
-        if (port.invalidateQuietly(host, dirty)) return
         pendingPublish.getOrPut(host) { Rect() }.union(dirty)
         schedulePublish()
+    }
+
+    private var lastPointUptime = 0L
+    private val restActions = ArrayList<() -> Unit>()
+
+    override fun prefersHiddenStatusBar(): Boolean = true
+
+    override fun runWhenPenRests(action: () -> Unit) {
+        val writing = assembler.inProgress || pendingPublish.isNotEmpty() ||
+            (lastPointUptime != 0L && SystemClock.uptimeMillis() - lastPointUptime < PUBLISH_IDLE_MS)
+        if (!writing) { action(); return }
+        restActions += action
+        mainHandler.removeCallbacks(publishRunnable)
+        mainHandler.postDelayed(publishRunnable, PUBLISH_IDLE_MS)
+    }
+
+    /**
+     * Debug diagnostic (`setprop log.tag.IReaderInkBackend D`): names the dirty Views of any window
+     * frame drawn while the pen is active. Each such frame provokes the post-handwriting refresh.
+     */
+    private val writingFrameProbe = ViewTreeObserver.OnDrawListener {
+        if (!Log.isLoggable(TAG, Log.DEBUG)) return@OnDrawListener
+        val since = SystemClock.uptimeMillis() - lastPointUptime
+        if (lastPointUptime == 0L || since >= PUBLISH_IDLE_MS) return@OnDrawListener
+        val root = surfaceView?.rootView ?: return@OnDrawListener
+        val dirty = ArrayList<String>()
+        fun walk(v: View) {
+            if (!v.isDirty || v.visibility != View.VISIBLE) return
+            val dirtyChildren = (v as? ViewGroup)?.let { g -> (0 until g.childCount).count { g.getChildAt(it).isDirty } } ?: 0
+            if (dirtyChildren == 0) dirty += v.javaClass.simpleName + (v.id.takeIf { it != View.NO_ID }?.let { "#" + runCatching { v.resources.getResourceEntryName(it) }.getOrDefault(it.toString()) } ?: "")
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        Log.d(TAG, "frame while writing (+${since}ms after last point): ${dirty.ifEmpty { listOf("?") }.joinToString()}")
     }
 
     private val pendingPublish = LinkedHashMap<View, Rect>()
     private val publishRunnable = Runnable { flushPublish(force = false) }
 
     private fun schedulePublish(delayMs: Long = PUBLISH_IDLE_MS) {
-        if (pendingPublish.isEmpty()) return
+        if (pendingPublish.isEmpty() && restActions.isEmpty()) return
         mainHandler.removeCallbacks(publishRunnable)
         mainHandler.postDelayed(publishRunnable, delayMs)
     }
@@ -321,6 +357,10 @@ class IReaderInkBackend internal constructor(
         pendingPublish.clear()
         if (pending.isNotEmpty()) Log.d(TAG, "publish ${pending.joinToString { "${it.key.javaClass.simpleName}${it.value}" }}")
         pending.forEach { (host, rect) -> host.invalidate(rect) }
+        // Same frame as the ink: one refresh after the pen rests.
+        val actions = ArrayList(restActions)
+        restActions.clear()
+        actions.forEach { runCatching(it).onFailure { e -> Log.w(TAG, "deferred UI update failed", e) } }
     }
 
     override fun reconcileRepaint(bitmap: Bitmap, viewLocation: IntArray, dirtyRect: Rect?) {
@@ -398,12 +438,10 @@ class IReaderInkBackend internal constructor(
         const val UI_REFRESH_COALESCE_MS = 250L
 
         /**
-         * Pen rest before deferred commit repaints publish (stock: ~1.2 s). Keep it short: the ROM
-         * refreshes the window from its buffer ~300 ms after handwriting stops, which hides firmware
-         * ink until our canonical pixels are in that buffer. Gating on hover (2026-10-04) stretched
-         * that gap to seconds and visibly "lost" writing.
+         * Pen rest before committed ink publishes; the stock notebook flushes its refresh queue
+         * 1200 ms after the last track. Until then the panel shows firmware ink.
          */
-        const val PUBLISH_IDLE_MS = 1000L
+        const val PUBLISH_IDLE_MS = 1200L
 
         /** Give the invalidated host View a frame before the requested full GC. */
         const val HOST_REPAINT_SETTLE_MS = 32L

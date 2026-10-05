@@ -63,6 +63,19 @@ interface InkBackend {
     fun publishCommittedInk(host: View, dirty: Rect) = host.invalidate(dirty)
 
     /**
+     * Run a cosmetic UI update (button state and the like) now, or, on a firmware where any repaint
+     * during handwriting stalls the pen, once the pen rests together with the committed ink.
+     */
+    fun runWhenPenRests(action: () -> Unit) = action()
+
+    /**
+     * True when hosts should hide the status bar while showing ink. On iReader any status-bar repaint
+     * during handwriting makes the ROM refresh the screen from the window buffer, hiding firmware ink
+     * the host hasn't published yet.
+     */
+    fun prefersHiddenStatusBar(): Boolean = false
+
+    /**
      * Every [every]th [refreshUiFrame] is a full ghost-clearing flash, the rest partial; 0 = never.
      * Only backends whose panel distinguishes the two honor it ([supportsFullRefreshInterval]).
      */

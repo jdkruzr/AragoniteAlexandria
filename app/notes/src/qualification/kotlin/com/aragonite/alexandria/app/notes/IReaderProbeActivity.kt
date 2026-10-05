@@ -3,6 +3,7 @@ package com.aragonite.alexandria.app.notes
 import android.app.Activity
 import android.content.Context
 import android.eink.EPDCDevice
+import android.eink.api.ViewAPI
 import android.eink.view.FBHandSurface
 import android.eink.view.FBPaint
 import android.eink.view.HWSurfaceView
@@ -12,8 +13,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PixelFormat
 import android.graphics.PorterDuff
+import android.graphics.Rect
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
@@ -42,6 +46,8 @@ class IReaderProbeActivity : Activity() {
     private var mirror: MirrorView? = null
     private var overlay: View? = null
     private var topologyA = true
+    /** Topology C: a transparent firmware surface over the opaque page (stock format, no background surface). */
+    private var topologyC = false
     private var ahwWanted = true
     private var bound = false
     private val penTypes = intArrayOf(4, 2, 3, 7, 9, 5, 8, 0)
@@ -60,10 +66,32 @@ class IReaderProbeActivity : Activity() {
     private var lastEventTime = 0L
     private var strokes = 0
 
+    // Hesitation diagnosis: how each finished stroke is committed, and the abort counter.
+    private enum class Commit { NONE, QUIET, VISIBLE, ACTIVE_IDLE, ACTIVE_SILENT }
+    private var commit = Commit.QUIET
+    private var lockBracket = false
+    private var aborts = 0
+    private var lastStrokeEnd = 0L
+    private var lastCommitAt = 0L
+    private val handler by lazy { Handler(Looper.getMainLooper()) }
+    /** Topology C idle step: the page View takes the strokes in one frame and the overlay is cleared. */
+    private val idlePublishC = Runnable {
+        log("C idle publish: " + call {
+            val c = surface?.lockActiveCanvas() ?: return@call "null canvas"
+            try { c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR) } finally { surface?.unlockActiveCanvas() }
+            mirror?.invalidate(); "ok"
+        })
+        lastCommitAt = SystemClock.uptimeMillis()
+    }
+    private val idleInvalidate = Runnable {
+        log("idle fb.invalidate(2): " + call { fb?.invalidate(2); "ok" }); lastCommitAt = SystemClock.uptimeMillis()
+    }
+
     private val listener = object : IAhwTouchListenerV2 {
         override fun onAhwAddPoint(p: IAhwTouchListenerV2.ParamAddPoint) {
             val h = p.point
             if (pts.isEmpty()) {
+                handler.removeCallbacks(idleInvalidate); handler.removeCallbacks(idlePublishC)
                 strokeThreadMain = Looper.myLooper() == Looper.getMainLooper()
                 firstEventTime = h.eventtime
                 actions.setLength(0)
@@ -86,9 +114,19 @@ class IReaderProbeActivity : Activity() {
                 "tilt=[$minTilt..$maxTilt] evt0=$firstEventTime evtN=$lastEventTime uptime=$now " +
                 "wall=${System.currentTimeMillis()} lastPt=${call { fb?.getAhwLastPointEventTime() }} " +
                 "surfaceLoc=${surface?.let { loc(it) }} canvasLoc=${loc(canvasHost)}")
-            mirror?.add(ArrayList(pts))
+            if (pts.isNotEmpty()) {
+                val dur = lastEventTime - firstEventTime
+                val gap = if (lastStrokeEnd == 0L) -1 else firstEventTime - lastStrokeEnd
+                val sinceCommit = if (lastCommitAt == 0L) -1 else firstEventTime - lastCommitAt
+                val aborted = dur < ABORT_MS
+                if (aborted) aborts++
+                log("${if (aborted) "ABORT" else "ok"} stroke#$strokes commit=$commit lock=$lockBracket " +
+                    "dur=${dur}ms n=${pts.size} gap=${gap}ms sinceCommit=${sinceCommit}ms aborts=$aborts/$strokes")
+                lastStrokeEnd = lastEventTime
+                commitStroke(ArrayList(pts))
+            }
             pts.clear(); maxPressure = 0f; minTilt = Float.MAX_VALUE; maxTilt = -Float.MAX_VALUE
-            setStatus("strokes=$strokes")
+            // No per-stroke status: any frame posted while writing is deferred by the ROM and flushed after pen-up.
         }
 
         override fun onAhwSetPen(p: IAhwTouchListenerV2.ParamSetPen) {
@@ -119,8 +157,9 @@ class IReaderProbeActivity : Activity() {
             }
         }
         root.addView(row(
-            "Topology A" to { topologyA = true; build() },
-            "Topology B" to { topologyA = false; build() },
+            "Topology A" to { topologyA = true; topologyC = false; build() },
+            "Topology B" to { topologyA = false; topologyC = false; build() },
+            "Topology C" to { topologyA = false; topologyC = true; build() },
             "AHW On" to { ahwWanted = true; gate() },
             "AHW Off" to { ahwWanted = false; gate() },
             "Pen Type" to { penIndex = (penIndex + 1) % penTypes.size; applyPen() },
@@ -133,6 +172,11 @@ class IReaderProbeActivity : Activity() {
             "Repost Surface" to { postFrame("button") },
             "Overlay" to { toggleOverlay() },
             "Full GC" to { log("forceRefresh(34): " + call { EPDCDevice.forceRefresh(34); "ok" }) },
+        ))
+        root.addView(row(
+            "Commit Mode" to { commit = Commit.entries[(commit.ordinal + 1) % Commit.entries.size]; resetCount() },
+            "Lock Bracket" to { lockBracket = !lockBracket; resetCount() },
+            "Reset Count" to { resetCount() },
         ))
         status = TextView(this).apply { textSize = 14f; setPadding(16, 4, 16, 4) }
         root.addView(status)
@@ -148,19 +192,21 @@ class IReaderProbeActivity : Activity() {
         val sv = HWSurfaceView(this)
         val f = sv.getFBSurface()
         surface = sv; fb = f
-        log("built topology=${if (topologyA) "A (surface behind opaque view)" else "B (surface on top)"} fb=${f.javaClass.name} " +
+        log("built topology=${topologyName()} fb=${f.javaClass.name} " +
             "autoHW(default)=${call { f.isAutoHandWrite() }} disable=${call { f.dumpAhwDisableList()?.toList() }}")
         call { f.disableAutoHandWrite(token); "ok" }
         call { (f as FBHandSurface).addAhwTouchListenerV2(listener); "ok" }.also { log("addListenerV2: $it") }
         applyPen()
-        val m = MirrorView(this, topologyA)
+        val m = MirrorView(this, topologyA || topologyC)
         mirror = m
         if (topologyA) {
             canvasHost.addView(sv, FrameLayout.LayoutParams(-1, -1))
             canvasHost.addView(m, FrameLayout.LayoutParams(-1, -1))
         } else {
+            // Stock HWNoteView: RGBA_8888 + media overlay. Without its background surface we post an
+            // opaque white frame instead of a clear one (TRANSLUCENT + CLEAR rendered black).
             sv.setZOrderMediaOverlay(true)
-            sv.holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+            sv.holder.setFormat(PixelFormat.RGBA_8888)
             canvasHost.addView(m, FrameLayout.LayoutParams(-1, -1))
             canvasHost.addView(sv, FrameLayout.LayoutParams(-1, -1))
         }
@@ -178,7 +224,7 @@ class IReaderProbeActivity : Activity() {
         val sv = surface ?: return
         log("postFrame($why): " + call {
             val c = sv.holder.lockCanvas() ?: return@call "no canvas"
-            if (topologyA) c.drawColor(Color.WHITE) else c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            if (topologyC) c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR) else c.drawColor(Color.WHITE)
             sv.holder.unlockCanvasAndPost(c); "ok"
         })
     }
@@ -223,8 +269,66 @@ class IReaderProbeActivity : Activity() {
         gate()
     }
 
+    private fun resetCount() {
+        aborts = 0; strokes = 0; lastStrokeEnd = 0L; lastCommitAt = 0L
+        log("reset: commit=$commit lock=$lockBracket topology=${topologyName()}")
+        setStatus("reset")
+    }
+
+    private val inkPaint = Paint().apply {
+        color = Color.BLACK; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; isAntiAlias = true
+    }
+
+    /** Commits one finished stroke the way [commit] says. Ink lands in the mirror (A) or the surface (B). */
+    private fun commitStroke(points: List<FloatArray>) {
+        val m = mirror ?: return
+        val sv = surface ?: return
+        if (topologyC) {
+            // Fresh strokes go into the overlay's posted buffer (no frame) until the pen rests.
+            log("C activeCanvas: " + call {
+                val c = sv.lockActiveCanvas() ?: return@call "null canvas"
+                try {
+                    inkPaint.strokeWidth = widths[widthIndex]
+                    for (i in 1 until points.size) c.drawLine(points[i - 1][0], points[i - 1][1], points[i][0], points[i][1], inkPaint)
+                } finally { sv.unlockActiveCanvas() }
+                "ok"
+            })
+            m.add(points, invalidate = false)
+            lastCommitAt = SystemClock.uptimeMillis()
+            handler.removeCallbacks(idlePublishC); handler.postDelayed(idlePublishC, STOCK_IDLE_MS)
+            return
+        }
+        if (lockBracket) log("lock: " + call { EPDCDevice.nativePostCommand("epdc-fb AlexandriaProbe lock") })
+        when (commit) {
+            Commit.NONE -> m.add(points, invalidate = false)
+            Commit.VISIBLE -> m.add(points, invalidate = true)
+            Commit.QUIET -> {
+                m.add(points, invalidate = false)
+                val r = Rect(0, 0, m.width, m.height)
+                log("quiet: " + call { ViewAPI.invalidate(m, r, ViewAPI.getUpdateMode(m) or IGNORE_REFRESH); "ok" })
+            }
+            Commit.ACTIVE_IDLE, Commit.ACTIVE_SILENT -> log("activeCanvas: " + call {
+                val c = sv.lockActiveCanvas() ?: return@call "null canvas"
+                try {
+                    inkPaint.strokeWidth = widths[widthIndex]
+                    for (i in 1 until points.size) c.drawLine(points[i - 1][0], points[i - 1][1], points[i][0], points[i][1], inkPaint)
+                } finally { sv.unlockActiveCanvas() }
+                "ok"
+            })
+        }
+        if (lockBracket) log("unlock: " + call { EPDCDevice.nativePostCommand("epdc-fb AlexandriaProbe unlock") })
+        lastCommitAt = SystemClock.uptimeMillis()
+        if (commit == Commit.ACTIVE_IDLE) {
+            handler.removeCallbacks(idleInvalidate); handler.postDelayed(idleInvalidate, STOCK_IDLE_MS)
+        }
+    }
+
+    private fun topologyName() = if (topologyA) "A" else if (topologyC) "C" else "B"
+
     private fun loc(v: View) = IntArray(2).also { v.getLocationInWindow(it) }.joinToString(",")
-    private fun setStatus(text: String) = runOnUiThread { status.text = "$text · strokes=$strokes · topology=${if (topologyA) "A" else "B"}" }
+    private fun setStatus(text: String) = runOnUiThread {
+        status.text = "$text · aborts=$aborts/$strokes · commit=$commit · lock=$lockBracket · topology=${topologyName()}"
+    }
 
     override fun onDestroy() {
         fb?.let { f -> call { (f as? FBHandSurface)?.removeAhwTouchListenerV2(listener); f.disableAutoHandWrite(token); "ok" } }
@@ -236,9 +340,10 @@ class IReaderProbeActivity : Activity() {
         private val paths = ArrayList<List<FloatArray>>()
         private val paint = Paint().apply { color = 0xFF808080.toInt(); strokeWidth = 6f; style = Paint.Style.STROKE; isAntiAlias = true }
         private var moves = 0
-        fun add(points: List<FloatArray>) { paths += points; invalidate() }
+        fun add(points: List<FloatArray>, invalidate: Boolean = true) { paths += points; if (invalidate) invalidate() }
         override fun onDraw(canvas: Canvas) {
-            if (opaque) canvas.drawColor(Color.WHITE)
+            if (!opaque) return
+            canvas.drawColor(Color.WHITE)
             for (p in paths) for (i in 1 until p.size) canvas.drawLine(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1], paint)
         }
         override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -259,5 +364,12 @@ class IReaderProbeActivity : Activity() {
 
     private fun log(message: String) { Log.i(TAG, message) }
 
-    private companion object { const val TAG = "IReaderProbe" }
+    private companion object {
+        const val TAG = "IReaderProbe"
+        /** A firmware stroke that ends this fast is the "hesitation": start aborted by a panel update. */
+        const val ABORT_MS = 5L
+        /** The stock notebook flushes its refresh queue this long after the last track. */
+        const val STOCK_IDLE_MS = 1200L
+        const val IGNORE_REFRESH = 0x400000
+    }
 }
