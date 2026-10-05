@@ -137,3 +137,33 @@ test('touch taps reach an open sticky card: Close, then its marker reopens it',a
     await page.locator('.stickyMarker').tap();await expect(page.locator('.stickyCard')).toBeVisible();
   } finally {await context.close();}
 });
+
+// Hold at a point relative to paragraph `paragraph`'s first line; resolves with the committed anchor.
+async function holdNear(page,paragraph,dx,dy) {
+  const before=await page.evaluate(()=>calls.filter(c=>c.action==='selectionCommit').length);
+  await page.evaluate(({paragraph,dx,dy})=>{
+    const doc=document.querySelector('foliate-paginator').getContents()[0].doc;
+    const p=doc.querySelectorAll('p')[paragraph],box=p.getClientRects()[0];
+    const x=box.left+dx,y=box.top+dy,target=doc.elementFromPoint(x,y)??doc.body;
+    const emit=type=>target.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:7,button:0,clientX:x,clientY:y}));
+    emit('pointerdown');window.releaseHold=()=>emit('pointerup');
+  },{paragraph,dx,dy});
+  await page.waitForTimeout(550);await page.evaluate(()=>releaseHold());
+  await expect(page.locator('#documentContext')).toBeVisible();
+  await page.getByRole('button',{name:'Add Sticky Note',exact:true}).click();
+  await page.waitForFunction(n=>calls.filter(c=>c.action==='selectionCommit').length>n,before);
+  const anchor=await page.evaluate(()=>calls.filter(c=>c.action==='selectionCommit').at(-1).anchor);
+  await page.locator('#cancelInk').click();await page.waitForFunction(()=>!forestReadState().editing);
+  return anchor;
+}
+
+test('holds in the margin, between paragraphs or beside the text anchor to the nearest word',async({page})=>{
+  await ready(page);
+  const text=await page.evaluate(()=>document.querySelector('foliate-paginator').getContents()[0].doc.body.textContent.replace(/\s+/g,''));
+  for(const [paragraph,dx,dy] of [[0,-14,6],[1,24,-10],[0,-40,40]]) {
+    const anchor=await holdNear(page,paragraph,dx,dy);
+    expect(anchor.target,`hold ${paragraph},${dx},${dy}`).toEqual({type:'text'});
+    expect(anchor.quote.trim().length).toBeGreaterThan(0);
+    expect(text).toContain(anchor.quote.replace(/\s+/g,''));
+  }
+});
