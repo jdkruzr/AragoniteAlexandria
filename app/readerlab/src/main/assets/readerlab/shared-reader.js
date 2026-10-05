@@ -229,10 +229,20 @@ async function attachEdit() {
   if(editing!==edit) return;
   edit.attached=true;report(tr('reader_writing_with_tool',toolsUI.label()));
 }
+// Routine queued/saved lines arrive twice per stroke. Each repaint is a panel update, and on
+// firmware-ink panels (iReader) a stroke starting during one is aborted, so settle them until the
+// pen rests. Failures and warnings stay immediate.
+let editStatusTimer;
 window.forestReadEditStatus = state => {
   if(!editing || state.token!==current?.token || state.annotation!==editing.annotation.id) return;
-  $('retryInk').hidden=!state.failed;
-  report(state.failed ? tr('reader_ink_not_saved_yet_retry') : editing.warning ?? (state.pending ? plural('reader_queued_saves',state.pending) : tr('reader_saved_with_tool',toolsUI.label())));
+  clearTimeout(editStatusTimer);
+  if(state.failed || editing.warning) {
+    $('retryInk').hidden=!state.failed;
+    report(state.failed ? tr('reader_ink_not_saved_yet_retry') : editing.warning);
+    return;
+  }
+  const message=state.pending ? plural('reader_queued_saves',state.pending) : tr('reader_saved_with_tool',toolsUI.label());
+  editStatusTimer=setTimeout(() => { if(editing) {$('retryInk').hidden=true;report(message);} }, 1500);
 };
 window.forestReadEditUnavailable = message => { if(editing) {editing.warning=message;report(message);} };
 window.forestReadEditViewportChanged = () => window.forestReadEditUnavailable(tr('reader_screen_size_changed_finish_or_cancel_before_continuing'));
