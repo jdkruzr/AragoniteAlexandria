@@ -136,22 +136,27 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
 - [x] Name the production writer and reader host Activity classes so they contain
   `ActivityNote` / `ActivityRead`. The iReader ROM's `IreaderEdgeGesture` ignores
   stylus edge swipes only when the focused class name matches; otherwise a pen
-  near the left margin fires "back". Keep `.MainActivity` as an `activity-alias`
-  for launcher shortcuts and deep links (an alias resolves to its target class,
-  which is the name the ROM checks). The qualification hosts already use
+  near the left margin fires "back". (Done as `LibraryActivityRead` / `NotebookActivityNote`.
+  No `activity-alias`: on device the running record carries the alias name, so the
+  launcher must be the matching class itself.) The qualification hosts already use
   `WriterQualificationActivityNote` / `ReaderQualificationActivityRead`.
 - [x] The production reader host must call `StatusBarPolicy.apply` like
   `ReaderQualificationActivityRead` does (the writer, `MainActivity`, already does). On
   iReader a visible status bar repaints during handwriting and makes firmware ink vanish
   (`docs/research/ireader-ahw-2026-10.md`, "The hesitation, solved").
-- [ ] Fullscreen on every device (user request, 2026-10-05): offer hiding the status bar
-  while writing/reading as a setting on all devices, defaulting on where
-  `prefersHiddenStatusBar()` is true. Check Boox and Viwoods for the same class of
-  foreign-repaint interference before choosing defaults.
-- [ ] Follow-ups: the writer's `onCreate` still carries dead launch-routing branches for an
-  unattached writer (`LaunchLogic`, start-view caching paths); `LibrarySetupView` wording is
-  lab-flavoured for production recovery states; book shelf ↔ sticky-note ink on the Ocean
-  untested; sync status timestamp is per session only.
+- [ ] Fullscreen on every device (user request, 2026-10-05): hide the status bar while
+  writing/reading on all devices, **on by default everywhere** (it also buys screen space;
+  user, 2026-10-05: no reason not to unless it causes issues), with a setting to turn it
+  off. Check Boox and Viwoods for regressions (system bar gestures, refresh) before landing.
+- [ ] Follow-ups:
+  - [x] Dead writer code (2026-10-05): the unattached launch paths and `LaunchLogic` went in
+    `3706686`; the never-shown in-writer Library overlay and everything only it reached
+    (writer-side Recycle Bin, search dialog, folder/notebook dialogs, bulk move/delete/export,
+    new-notebook dialog, deferred aspect capture) followed. Back and the notebook button both
+    return to the Library host. The shared Library and Settings own those features.
+  - [ ] `LibrarySetupView` wording is lab-flavoured for production recovery states.
+  - [ ] Sticky-note ink on the Ocean untested.
+  - [ ] Sync status timestamp is per session only.
 - This is UltraBridge sync, not the paused C3 cloud Server deployment. Don't
   advance C3 as part of this.
 

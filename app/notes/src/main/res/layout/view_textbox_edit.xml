@@ -4,7 +4,7 @@
      pan/resize no longer ghosts on the e-ink panel. Header (Cancel + title + Done) over
      a 1px rule, then the body EditText (weight=1, fills), then the style strip at the
      bottom (horizontally scrollable for narrow screens). Mirrors the LibraryView /
-     SettingsView / RecycleBinView pattern. -->
+     PagesView pattern. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/textbox_edit_root"
     android:layout_width="match_parent"

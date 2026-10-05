@@ -4,13 +4,11 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Rect
 import android.os.Bundle
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -18,26 +16,18 @@ import android.widget.LinearLayout
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
-import com.aragonite.alexandria.core.format.FolderCard
 import com.aragonite.alexandria.core.format.NotebookMeta
-import com.aragonite.alexandria.core.format.PageTemplate
-import com.aragonite.alexandria.core.format.StartView
-import com.aragonite.alexandria.core.format.StorageLocation
 import com.aragonite.alexandria.core.ink.BackendDetector
 import com.aragonite.alexandria.core.ink.InkBackend
 import com.aragonite.alexandria.core.ink.PageTransform
-import com.aragonite.alexandria.core.ink.PenParams
 import com.aragonite.alexandria.core.ink.TextBox
 import com.aragonite.alexandria.core.ink.Tool
 import com.aragonite.alexandria.core.ink.ViwoodsBackend
-import com.aragonite.alexandria.core.ink.ZBand
 import io.rhizome.core.SyncStatus
 import com.aragonite.alexandria.app.notes.caldav.CalDavOutboxDrainer
 import com.aragonite.alexandria.app.notes.caldav.CalDavTaskSheet
 import com.aragonite.alexandria.app.notes.caldav.EncryptedPrefsCredentialsBackend
 import com.aragonite.alexandria.app.notes.caldav.ForestNoteLink
-import com.aragonite.alexandria.app.notes.caldav.NetworkAvailabilityMonitor
-import com.aragonite.alexandria.app.notes.caldav.OkHttpCalDavClient
 import com.aragonite.alexandria.app.notes.caldav.SecureCredentialsStore
 import com.aragonite.alexandria.app.notes.caldav.TryOutcome
 import com.aragonite.alexandria.app.notes.caldav.VTodoAttachment
@@ -50,24 +40,18 @@ import com.aragonite.alexandria.app.notes.recognize.RecognitionModelManager
 import com.aragonite.alexandria.app.notes.recognize.RecognizedText
 import com.aragonite.alexandria.app.notes.recognize.RecognizerError
 import com.aragonite.alexandria.app.notes.transcription.TranscriptionClient
-import com.aragonite.alexandria.app.notes.transcription.TranscriptionConfig
-import com.aragonite.alexandria.app.notes.transcription.TranscriptionPageRenderer
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.io.FileWriter
 import java.io.File
-import java.io.FileOutputStream
 import java.io.PrintWriter
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 // pattern: Imperative Shell
@@ -105,7 +89,6 @@ open class WriterHostActivity : Activity() {
     private lateinit var btnUndo: ImageButton
     private lateinit var btnRedo: ImageButton
     private var pagesBrowserNeedsReload = false
-    private var pendingExport: PendingExport? = null
     /**
      * Set on the main thread once a validated restore is committed to shutting down this Activity.
      * Android still calls onPause() while the replacement task starts; that dying lifecycle pass
@@ -129,29 +112,10 @@ open class WriterHostActivity : Activity() {
     private val textBoxEditOverlay = TextBoxEditOverlay()
     private lateinit var textBoxMenu: TextBoxMenuView
 
-    /** Whether the editor's ink/text has been painted this session. False until we either launch
-     *  into the editor or first reveal it from the Library — see the launch sequencing in onCreate. */
+    /** Whether the editor's ink/text has been painted this session (the bound notebook has loaded). */
     private var editorLoaded = false
     private var libraryOpenFailed = false
 
-    /** True when the current editor session was navigated INTO from the Library (a card/search/create
-     *  tap → [goToNotebook]/[goToNotebookPage]), so the Library is its logical parent: system Back
-     *  returns to the Library instead of exiting the app (#29). Cleared for root entries — cold-launch
-     *  resume (default false) and deep links ([routeToDeepLink]). */
-    private var editorOpenedFromLibrary = false
-
-    /** True when the Library currently on screen was reached by backing OUT of a [editorOpenedFromLibrary]
-     *  editor (vs. peeking at it via the navbar icon over a root editor). Set per-open in [openLibrary];
-     *  drives whether Back from the Library exits the app (editor→Library→exit) or returns to the editor
-     *  behind it (icon peek). */
-    private var libraryReachedByBack = false
-    // Full-screen Settings overlay (B2). Reuses this Activity's single store; shown over
-    // the editor and dismissed by its Back header or the system back button.
-    // Full-screen Library overlay (C3a). Like settingsView, reuses this Activity's single
-    // store; reached by tapping the notebook label and dismissed by the system back button.
-    private val libraryView = LibraryView()
-    // Full-screen Recycle Bin overlay (E3). Opened from the Library header; system back closes it.
-    private val recycleBinView = RecycleBinView()
     private val pagesView = PagesView()
     // Floating "Create task" pill shown after lasso-recognize when CalDAV is configured.
     // Full-screen "Create CalDAV task" sheet (SUMMARY + DUE chips + note + Send).
@@ -162,8 +126,6 @@ open class WriterHostActivity : Activity() {
     // Offline queue: persists pending CalDAV PUTs and drives the retry loop.
     private lateinit var caldavDrainer: CalDavOutboxDrainer
     // Re-drains queued tasks the moment the device sees the network come back.
-    // Library search dialog (modal AlertDialog over the Library overlay).
-    private val searchDialog = com.aragonite.alexandria.app.notes.search.SearchDialog()
     // Editor OCR-text viewer (modal AlertDialog over the editor).
     private val ocrTextDialog = OcrTextDialog()
     // Shared with DrawView (same instance); DrawView updates its extents on layout, so
@@ -271,19 +233,6 @@ open class WriterHostActivity : Activity() {
             fileLogger.enabled = s.debugLogging
             fileLogger.log("App", "Writer launched (debugLogging=${s.debugLogging})")
         }
-        // When a sync session applies pulled rows (e.g. a join's full re-pull), refresh the on-screen
-        // Library so freshly synced notebooks/folders actually appear — otherwise the rows land in the
-        // DB but the showing grid never re-queries and it looks like "synced nothing" until a restart.
-        // remoteApplied bumps ONLY on a non-empty apply, so idle periodic syncs never repaint (no e-ink
-        // flicker). syncScope is main-scoped, so touching the view here is safe. The editor isn't
-        // force-reloaded (it'd interrupt drawing + flash e-ink); the fresh-join case lands in the
-        // Library anyway, which is the reported symptom.
-        syncScope.launch {
-            store.remoteApplied.collect { rev ->
-                if (rev > 0L && libraryView.isShowing) libraryView.reload()
-            }
-        }
-
         // Load layout from XML
         setContentView(R.layout.activity_main)
 
@@ -302,7 +251,6 @@ open class WriterHostActivity : Activity() {
             onStrokeSaved = { stroke ->
                 // Notification-only callback
             }
-            onEditorLaidOut = { _, _ -> schedulePendingNotebookAspectCapture() }
         }
 
         // Viwoods' direct ENote callback needs no SurfaceView, but it feeds the same DrawView sink
@@ -391,9 +339,9 @@ open class WriterHostActivity : Activity() {
         }
         refreshUndoRedoButtons()
 
-        // Notebook label opens the Library overlay (C6: the picker is fully superseded).
+        // Notebook label returns to the Library host.
         btnNotebooks = findViewById(R.id.btn_notebooks)
-        btnNotebooks.setOnClickListener { openLibrary() }
+        btnNotebooks.setOnClickListener { returnToLibrary() }
 
         // A deep link (alexandria://notebook/{nb}/page/{pg}) handed over by the Library host.
         val deepLinkTarget = parseForestNoteIntent(intent)
@@ -420,12 +368,11 @@ open class WriterHostActivity : Activity() {
             drawView.activeTextFontName = settings.textFontName
             drawView.activeTextFontSize = settings.textFontSizeV
             drawView.activeTextShowBorder = settings.textShowBorder
-            // Startup settings can arrive after launch-into-Library has already covered the editor.
-            // Updating the hidden editor's zoom must NOT recompose/push its bitmap through Viwoods'
-            // hardware writing layer: that layer sits above the normal View hierarchy and would stamp
-            // the page's bold letterbox boundary back over the freshly GC-cleared Library. Keep the
-            // transform current, but defer composition until the editor is actually revealed (all
-            // editor-entry paths recompose as part of load/reset).
+            // Startup settings can arrive while a full-screen overlay covers the editor. Updating the
+            // hidden editor's zoom must NOT recompose/push its bitmap through Viwoods' hardware writing
+            // layer: that layer sits above the normal View hierarchy and would stamp the page's bold
+            // letterbox boundary over the overlay. Keep the transform current, but defer composition
+            // until the editor is actually revealed (all editor-entry paths recompose as part of load/reset).
             drawView.setEditorZoomSetting(
                 settings.editorZoom,
                 recompose = !anyEditorObscuringOverlayShowing(),
@@ -577,15 +524,9 @@ open class WriterHostActivity : Activity() {
                 // Re-render any already-loaded boxes now that real typefaces are available —
                 // but ONLY when the editor is actually the topmost View. fullRefresh() goes
                 // through backend.pushBackgroundBitmap / resetOverlay, which on Viwoods
-                // composites ABOVE the View pipeline ([[viwoods-writing-overlay]]). On launch
-                // into the Library, the font scan completes ~a few hundred ms after onCreate,
-                // and that push would paint the editor's bitmap (the empty template, or worse,
-                // whatever the editor last held) on top of the Library overlay — visible as a
-                // brief note-flash + a faint negative ghost on Library card cells. The next
-                // time the editor actually becomes visible (closeLibrary → loadEditor, or
-                // goToNotebook), composeStaticBitmap runs with the live fontResolver and the
-                // boxes get the right typefaces anyway, so skipping the refresh here is loss-
-                // less. Same gate as the delete-handler fix.
+                // composites ABOVE the View pipeline ([[viwoods-writing-overlay]]), so painting
+                // under a full-screen overlay would flash the editor over it. A later editor load
+                // composes with the live fontResolver anyway, so skipping here is lossless.
                 if (attachedWriterMayPaint() && editorLoaded && !anyEditorObscuringOverlayShowing()) {
                     drawView.fullRefresh()
                 }
@@ -1182,26 +1123,19 @@ open class WriterHostActivity : Activity() {
         // Refresh the active notebook id + name cache (for Feature 2 task provenance).
         // Every navigation path funnels through refreshPageIndicator, so this is the
         // single chokepoint that keeps the cache current across launch/restore, page
-        // switches, notebook switches, and Library opens.
+        // switches and notebook switches.
         store.listNotebooks { notebooks, activeId ->
             activeNotebookId = activeId
             val activeNotebook = notebooks.firstOrNull { it.id == activeId }
             activeNotebookName = activeNotebook?.name.orEmpty()
             // Apply the active notebook's page aspect (per-notebook; null = legacy 3:4) so the page
             // renders at its native shape — letterboxed, never distorted — on this device. Idempotent.
-            // For a freshly-created notebook awaiting capture, schedule the settled real surface
-            // measurement instead of first applying the 3:4 default (avoids a redundant reconcile +
-            // intermediate aspect flash). onEditorLaidOut restarts the debounce after size changes.
-            if (activeId == pendingAspectCaptureId) {
-                schedulePendingNotebookAspectCapture()
-            } else {
-                drawView.setNotebookGeometry(
-                    activeNotebook?.pageWidth ?: PageTransform.VIRTUAL_SHORT_AXIS,
-                    activeNotebook?.pageHeight
-                        ?: activeNotebook?.aspectLongAxis
-                        ?: PageTransform.VIRTUAL_LONG_AXIS,
-                )
-            }
+            drawView.setNotebookGeometry(
+                activeNotebook?.pageWidth ?: PageTransform.VIRTUAL_SHORT_AXIS,
+                activeNotebook?.pageHeight
+                    ?: activeNotebook?.aspectLongAxis
+                    ?: PageTransform.VIRTUAL_LONG_AXIS,
+            )
         }
         store.listPages { pages, activeId ->
             pageIds = pages.map { it.id }
@@ -1229,41 +1163,6 @@ open class WriterHostActivity : Activity() {
                 )
             }
         }
-    }
-
-    /**
-     * Deferred per-notebook aspect capture. A note created from the Library dialog can't measure its
-     * aspect at creation — that dialog's soft keyboard shrinks the editor surface, so a capture then
-     * records a squashed shape (proven on-device: an 824×1590 Palma surface measured 824×988 → wrong
-     * long axis). Instead the notebook is created with a NULL aspect and [pendingAspectCaptureId] is
-     * armed. Layout changes are debounced until the IME is gone and the editor has settled, then the
-     * live DrawView dimensions are captured. Only the freshly-created notebook is eligible; legacy
-     * NULL-aspect notes keep the 3:4 default.
-     */
-    private var pendingAspectCaptureId: String? = null
-
-    private val captureNotebookAspectRunnable = Runnable {
-        val nbId = pendingAspectCaptureId ?: return@Runnable
-        if (nbId != activeNotebookId) return@Runnable
-        if (!drawView.isShown || drawView.width <= 0 || drawView.height <= 0 ||
-            drawView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
-        ) {
-            schedulePendingNotebookAspectCapture()
-            return@Runnable
-        }
-        val w = drawView.width
-        val h = drawView.height
-        val geometry = NotebookAspectPolicy.geometryFor(w, h)
-        pendingAspectCaptureId = null
-        store.setNotebookPageGeometry(nbId, geometry.width, geometry.height)
-        drawView.setNotebookGeometry(geometry.width, geometry.height)
-        fileLogger.log("Aspect", "captured notebook=$nbId canvas=${w}x$h page=${geometry.width}x${geometry.height}")
-    }
-
-    private fun schedulePendingNotebookAspectCapture() {
-        if (pendingAspectCaptureId == null || !::drawView.isInitialized) return
-        drawView.removeCallbacks(captureNotebookAspectRunnable)
-        drawView.postDelayed(captureNotebookAspectRunnable, ASPECT_CAPTURE_SETTLE_MS)
     }
 
     /** Swap to another page: clear canvas, load its ink, refresh overlay + indicator. */
@@ -1303,13 +1202,7 @@ open class WriterHostActivity : Activity() {
     /** Dismiss any covering overlay, then open the linked notebook+page in the editor. */
     private fun routeToDeepLink(target: ForestNoteLink.Target) {
         fileLogger.log("DeepLink", "route notebook=${target.notebookId} page=${target.pageId}")
-        if (libraryView.isShowing) libraryView.hide()
-        if (recycleBinView.isShowing) recycleBinView.hide()
         goToNotebookPage(target.notebookId, target.pageId)
-        // A deep link is a ROOT entry into the editor (the user came from outside the app, not from the
-        // Library), so Back exits rather than opening a Library the user never visited — undo the
-        // from-Library marker goToNotebookPage just set (#29).
-        editorOpenedFromLibrary = false
     }
 
     /** Reload whatever page the repo currently considers active (after a delete). */
@@ -1329,14 +1222,13 @@ open class WriterHostActivity : Activity() {
         store.loadTextBoxes { drawView.mergeLoadedTextBoxes(it) }
     }
 
-    /** Swap to another notebook: clear canvas, load its active/first page. Entered from the Library,
-     *  so GC-refresh to clear any overlay ghost (and it counts as the editor's first paint). */
+    /** Open a notebook: clear canvas, load its active/first page. GC-refreshes, since it is the
+     *  editor's first paint after the Library host hands over. */
     private fun goToNotebook(notebookId: String) {
         if (!attachedWriterMayPaint()) { deferredAttachedNotebook = notebookId; return }
         textBoxEditOverlay.commitIfShowing()
         val loadToken = ++editorLoadToken
         drawView.visibility = View.INVISIBLE
-        editorOpenedFromLibrary = true // navigated in from the Library → Back returns there (#29)
         editHistory.clear() // undo history is per-notebook — a fresh notebook starts empty
         refreshUndoRedoButtons()
         withCreatorCanvas(loadToken) { geometry -> store.switchNotebook(notebookId, geometry) { page ->
@@ -1344,7 +1236,6 @@ open class WriterHostActivity : Activity() {
             if (!attachedWriterMayPaint()) { deferredAttachedNotebook = notebookId; return@switchNotebook }
             if (page.notebook == null) { finish(); return@switchNotebook }
             applyNotebookGeometryBeforePaint(page.notebook)
-            libraryView.hide()
             drawView.resetViewportForPage(recompose = false)
             drawView.replaceLoadedPage(page.strokes, page.textBoxes)
             editorLoaded = true
@@ -1356,46 +1247,24 @@ open class WriterHostActivity : Activity() {
 
     /**
      * Like [goToNotebook] but lands on a specific page within the destination notebook.
-     * Used by the Library search dialog to open a page-level hit (text-box or OCR match)
-     * directly. The repo switches notebook+page in one executor task; only the target
+     * Used for `alexandria://` deep links handed over by the Library host. The repo switches
+     * notebook+page in one executor task; only the target
      * page's strokes/text boxes are loaded into the editor.
      */
     private fun goToNotebookPage(notebookId: String, pageId: String) {
         textBoxEditOverlay.commitIfShowing()
         val loadToken = ++editorLoadToken
         drawView.visibility = View.INVISIBLE
-        editorOpenedFromLibrary = true // navigated in from the Library → Back returns there (#29)
         editHistory.clear() // undo history is per-notebook — a fresh notebook starts empty
         refreshUndoRedoButtons()
         withCreatorCanvas(loadToken) { geometry -> store.switchNotebookToPage(notebookId, pageId, geometry) { page ->
             if (loadToken != editorLoadToken) return@switchNotebookToPage
             applyNotebookGeometryBeforePaint(page.notebook)
-            libraryView.hide()
             drawView.resetViewportForPage(recompose = false)
             drawView.replaceLoadedPage(page.strokes, page.textBoxes)
             editorLoaded = true
             revealEditorChrome()
             refreshEditorTransition()
-            refreshPageIndicator() // chains refreshOcrButtonState
-        } }
-    }
-
-    /**
-     * Load + paint the active page's ink and text boxes into the editor. This is the deferred
-     * initial render: at launch we skip it when heading into the Library (so the editor doesn't
-     * ghost under the overlay), then call it the first time the editor actually becomes visible.
-     */
-    private fun loadEditor() {
-        val loadToken = ++editorLoadToken
-        drawView.visibility = View.INVISIBLE
-        withCreatorCanvas(loadToken) { geometry -> store.loadEditorPage(geometry) { page ->
-            if (loadToken != editorLoadToken) return@loadEditorPage
-            applyNotebookGeometryBeforePaint(page.notebook)
-            drawView.resetViewportForPage(recompose = false)
-            drawView.replaceLoadedPage(page.strokes, page.textBoxes)
-            editorLoaded = true
-            revealEditorChrome()
-            refreshEditorTransition(post = true)
             refreshPageIndicator() // chains refreshOcrButtonState
         } }
     }
@@ -1568,18 +1437,13 @@ open class WriterHostActivity : Activity() {
             .show()
     }
 
-    /**
-     * Show the full-screen Library overlay (C3a). Replaces the old notebook picker: the
-     * grid is the list/switch, +Notebook creates, the gear opens Settings. Tap a card to
-     * open it in the editor; long-press for its Properties dialog (AC4.4/AC4.5).
-     */
-    private fun openLibrary(viaBack: Boolean = false) {
+    /** Return to the Library host, which sits below this writer in the task. */
+    private fun returnToLibrary() {
         // The parent owns the shared shelf and reader viewport. Never spawn a second shelf.
         store.loadSettings {if(it.syncOnClose)store.wakeExistingSharedSync()}
         textBoxEditOverlay.commitIfShowing()
         backend.setInputSuspended(true)
         finish()
-
     }
 
     private fun applyAndSaveWriterPenWidth() {
@@ -1591,95 +1455,6 @@ open class WriterHostActivity : Activity() {
         store.updateSettings({it.copy(penWidthLevels=levels,penWidthValues=values)})
     }
 
-    private data class PendingExport(
-        val format: ExportFormat,
-        val notebooks: List<ExportNotebookSnapshot>,
-        val target: NotebookExporter.Target,
-    )
-
-    private fun chooseExportFormat(notebookIds: Set<String>) {
-        AlertDialog.Builder(this)
-            .setTitle(uiQuantity(R.plurals.writer_export_notebooks,notebookIds.size))
-            .setItems(arrayOf("PDF", "SVG")) { _, which ->
-                prepareExport(notebookIds, if (which == 0) ExportFormat.PDF else ExportFormat.SVG)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun prepareExport(notebookIds: Set<String>, format: ExportFormat) {
-        syncScope.launch {
-            runCatching { store.exportSnapshots(notebookIds) }
-                .onSuccess { snapshots ->
-                    if (snapshots.isEmpty()) {
-                        Toast.makeText(this@WriterHostActivity, R.string.writer_nothing_to_export, Toast.LENGTH_SHORT).show()
-                        return@onSuccess
-                    }
-                    val target = NotebookExporter.target(format, snapshots)
-                    pendingExport = PendingExport(format, snapshots, target)
-                    startActivityForResult(
-                        Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = target.mimeType
-                            putExtra(Intent.EXTRA_TITLE, target.fileName)
-                        },
-                        REQUEST_EXPORT,
-                    )
-                }
-                .onFailure { exportFailed(it) }
-        }
-    }
-
-    @Deprecated("Activity result API is sufficient here and keeps the min-SDK dependency surface small")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null) return
-        if (requestCode != REQUEST_EXPORT) return
-        val pending = pendingExport.also { pendingExport = null } ?: return
-        syncScope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    contentResolver.openOutputStream(uri, "w").use { output ->
-                        NotebookExporter.write(pending.format, pending.notebooks, requireNotNull(output))
-                    }
-                }
-            }.onSuccess {
-                Toast.makeText(this@WriterHostActivity, getString(R.string.writer_exported,pending.target.fileName), Toast.LENGTH_LONG).show()
-                libraryView.exitSelectMode()
-            }.onFailure { exportFailed(it) }
-        }
-    }
-
-    private fun exportFailed(error: Throwable) {
-        fileLogger.log("Export", "failed: ${error.message}")
-        Toast.makeText(this, getString(R.string.writer_export_error,error.message ?: getString(R.string.writer_unknown_error)), Toast.LENGTH_LONG).show()
-    }
-
-    /**
-     * Sync-on-close trigger: when the user returns from a full-screen overlay (Library /
-     * Recycle Bin / Settings) to the editor, fire [SyncController.syncNow] iff
-     * (a) the user hasn't disabled it in Settings and
-     * (b) the outbox actually has unacked rows (no point round-tripping otherwise).
-     *
-     * Why this exists: the in-Activity overlays don't fire `onPause` (which is the only
-     * other ambient sync trigger besides the 30-min timer), so without this a user can
-     * edit a notebook and return to the Library without their changes propagating for up
-     * to 30 minutes. The dirty-gate keeps us from pounding the server when someone just
-     * bounces in and out of the Library to look around.
-     *
-     * Two off-thread hops chained on the main thread (loadSettings → countPendingOps);
-     * both are cheap and the result is fire-and-forget. Sync also has its own mutex —
-     * stacking calls from rapid navigation collapse safely.
-     */
-    private fun syncIfDirty() {
-        store.loadSettings { s ->
-            if (!s.syncOnClose || s.syncEnabled == false) return@loadSettings
-            store.countPendingOps { count ->
-                if (count > 0L) requestWriterSync()
-            }
-        }
-    }
 
     private fun refreshUiTransition() {
         if (!isEInk || !attachedWriterMayPaint()) return
@@ -1709,56 +1484,9 @@ open class WriterHostActivity : Activity() {
         if (post) drawView.post(refresh) else refresh()
     }
 
-    private fun refreshVisibleTransition(post: Boolean = true) {
-        if (anyEditorObscuringOverlayShowing()) {
-            refreshUiTransition()
-        } else {
-            refreshEditorTransition(post)
-        }
-    }
-
     /**
-     * Dismiss the Library overlay and return to the editor, GC-refreshing so the overlay leaves no
-     * ghost. If the editor was never painted this session (we launched straight into the Library),
-     * this is its first reveal — load + paint it now; [loadEditor]'s render GC-refreshes via merge.
-     */
-    private fun closeLibrary() {
-        libraryView.hide()
-        if (!editorLoaded) {
-            // loadEditor keeps the canvas hidden until geometry + ink share the first frame.
-            loadEditor()
-        } else {
-            revealEditorChrome()
-            refreshEditorTransition()
-        }
-        // syncIfDirty kicks the NotebookStore executor off the main thread, so it can't
-        // race the queued gcRefresh — the GC posts to the UI thread, this dispatches to
-        // a background thread; sequence-safe regardless of which branch above ran.
-        syncIfDirty()
-    }
-
-    /**
-     * When the user deletes a notebook/folder from a full-screen overlay (the Library), the
-     * repo may reassign the active notebook id — but we MUST NOT paint the editor while the
-     * overlay is on screen. On Viwoods the writing overlay composites ABOVE the regular View
-     * pipeline ([[viwoods-writing-overlay]]): any clearAll/fullRefresh/gcRefresh pushes the
-     * editor bitmap on TOP of the Library overlay, briefly flashing the fallback notebook's
-     * content and leaving a hard ghost when the bitmap goes away.
-     *
-     * Defer the reload: mark `editorLoaded = false` so `closeLibrary` (or `goToNotebook` on
-     * a card tap) will fully clear + reload the editor when it actually becomes visible.
-     * Returns true if a defer happened (caller skips its own reload), false otherwise.
-     */
-    private fun deferEditorReloadIfOverlayShowing(): Boolean {
-        if (!libraryView.isShowing) return false
-        editorLoaded = false
-        return true
-    }
-
-    /**
-     * Make the navbar + canvas visible again. Called when we leave the Library back to
-     * the editor; idempotent if the chrome wasn't hidden in the first place. Pairs with
-     * the anti-flash visibility cover applied during onCreate when starting in Library.
+     * Make the navbar + canvas visible again once a page has loaded; idempotent if the chrome
+     * wasn't hidden in the first place.
      */
     private fun revealEditorChrome() {
         findViewById<View>(R.id.navbar)?.visibility = View.VISIBLE
@@ -1767,104 +1495,13 @@ open class WriterHostActivity : Activity() {
         // is hidden for loading. Recompute it now that our opaque page covers that surface:
         // invalidating the bitmap alone leaves a correct white page behind a black compositor hole.
         drawView.parent?.requestTransparentRegion(drawView)
-        // Boox: the editor is the visible surface again, so resume firmware input ownership (paired
-        // with openLibrary's suspend). This is the SINGLE chokepoint every editor-entry path funnels
-        // through — closeLibrary, goToNotebook, goToNotebookPage — so opening a notebook by TAPPING a
-        // Library card resumes too, not just the system-back closeLibrary path. Without it, a card tap
-        // landed in the editor with input still suspended: Pen drew nothing (firmware off + the stylus
-        // MotionEvent swallowed) while Lasso (ordinary dispatch) still worked. Idempotent; no-op on
+        // Boox: the editor is the visible surface again, so resume firmware input ownership. Every
+        // editor-entry path (goToNotebook, goToNotebookPage, reloadCurrentPage) funnels through here.
+        // Without it the editor could land with input still suspended: Pen drew nothing (firmware off +
+        // the stylus MotionEvent swallowed) while Lasso (ordinary dispatch) still worked. Idempotent; no-op on
         // Viwoods/Generic. applyFirmwareEnableState then gates on the active tool, so a non-Pen tool
         // stays firmware-off regardless.
         if (attachedWriterMayPaint()) backend.setInputSuspended(false)
-    }
-
-    /**
-     * Open the Library search dialog over the Library overlay. Tapping a result dismisses
-     * the dialog and either navigates the Library (folder hit) or opens the editor at the
-     * matching notebook/page (notebook / text-box / OCR hits).
-     */
-    private fun showSearchDialog() {
-        if (searchDialog.isShowing) return
-        searchDialog.show(this, store, com.aragonite.alexandria.app.notes.search.SearchDialog.Callbacks(
-            onOpenFolder = { folderId -> libraryView.navigateToFolder(folderId) },
-            onOpenNotebook = { notebookId -> goToNotebook(notebookId) },
-            onOpenPage = { notebookId, pageId -> goToNotebookPage(notebookId, pageId) }
-        ))
-    }
-
-    /** Show the full-screen Recycle Bin overlay over the Library (E3). */
-    private fun openRecycleBin() {
-        if (recycleBinView.isShowing) return
-        val content = findViewById<android.view.ViewGroup>(android.R.id.content)
-        recycleBinView.show(content, store) { closeRecycleBin() }
-        refreshUiTransition()
-    }
-
-    /** Dismiss the Recycle Bin and refresh the Library (restored items / badge). */
-    private fun closeRecycleBin() {
-        recycleBinView.hide()
-        if (libraryView.isShowing) libraryView.reload()
-        refreshVisibleTransition()
-        syncIfDirty()
-    }
-
-    /**
-     * Bulk-move dialog (D2): pick a destination folder (or Library root) for the selected
-     * notebooks. Destinations come from [MoveTargetLogic] (root first, breadcrumb-labelled);
-     * the move runs in one transaction, then the Library reloads and select mode exits.
-     */
-    private fun showMoveTargetDialog(ids: Set<String>) {
-        if (ids.isEmpty()) return
-        store.listAllFolders { folders ->
-            val targets = MoveTargetLogic.targets(folders)
-            val labels = targets.map { it.label }.toTypedArray()
-            AlertDialog.Builder(this)
-                .setTitle(getString(R.string.writer_move_count,uiNumber(ids.size)))
-                .setItems(labels) { _, which ->
-                    store.bulkMoveNotebooks(ids.toList(), targets[which].folderId) { result ->
-                        if (result.isFailure) {
-                            Toast.makeText(this, R.string.library_management_failed, Toast.LENGTH_LONG).show()
-                            return@bulkMoveNotebooks
-                        }
-                        if (libraryView.isShowing) libraryView.reload()
-                        libraryView.exitSelectMode()
-                    }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-    }
-
-    /**
-     * Bulk-delete confirmation (D3 → E2): soft-delete the selected notebooks (standalone
-     * tombstones) into the Recycle Bin in one transaction. reloadCurrentPage() lets the editor
-     * follow if the active notebook was deleted (the repo has already switched it); then the
-     * Library reloads and select mode exits. Items are restorable from the Recycle Bin (E3).
-     */
-    private fun confirmBulkDelete(ids: Set<String>) {
-        if (ids.isEmpty()) return
-        val n = ids.size
-        AlertDialog.Builder(this)
-            .setTitle(uiQuantity(R.plurals.writer_delete_notebooks,n))
-            .setMessage(uiQuantity(R.plurals.writer_delete_notebooks_prompt,n))
-            .setPositiveButton(R.string.writer_delete) { _, _ ->
-                store.bulkDeleteNotebooks(ids.toList()) { result ->
-                    if (result.isFailure) {
-                        Toast.makeText(this, R.string.library_management_failed, Toast.LENGTH_LONG).show()
-                        return@bulkDeleteNotebooks
-                    }
-                    // The repo may have reassigned the active notebook if any deleted id was
-                    // active. Defer the editor reload — see deferEditorReloadIfOverlayShowing.
-                    if (deferEditorReloadIfOverlayShowing()) {
-                        libraryView.reload()
-                    } else {
-                        reloadCurrentPage()
-                    }
-                    libraryView.exitSelectMode()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     /** Shared Settings is its own Activity; the writer resumes over the same owner afterwards. */
@@ -1945,136 +1582,7 @@ open class WriterHostActivity : Activity() {
             closePagesBrowser(reloadActive = pagesBrowserNeedsReload)
             return
         }
-        if (recycleBinView.isShowing) {
-            closeRecycleBin()
-            return
-        }
-        if (libraryView.isShowing) {
-            when {
-                // In select mode, back exits selection first rather than closing the Library.
-                libraryView.isSelectMode -> libraryView.exitSelectMode()
-                // Reached by backing out of a from-Library notebook (editor→Library→exit): nothing is
-                // logically below the Library, so Back exits the app.
-                libraryReachedByBack -> { @Suppress("DEPRECATION") super.onBackPressed() }
-                // Otherwise the Library is a peek over a root editor — return to it.
-                else -> closeLibrary()
-            }
-            return
-        }
-        // Editor with no overlay. If we navigated here FROM the Library, Back returns to the Library
-        // (its logical parent) rather than exiting (#29); a root editor (cold-launch resume / deep link)
-        // exits as usual.
-        if (editorOpenedFromLibrary) {
-            openLibrary(viaBack = true)
-            return
-        }
-        @Suppress("DEPRECATION")
-        super.onBackPressed()
-    }
-
-    /** New-notebook dialog. [parentFolderId] places it in the folder being viewed (null = root). */
-    private fun promptNewNotebook(parentFolderId: String? = null) {
-        // Snapshot the settled editor before the IME appears. The Library is an overlay, so the
-        // hidden DrawView still carries the exact physical canvas size minus toolbar/insets.
-        val creatorGeometry = if (::drawView.isInitialized && drawView.width > 0 && drawView.height > 0) {
-            NotebookAspectPolicy.geometryFor(drawView.width, drawView.height)
-        } else null
-        // Settings is loaded off-thread so we can't read it synchronously. The one-shot
-        // loadSettings posts its callback to the main thread; we build the dialog there.
-        // Cost is one DB read per New Notebook tap, which is negligible.
-        store.loadSettings { s ->
-            NewNotebookDialog.show(this, s) { name ->
-                    // Created from the Library (or editor): open the new notebook, hiding the
-                    // Library if it's showing (no-op when invoked from the editor). Aspect is captured
-                    // LATER (create-dialog keyboard corrupts a measurement now) — create with NULL
-                    // aspect and arm the deferred capture keyed to the new id (see maybeCaptureNotebookAspect).
-                    store.createNotebook(
-                        name = name,
-                        folderId = parentFolderId,
-                        aspectLongAxis = creatorGeometry?.longAxis,
-                        pageWidth = creatorGeometry?.width,
-                        pageHeight = creatorGeometry?.height,
-                    ) { newId ->
-                        pendingAspectCaptureId = if (creatorGeometry == null) newId else null
-                        goToNotebook(newId)
-                    }
-            }
-        }
-    }
-
-    /** New-folder dialog (mirrors promptNewNotebook). Creates inside [parentFolderId] (null = root). */
-    private fun promptNewFolder(parentFolderId: String? = null) {
-        NotebookLibraryDialogs.newFolder(this) { name ->
-            store.createFolder(name, parentFolderId) { libraryView.reload() }
-        }
-    }
-
-    /**
-     * Folder Properties (C4 + E3): rename, plus Delete which soft-deletes the folder and its
-     * whole subtree into the Recycle Bin (AC5.4/AC7.2). The repo bounces the active notebook
-     * off any tombstoned descendant, so reloadCurrentPage() lets the editor follow.
-     */
-    private fun openFolderProperties(folder: FolderCard) {
-        NotebookLibraryDialogs.folder(this, folder, onSave = { name ->
-                if (name != folder.name) {
-                    store.renameFolder(folder.id, name) { libraryView.reload() }
-                }
-            }, onDelete = { confirmDeleteFolder(folder) })
-    }
-
-    private fun confirmDeleteFolder(folder: FolderCard) {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.writer_delete_folder)
-            .setMessage(getString(R.string.writer_folder_delete_prompt,folder.name))
-            .setPositiveButton(R.string.writer_delete) { _, _ ->
-                store.deleteFolder(folder.id) {
-                    // Same defer-on-overlay rule as confirmBulkDelete — folder cascade may
-                    // tombstone the active notebook, but we can't paint editor content while
-                    // the Library is up without ghosting.
-                    if (deferEditorReloadIfOverlayShowing()) {
-                        libraryView.reload()
-                    } else {
-                        reloadCurrentPage()
-                    }
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    /**
-     * Notebook Properties (A9): Created / Modified / Pages metadata, editable name (Save
-     * renames), and Delete (when more than one notebook exists). Standalone — not nested
-     * in the picker — so AC4.5's Library card can open the same dialog once C3a lands.
-     */
-    private fun openNotebookProperties(notebook: NotebookMeta, canDelete: Boolean) {
-        NotebookLibraryDialogs.notebook(this, notebook,
-            loadPages = { store.countPages(notebook.id, it) }, onSave = { name ->
-                if (name != notebook.name) {
-                    store.renameNotebook(notebook.id, name) {
-                        if (libraryView.isShowing) libraryView.reload()
-                    }
-                }
-            }, onDelete = if (canDelete) ({ confirmDeleteNotebook(notebook) }) else null)
-    }
-
-    private fun confirmDeleteNotebook(notebook: NotebookMeta) {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.writer_delete_notebook)
-            .setMessage(getString(R.string.writer_notebook_delete_prompt,notebook.name))
-            .setPositiveButton(R.string.writer_delete) { _, _ ->
-                store.deleteNotebook(notebook.id) {
-                    // Repo already switched to a remaining/bootstrapped notebook. Defer the
-                    // editor reload — see deferEditorReloadIfOverlayShowing.
-                    if (deferEditorReloadIfOverlayShowing()) {
-                        libraryView.reload()
-                    } else {
-                        reloadCurrentPage()
-                    }
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        returnToLibrary()
     }
 
     /** Pages now has a dedicated full-screen, virtualized browser. */
@@ -2147,7 +1655,6 @@ open class WriterHostActivity : Activity() {
             textBoxEditOverlay.commitIfShowing()
         }
         // Don't leak any modal dialog window if we pause with one open.
-        searchDialog.dismiss()
         ocrTextDialog.dismiss()
         if (!restoreRestartPending) {
             // Stop the CalDAV drainer's periodic timer (in-flight PUT is allowed to finish).
@@ -2158,17 +1665,6 @@ open class WriterHostActivity : Activity() {
             // Release WritingBufferQueue so other apps (WiNote etc.) can use it
             backend.release()
         }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        // Per Android docs, register the connectivity callback in onStart and unregister in onStop.
-        // Triggers an immediate CalDAV drain the moment the device sees a default network — what
-        // makes the "user came back into WiFi range" recovery feel instant.
-    }
-
-    override fun onStop() {
-        super.onStop()
     }
 
     /**
@@ -2191,8 +1687,8 @@ open class WriterHostActivity : Activity() {
         // render is live it suppresses normal EPD posting, so such a window opens INVISIBLY over the
         // editor and eats touches ("frozen except drawing"). One choke point for every dialog: drop
         // firmware render on focus loss, restore on regain — but ONLY if no full-screen content-overlay
-        // is still up. Content overlays (Library/Settings/RecycleBin/Pages/TextEdit/CalDav sheet) DON'T
-        // steal window focus, so they manage their own suspend (openLibrary etc.). When a dialog or
+        // is still up. Content overlays (Pages/TextEdit/CalDav sheet) DON'T
+        // steal window focus, so they manage their own suspend. When a dialog or
         // external system screen closes over one, leave firmware suspended and GC-refresh the visible
         // overlay after its first replacement draw; otherwise dialog/file-picker residue survives.
         if (backend.usesFirmwareInk()) {
@@ -2234,7 +1730,7 @@ open class WriterHostActivity : Activity() {
      * closes.
      */
     private fun anyEditorObscuringOverlayShowing(): Boolean =
-        !attachedWriterMayPaint() || libraryOpenFailed || libraryView.isShowing || recycleBinView.isShowing ||
+        !attachedWriterMayPaint() || libraryOpenFailed ||
             pagesView.isShowing || textBoxEditOverlay.isShowing || caldavTaskSheet.isShowing
 
     override fun onResume() {
@@ -2269,7 +1765,6 @@ open class WriterHostActivity : Activity() {
     override fun onDestroy() {
         uiFrameRefresh.cancel()
         editorLoadToken++
-        if (::drawView.isInitialized) drawView.removeCallbacks(captureNotebookAspectRunnable)
         super.onDestroy()
         try {
             if (::caldavDrainer.isInitialized) caldavDrainer.shutdown()
@@ -2314,8 +1809,6 @@ open class WriterHostActivity : Activity() {
     }
 
     private companion object {
-        // Let dialog dismissal, IME removal, and the editor relayout complete before aspect capture.
-        const val ASPECT_CAPTURE_SETTLE_MS = 300L
 
 
         // How long the Send-side optimistic try waits before falling back to "Task queued".
@@ -2331,7 +1824,6 @@ open class WriterHostActivity : Activity() {
         // Frozen contract with UltraBridge (filterable as ?source=lasso).
         const val TASK_SOURCE_LASSO = "lasso"
 
-        const val REQUEST_EXPORT = 0xF20
         const val DATABASE_FILENAME = "default.forestnote"
     }
 }

@@ -63,7 +63,6 @@ lists what isn't obvious from them.
   up the server, set `shared_library: true`, then install Alexandria on each device and connect.
 - **Next, in order:**
   1. Remaining C2b follow-ups in [remaining steps](remaining-steps.md):
-     - dead in-writer Library overlay code;
      - production wording on `LibrarySetupView`;
      - sync status timestamp kept only per session;
      - sticky-note ink on the Ocean untested.

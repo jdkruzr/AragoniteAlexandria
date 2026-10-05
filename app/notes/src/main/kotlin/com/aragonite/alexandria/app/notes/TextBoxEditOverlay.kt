@@ -32,7 +32,7 @@ import com.aragonite.alexandria.core.ink.ZBand
 
 /**
  * Full-screen overlay for editing a text box's content + style. Lifecycle mirrors
- * [LibraryView] / [SettingsView] / [RecycleBinView]: `show(host, ...)` attaches the inflated
+ * [LibraryView] / [PagesView]: `show(host, ...)` attaches the inflated
  * `view_textbox_edit.xml` to the host (Activity content view); `hide()` removes it.
  *
  * Two entry points feed in:
