@@ -566,7 +566,7 @@ class WriterHostQualificationTest {
             suspend fun shelf():SharedLibraryView {
                 var result:SharedLibraryView?=null
                 waitUntil("Shared Shelf") {withContext(Dispatchers.Main) {
-                    val f=ReaderQualificationActivityRead::class.java.getDeclaredField("libraryView").apply {isAccessible=true}
+                    val f=LibraryActivityRead::class.java.getDeclaredField("libraryView").apply {isAccessible=true}
                     result=f.get(reader) as? SharedLibraryView
                     result?.isShown==true
                 }}

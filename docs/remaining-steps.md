@@ -96,9 +96,18 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
   - against a disposable shared-mode `assetlab` over a trycloudflare HTTPS route: enroll + push
     (1 notebook, 11 strokes), then a wiped fresh install enrolled and **pulled the notebook back**
     (pristine bootstrap discarded).
-  Open: Sync status still read "Waiting for the next sync" after successful exchanges; book/asset
-  sync not yet exercised on device; qualification device suite not yet re-run after the host move;
+  Since: book + highlight + EPUB asset round trip verified (fresh device shows the book after a
+  shelf-refresh fix, e280b13); Settings → Sync shows "Up to date as of HH:MM" (90d4e52). A host-
+  related qualification subset (11 classes, 33 tests) on the Ocean has no regressions after test
+  reflection fixes: the remaining failures fail identically on the pre-activation build 382cc6a.
   Settings → Sync prefill from legacy credentials deliberately skipped (no legacy installs matter).
+- [ ] Pre-existing Ocean qualification failures (fail on 382cc6a too; stale or device-specific):
+  `SharedSyncQualificationTest#shelfStatusAndRecoveryReturnToTheExistingSetupOwnerWithoutPreparingOrEnrolling`
+  (drives a shelf Sync Status/Recovery UI no longer wired), `SettingsResourcesQualificationTest#buttonsHaveSubtleFillWhilePanelsAndInputsStayWhite`,
+  `SharedLibrarySearchQualificationTest#searchSourcesFilterRealContentAndKeepTheNarrowRowUsable`,
+  `WriterHostQualificationTest#writerPenuKeepsExactWidthsAndCanonicalInkAcrossRecreation` and
+  `#sharedFolderAndPropertiesDialogsPreserveContentAndCancelWithoutWrites`,
+  `RestoreFlowQualificationTest#confirmationAndRestartResumeTheExactReplacement`.
 - [x] Production launcher opens straight into the shared Library on a normal
   install. There is no create/select-library setup screen; the default library is
   created silently on first run. Restore and replace stay available, but in

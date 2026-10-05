@@ -46,7 +46,7 @@ class NotebookDefaultsQualificationTest {
         suspend fun shelf():SharedLibraryView {
             var result:SharedLibraryView?=null
             waitUntil {withContext(Dispatchers.Main) {scenario!!.onActivity {a ->
-                result=ReaderQualificationActivityRead::class.java.getDeclaredField("libraryView").apply {isAccessible=true}.get(a) as? SharedLibraryView
+                result=LibraryActivityRead::class.java.getDeclaredField("libraryView").apply {isAccessible=true}.get(a) as? SharedLibraryView
             };result?.isShown==true}}
             return result!!
         }

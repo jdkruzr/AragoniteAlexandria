@@ -26,7 +26,7 @@ class LibraryBackupQualificationTest {
     private fun directory()=File(context.cacheDir,"backup-test-${UUID.randomUUID()}").apply {check(mkdirs())}
     private suspend fun waitFor(test:()->Boolean)=withTimeout(20000) {while(!withContext(Dispatchers.Main) {test()}) delay(30)}
     private fun result(activity:SettingsQualificationActivity,code:Int,data:Intent) {
-        SettingsQualificationActivity::class.java.getDeclaredMethod("onActivityResult",Int::class.javaPrimitiveType,Int::class.javaPrimitiveType,Intent::class.java)
+        SettingsActivity::class.java.getDeclaredMethod("onActivityResult",Int::class.javaPrimitiveType,Int::class.javaPrimitiveType,Intent::class.java)
             .apply {isAccessible=true}.invoke(activity,9101,code,data)
     }
     private fun scalar(file:File,sql:String)=SQLiteDatabase.openDatabase(file.path,null,SQLiteDatabase.OPEN_READONLY).use {db->

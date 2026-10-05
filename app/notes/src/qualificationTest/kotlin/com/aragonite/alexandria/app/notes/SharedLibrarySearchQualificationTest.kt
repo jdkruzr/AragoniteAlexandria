@@ -69,7 +69,7 @@ class SharedLibrarySearchQualificationTest {
             // A narrow library host exercises density/layout without changing device-wide settings.
             lateinit var library:View
             onUi {
-                library=ReaderQualificationActivityRead::class.java.getDeclaredField("libraryView").apply {isAccessible=true}.get(activity) as View
+                library=LibraryActivityRead::class.java.getDeclaredField("libraryView").apply {isAccessible=true}.get(activity) as View
                 library.layoutParams=library.layoutParams.apply {width=(330*context.resources.displayMetrics.density).toInt()}
             }
             delay(400)

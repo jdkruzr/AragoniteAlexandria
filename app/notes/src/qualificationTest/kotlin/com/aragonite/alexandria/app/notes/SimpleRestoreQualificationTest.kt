@@ -219,7 +219,8 @@ class SimpleRestoreQualificationTest {
         })
     }
     private fun result(activity:SettingsQualificationActivity,uri:Uri) {
-        SettingsQualificationActivity::class.java.getDeclaredMethod("onActivityResult",Int::class.javaPrimitiveType,Int::class.javaPrimitiveType,Intent::class.java)
+        // The SAF bridge lives on the production host the harness subclass extends.
+        SettingsActivity::class.java.getDeclaredMethod("onActivityResult",Int::class.javaPrimitiveType,Int::class.javaPrimitiveType,Intent::class.java)
             .apply {isAccessible=true}.invoke(activity,9102,Activity.RESULT_OK,Intent().setData(uri))
     }
     @Test fun publicationFailureLeavesPreviousSelectionUsableAfterRestart()=runBlocking<Unit> {
@@ -242,7 +243,7 @@ class SimpleRestoreQualificationTest {
     }
     private suspend fun dialog(activity:SettingsQualificationActivity):AlertDialog=withTimeout(10000) {
         while(true) {
-            val d=withContext(Dispatchers.Main) {SettingsQualificationActivity::class.java.getDeclaredField("confirmation")
+            val d=withContext(Dispatchers.Main) {SettingsActivity::class.java.getDeclaredField("confirmation")
                 .apply {isAccessible=true}.get(activity) as? AlertDialog}
             if(d?.isShowing==true) return@withTimeout d
             delay(30)
@@ -266,7 +267,7 @@ class SimpleRestoreQualificationTest {
             withContext(Dispatchers.Main) {result(activity,Uri.fromFile(file))}
             val next=dialog(activity)
             withContext(Dispatchers.Main) {next.getButton(AlertDialog.BUTTON_POSITIVE).performClick()}
-            val controller=withContext(Dispatchers.Main) {SettingsQualificationActivity::class.java.getDeclaredField("backups")
+            val controller=withContext(Dispatchers.Main) {SettingsActivity::class.java.getDeclaredField("backups")
                 .apply {isAccessible=true}.get(activity) as SharedBackupController}
             // AlertDialog posts button listeners, so restore() may not have started yet: wait for a
             // settled result, not merely !busy (which is also the untouched idle state).
