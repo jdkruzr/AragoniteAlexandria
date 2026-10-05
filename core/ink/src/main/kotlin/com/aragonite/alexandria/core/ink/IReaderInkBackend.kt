@@ -1,6 +1,7 @@
 package com.aragonite.alexandria.core.ink
 
 import android.content.Context
+import io.github.ireaderunofficial.ink.IReaderInk
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
@@ -54,29 +55,8 @@ class IReaderInkBackend internal constructor(
     private var onPenDown: (() -> Unit)? = null
     private var dispatching = false
 
-    override fun isAvailable(): Boolean {
-        val api = try {
-            Class.forName("android.eink.view.FBHandSurface")
-            Class.forName("android.eink.view.HWSurfaceView")
-            true
-        } catch (_: Throwable) {
-            false
-        }
-        if (!api) return false
-        // Secondary confirmation where readable: these ROMs declare their panel. Unreadable → trust
-        // the vendor classes, which no other platform ships.
-        val panel = systemProperty("ro.eink.screen.type")
-        return panel == null || panel.isNotEmpty()
-    }
-
-    /** Null when unreadable (JVM tests, or a ROM that blocks the hidden accessor). */
-    private fun systemProperty(name: String): String? = try {
-        Class.forName("android.os.SystemProperties")
-            .getMethod("get", String::class.java)
-            .invoke(null, name) as? String
-    } catch (_: Throwable) {
-        null
-    }
+    /** The SDK touches only java.lang reflection here, so detection stays safe on the JVM. */
+    override fun isAvailable(): Boolean = runCatching { IReaderInk.isAvailable() }.getOrDefault(false)
 
     override fun ownsInput(): Boolean = true
     override fun requiresInputSurface(): Boolean = true
@@ -88,7 +68,7 @@ class IReaderInkBackend internal constructor(
      * contact, so a settings change applies without restarting.
      */
     override fun stylusButtonMode(): StylusButtonMode =
-        if (systemProperty("persist.button.erase.allow") == "true") StylusButtonMode.HOST_ERASES
+        if (IReaderInk.buttonErasesWithoutFirmwareInk()) StylusButtonMode.HOST_ERASES
         else StylusButtonMode.FIRMWARE_INKS
 
     override fun createInputSurface(context: Context): SurfaceView = try {
