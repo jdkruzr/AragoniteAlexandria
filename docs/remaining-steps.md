@@ -154,7 +154,11 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
     (writer-side Recycle Bin, search dialog, folder/notebook dialogs, bulk move/delete/export,
     new-notebook dialog, deferred aspect capture) followed. Back and the notebook button both
     return to the Library host. The shared Library and Settings own those features.
-  - [ ] `LibrarySetupView` wording is lab-flavoured for production recovery states.
+  - [x] `LibrarySetupView` production wording (2026-10-05): recovery strings rewritten in plain
+    language (no "lab", "replica" or "pending operations"); the lab title and boundary lines show
+    only on the qualification setup screen, and the embedded view no longer repeats the detail the
+    attention view already shows. Build-verified; those states can't be reached on a device without
+    damaging a library.
   - [ ] Sticky-note ink on the Ocean untested.
   - [ ] Sync status timestamp is per session only.
 - This is UltraBridge sync, not the paused C3 cloud Server deployment. Don't

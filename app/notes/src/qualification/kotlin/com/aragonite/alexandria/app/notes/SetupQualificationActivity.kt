@@ -27,7 +27,7 @@ class SetupQualificationActivity: Activity() {
         QualificationHarness.install()
         backend=BackendDetector.detect(this).backend
         val host=SetupQualificationSession.host ?: QualificationSetupController(applicationContext,"interactive").also {SetupQualificationSession.host=it}
-        view=LibrarySetupView(this,host)
+        view=LibrarySetupView(this,host,harness=true)
         state?.getString("reason")?.let {saved->runCatching {view.selectedReason=Reason.valueOf(saved)}}
         val reader=Button(this).apply {text="Open ForestRead";isEnabled=false
             setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,ReaderQualificationActivityRead::class.java))}}

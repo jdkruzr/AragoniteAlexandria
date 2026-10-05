@@ -12,8 +12,11 @@ import com.aragonite.alexandria.app.notes.R
 import com.aragonite.alexandria.core.reader.LibraryRecoveryPolicy.Reason
 
 /** View-only, compact outlined controls. Choosers overlay rather than reflowing
- * content. No storage access, credential fields, animated progress or ink hooks. */
-internal class LibrarySetupView(context: Context, private val controller: LibrarySetupActions): LinearLayout(context) {
+ * content. No storage access, credential fields, animated progress or ink hooks.
+ * [harness] is the qualification setup screen: it adds the lab title and boundaries and shows the
+ * status detail itself. Embedded in production's attention view, the host shows title and detail. */
+internal class LibrarySetupView(context: Context, private val controller: LibrarySetupActions,
+    private val harness: Boolean = false): LinearLayout(context) {
     private object Style {const val GAP=8;const val PAD=16;const val CONTROL=44;const val RADIUS=6f}
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
     private fun border()=GradientDrawable().apply {setColor(Color.WHITE);setStroke(dp(1),Color.BLACK);cornerRadius=dp(Style.RADIUS.toInt()).toFloat()}
@@ -51,15 +54,20 @@ internal class LibrarySetupView(context: Context, private val controller: Librar
             .setNegativeButton(R.string.setup_cancel,null).setPositiveButton(R.string.setup_use) {_,_->controller.useFresh()}.show()
     }
     private var popup: PopupWindow?=null
+    private lateinit var statusBox: LinearLayout
 
     init {
         orientation=VERTICAL;setPadding(dp(Style.PAD),dp(Style.GAP),dp(Style.PAD),dp(Style.PAD));setBackgroundColor(Color.WHITE)
-        addView(label(context.getString(R.string.setup_lab_title),24f,true))
-        addView(label(context.getString(R.string.setup_lab_boundary),14f))
-        heading(R.string.setup_library)
+        if(harness) {
+            addView(label(context.getString(R.string.setup_lab_title),24f,true))
+            addView(label(context.getString(R.string.setup_lab_boundary),14f))
+            heading(R.string.setup_library)
+        }
         addView(LinearLayout(context).apply {
-            orientation=VERTICAL;background=border();setPadding(dp(12),dp(8),dp(12),dp(8));addView(detail);addView(identity)
-        },LayoutParams(-1,-2))
+            orientation=VERTICAL;background=border();setPadding(dp(12),dp(8),dp(12),dp(8))
+            if(harness) addView(detail)
+            addView(identity)
+        }.also {statusBox=it},LayoutParams(-1,-2))
         addAction(create)
         addView(LinearLayout(context).apply {
             addView(retry,LayoutParams(0,dp(Style.CONTROL),1f))
@@ -67,13 +75,14 @@ internal class LibrarySetupView(context: Context, private val controller: Librar
         },LayoutParams(-1,-2).apply {topMargin=dp(Style.GAP)})
         heading(R.string.setup_recovery)
         addAction(reason);addAction(prepare);addAction(use)
-        addView(label(context.getString(R.string.setup_network_boundary),14f),LayoutParams(-1,-2).apply {topMargin=dp(12)})
+        if(harness) addView(label(context.getString(R.string.setup_network_boundary),14f),LayoutParams(-1,-2).apply {topMargin=dp(12)})
         selectedReason=Reason.COPY
     }
 
     fun render(state:LibrarySetupState) {
         detail.text=state.detail;identity.text=state.identity
         identity.visibility=if(state.identity.isEmpty()) GONE else VISIBLE
+        statusBox.visibility=if(harness || state.identity.isNotEmpty()) VISIBLE else GONE
         create.visibility=if(state.status==SetupStatus.EMPTY) VISIBLE else GONE
         create.isEnabled=!state.busy
         retry.isEnabled=state.status==SetupStatus.PRIVATE_UNAVAILABLE
