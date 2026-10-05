@@ -224,9 +224,9 @@ class DrawView @JvmOverloads constructor(
             if (value is Tool.StrokeEraser || value is Tool.PixelEraser) lastEraserVariant = value
             field = value
         }
-    /** Active pen variant; set by MainActivity when a variant is picked. */
+    /** Active pen variant; set by WriterHostActivity when a variant is picked. */
     var activePenVariant: PenVariant = PenVariant.FOUNTAIN
-    /** Active pen width level (A10); set by MainActivity on width pick / variant switch / launch. */
+    /** Active pen width level (A10); set by WriterHostActivity on width pick / variant switch / launch. */
     var activePenWidthLevel: PenWidthLevel = PenWidthLevel.DEFAULT
     var activePenWidthValue: Int? = null
     var fountainTaper = com.aragonite.alexandria.core.ink.FountainTaper.NONE
@@ -256,7 +256,7 @@ class DrawView @JvmOverloads constructor(
     }
 
     // The active notebook's page long-axis in virtual units (per-notebook aspect, captured from the
-    // creating device). Defaults to the legacy 3:4 page; MainActivity sets it on notebook/page load
+    // creating device). Defaults to the legacy 3:4 page; WriterHostActivity sets it on notebook/page load
     // via [setNotebookLongAxis]. Drives PageTransform.update so the page letterboxes (never distorts)
     // when shown on a device whose aspect differs from the note's.
     private var currentPageWidth: Int = PageTransform.VIRTUAL_SHORT_AXIS
@@ -736,7 +736,7 @@ class DrawView @JvmOverloads constructor(
 
     /**
      * Fired after a user edit is committed, carrying the before/after images of every row it touched.
-     * The host ([MainActivity]) stamps the active pageId and pushes an [EditStep] onto the
+     * The host ([WriterHostActivity]) stamps the active pageId and pushes an [EditStep] onto the
      * per-notebook undo history. NOT fired by [applyUndoRedo] (undo/redo must never re-record).
      */
     var onEditCommitted: ((strokeChanges: List<RowChange<Stroke>>, boxChanges: List<RowChange<TextBox>>, label: String) -> Unit)? = null
@@ -1538,7 +1538,7 @@ class DrawView @JvmOverloads constructor(
     /**
      * Prepare a recognize-sourced text box for the [TextBoxEditOverlay]: build it at [screenBounds]
      * with [text] pre-populated, stash as [pendingNewBox] (not yet in [textBoxes], not persisted),
-     * and clear the lasso so its action pill dismisses. The caller (MainActivity) opens the overlay
+     * and clear the lasso so its action pill dismisses. The caller (WriterHostActivity) opens the overlay
      * with isNewBox=true; Done promotes via [commitOverlayBox] (first DB write), Cancel discards
      * via [discardPendingNewBox] (no DB write — clean, leaves no orphan).
      *

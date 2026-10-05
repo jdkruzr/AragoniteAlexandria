@@ -40,7 +40,7 @@ class WriterDirectInteractionQualificationTest {
                 .putExtra(WriterQualificationActivityNote.NOTEBOOK,notebook))
             lateinit var writer:WriterQualificationActivityNote
             scenario.onActivity {writer=it}
-            waitFor {writer.hasWindowFocus() && MainActivity::class.java.getDeclaredField("editorLoaded").apply {isAccessible=true}.getBoolean(writer)}
+            waitFor {writer.hasWindowFocus() && WriterHostActivity::class.java.getDeclaredField("editorLoaded").apply {isAccessible=true}.getBoolean(writer)}
             val draw=withContext(Dispatchers.Main) {writer.findViewById<DrawView>(R.id.draw_view)}
             suspend fun gesture(tool:Int,points:List<Pair<Int,Int>>,cancel:Boolean=false)=withContext(Dispatchers.Main) {
                 val down=SystemClock.uptimeMillis()
@@ -82,7 +82,7 @@ class WriterDirectInteractionQualificationTest {
             withContext(Dispatchers.Main) {
                 writer.findViewById<View>(R.id.cell_text).performClick()
                 writer.findViewById<View>(R.id.cell_text).performClick()
-                val toolbar=MainActivity::class.java.getDeclaredField("toolBar").apply {isAccessible=true}.get(writer)
+                val toolbar=WriterHostActivity::class.java.getDeclaredField("toolBar").apply {isAccessible=true}.get(writer)
                 val popup=ToolBar::class.java.getDeclaredField("openPopup").apply {isAccessible=true}.get(toolbar) as android.widget.PopupWindow
                 val toggle=popup.contentView.findViewWithTag<android.widget.CheckBox>("writerTextBorder")
                 assertTrue(toggle.isChecked);toggle.performClick()
@@ -133,7 +133,7 @@ class WriterDirectInteractionQualificationTest {
                 val box=result<List<TextBox>>(store::loadTextBoxes).single {it.id!=original.id}
                 withContext(Dispatchers.Main) {
                     draw.onBoxSelected?.invoke(box,draw.boxScreenRect(box))
-                    val menu=MainActivity::class.java.getDeclaredField("textBoxMenu").apply {isAccessible=true}.get(writer)
+                    val menu=WriterHostActivity::class.java.getDeclaredField("textBoxMenu").apply {isAccessible=true}.get(writer)
                     val popup=TextBoxMenuView::class.java.getDeclaredField("popup").apply {isAccessible=true}.get(menu) as android.widget.PopupWindow
                     (popup.contentView as android.view.ViewGroup).getChildAt(1).performClick() // Options
                 }

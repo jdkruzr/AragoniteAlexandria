@@ -21,28 +21,6 @@
         android:theme="@style/Theme.ForestNote"
         tools:replace="android:allowBackup,android:label"><!-- onyxsdk-pen's AAR manifest declares its own allowBackup/label; keep ours -->
 
-        <!-- singleTask keeps a single MainActivity instance: a alexandria:// deep link
-             routes into the already-running app via onNewIntent rather than spawning a
-             second Activity (which would open a second NotebookStore and break the
-             single-writer DB invariant). -->
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <!-- Feature 2: alexandria://notebook/{id}/page/{id} deep links (emitted as
-                 X-FORESTNOTE-NATIVE-URL on CalDAV tasks) open the source page on-device. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="alexandria" />
-            </intent-filter>
-        </activity>
 
         <!-- Production hosts over the process-wide library owner (C2b). Class names must contain
              ActivityRead / ActivityNote: the iReader ROM ignores pen edge swipes only in those. -->
@@ -50,6 +28,26 @@
             android:windowSoftInputMode="adjustNothing" />
         <activity android:name=".NotebookActivityNote" android:exported="false" android:windowSoftInputMode="adjustNothing" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+
+        <!-- Launcher and alexandria://notebook/{nb}/page/{pg} deep links (X-FORESTNOTE-NATIVE-URL on
+             CalDAV tasks). The component keeps its old name so launcher shortcuts and links survive;
+             the class it resolves to (the name the iReader ROM checks) is LibraryActivityRead, whose
+             singleTask mode keeps one Library and one library owner. Must follow its target. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".LibraryActivityRead"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="alexandria" />
+            </intent-filter>
+        </activity-alias>
 
     </application>
 

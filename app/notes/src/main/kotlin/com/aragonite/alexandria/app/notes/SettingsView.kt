@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Full-screen Settings overlay (library-and-tools B2). A peer view to the editor:
  * opaque, covers the canvas, has its own Back header. Built as an overlay View
- * (not a second Activity) so it reuses MainActivity's single [NotebookStore] — the
+ * (not a second Activity) so it reuses WriterHostActivity's single [NotebookStore] — the
  * single-writer invariant forbids a second DB connection.
  *
  * Notebook defaults use the shared explicit-Save editor. Other fields load [Settings] once:
@@ -252,7 +252,7 @@ class SettingsView {
             store.updateSettings({ it.copy(startView = startView) })
             // Mirror to a synchronous SharedPreferences cache so the very next cold launch
             // can decide LIBRARY-vs-editor on the UI thread (the DB blob round-trip is too
-            // slow to consult before setContentView). MainActivity.onCreate reads this.
+            // slow to consult before setContentView). WriterHostActivity.onCreate reads this.
             view.context.getSharedPreferences(LAUNCH_PREFS, android.content.Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_START_VIEW, startView.name)
@@ -686,7 +686,7 @@ class SettingsView {
         // Synchronous launch-preference cache. Mirrors Settings.startView only — the next
         // cold launch reads it on the UI thread before setContentView so the editor never
         // gets a paint frame on the LIBRARY path. Must stay in lockstep with the same
-        // constants in MainActivity (intentionally duplicated; this is a one-key cache).
+        // constants in WriterHostActivity (intentionally duplicated; this is a one-key cache).
         const val LAUNCH_PREFS = "forestnote_launch"
         const val KEY_START_VIEW = "start_view"
     }

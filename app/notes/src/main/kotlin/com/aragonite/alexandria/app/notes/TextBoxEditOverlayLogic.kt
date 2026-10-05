@@ -7,7 +7,7 @@ package com.aragonite.alexandria.app.notes
 
 /**
  * Commit + cancel decisions for [TextBoxEditOverlay]. The overlay calls these to figure out what
- * to do; the host (MainActivity / DrawView) applies the decision against the box list and store.
+ * to do; the host (WriterHostActivity / DrawView) applies the decision against the box list and store.
  *
  * Trimming policy: surrounding whitespace is dropped; internal whitespace (including newlines
  * the user typed) is preserved. Blank-after-trim collapses to [CommitDecision.DiscardEmpty],

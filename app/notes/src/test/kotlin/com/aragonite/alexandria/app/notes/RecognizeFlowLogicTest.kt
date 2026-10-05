@@ -8,14 +8,14 @@ import kotlin.test.assertTrue
 
 /**
  * RecognizeFlowLogic is the pure decision layer between the lasso pill's Recognize tap
- * and the imperative flow in [MainActivity]. Two functions:
+ * and the imperative flow in [WriterHostActivity]. Two functions:
  *
  *  - [RecognizeFlowLogic.decide] picks the next branch given whether the on-device model is present.
  *  - [RecognizeFlowLogic.describeResult] maps the recognizer's `Result` into a UI
  *    shape (text to show, an error to surface, or "retry after download" loop-back).
  *
  * Both are pure; their tests pin the routing rules so the imperative layer in
- * MainActivity stays as a thin orchestrator.
+ * WriterHostActivity stays as a thin orchestrator.
  */
 class RecognizeFlowLogicTest {
 

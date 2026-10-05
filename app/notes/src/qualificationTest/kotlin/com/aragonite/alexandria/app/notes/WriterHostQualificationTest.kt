@@ -171,7 +171,7 @@ class WriterHostQualificationTest {
             store.shutdown()
         }
     }
-    private fun field(a:Activity,name:String)=MainActivity::class.java.getDeclaredField(name).apply {isAccessible=true}.get(a)
+    private fun field(a:Activity,name:String)=WriterHostActivity::class.java.getDeclaredField(name).apply {isAccessible=true}.get(a)
     private suspend fun writerReady():Activity {
         val a=awaitActivity(WriterQualificationActivityNote::class.java)
         waitUntil {withContext(Dispatchers.Main) {field(a,"editorLoaded")==true && a.findViewById<View>(R.id.draw_view).width>0}}

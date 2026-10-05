@@ -12,7 +12,7 @@ import kotlinx.coroutines.*
 import com.aragonite.alexandria.core.ink.BackendDetector
 import com.aragonite.alexandria.core.ink.InkBackend
 
-/** Debug-package launcher only. The production MainActivity remains disabled here. */
+/** Debug-package launcher only. The production WriterHostActivity remains disabled here. */
 class SetupQualificationActivity: Activity() {
     private val ui=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private lateinit var view:LibrarySetupView

@@ -92,7 +92,7 @@ class MlKitRecognizer internal constructor(private val access: MlKitAccess) : Re
         }
     }
 
-    /** Release the per-language recognizers (call from MainActivity.onDestroy). */
+    /** Release the per-language recognizers (call from WriterHostActivity.onDestroy). */
     fun close() {
         cache.values.forEach {
             try { it.close() } catch (t: Throwable) { Log.w(TAG, "close threw", t) }

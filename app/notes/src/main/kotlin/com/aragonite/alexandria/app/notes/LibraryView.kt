@@ -12,11 +12,11 @@ import com.aragonite.alexandria.core.format.NotebookCard
 
 // pattern: Imperative Shell
 // Owns the overlay View lifecycle + RecyclerView wiring + current-folder navigation;
-// defers data to NotebookStore and dialog navigation to MainActivity via Callbacks.
+// defers data to NotebookStore and dialog navigation to WriterHostActivity via Callbacks.
 
 /**
  * Full-screen Library overlay (library-and-tools C3a/C4). Like [SettingsView], an overlay
- * View (not an Activity) so it reuses MainActivity's single NotebookStore. Lists the
+ * View (not an Activity) so it reuses WriterHostActivity's single NotebookStore. Lists the
  * folders and notebooks inside the current folder (null = root) as a 4-column grid
  * (folders first); tap a folder to enter it, the back chevron exits to root (C5 makes it
  * walk up one level). Tap a notebook to open it; long-press a card for Properties.
@@ -148,13 +148,13 @@ class LibraryView {
     private var selectMode: Boolean = false
     private val selectedIds: MutableSet<String> = mutableSetOf()
 
-    /** The folder currently being viewed (null = root). Read by MainActivity for create-in-folder. */
+    /** The folder currently being viewed (null = root). Read by WriterHostActivity for create-in-folder. */
     var currentFolderId: String? = null
         private set
 
     val isShowing: Boolean get() = root != null
 
-    /** Whether the Library is currently in multi-select mode (read by MainActivity for back handling). */
+    /** Whether the Library is currently in multi-select mode (read by WriterHostActivity for back handling). */
     val isSelectMode: Boolean get() = selectMode
 
     /** A defensive copy of the currently-selected notebook ids. */

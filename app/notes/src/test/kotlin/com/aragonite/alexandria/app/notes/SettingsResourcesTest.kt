@@ -22,7 +22,7 @@ class SettingsResourcesTest {
             val source=File(main,"kotlin/com/aragonite/alexandria/app/notes/$name").readText()
             assertFalse(Regex("set(?:Text|Title|Message)\\(\"").containsMatchIn(source),name)
         }
-        val writer=File(main,"kotlin/com/aragonite/alexandria/app/notes/MainActivity.kt").readText()
+        val writer=File(main,"kotlin/com/aragonite/alexandria/app/notes/WriterHostActivity.kt").readText()
         assertTrue(writer.contains("language = { handwritingLanguage() }"))
         assertTrue(writer.contains("HandwritingPreferences.shared(this).current()"))
         assertFalse(writer.contains("val langTag = DeviceOcrScheduler.DEFAULT_LANG"))

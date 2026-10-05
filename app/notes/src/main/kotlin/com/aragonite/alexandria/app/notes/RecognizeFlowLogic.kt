@@ -5,7 +5,7 @@ import com.aragonite.alexandria.app.notes.recognize.RecognizerError
 
 /**
  * Pure decision layer for the lasso pill's Recognize flow. Keeps the imperative
- * orchestration in [MainActivity.showRecognizeFlow] thin and the routing rules
+ * orchestration in [WriterHostActivity.showRecognizeFlow] thin and the routing rules
  * unit-testable. Two functions:
  *
  *  - [decide] either prompts to download a missing model or proceeds straight to recognition.

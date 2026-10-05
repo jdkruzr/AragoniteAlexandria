@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Lazy full-page device OCR runner. It never prompts for model downloads and never blocks UI
- * navigation; manual runs live in MainActivity because they need dialogs.
+ * navigation; manual runs live in WriterHostActivity because they need dialogs.
  */
 class DeviceOcrScheduler(
     private val store: NotebookStore,

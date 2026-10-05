@@ -18,7 +18,7 @@ import java.util.Locale
 
 // pattern: Imperative Shell
 // Modal dialog rendering both server-authored and device-authored recognized text.
-// Pure presentation; MainActivity owns all DB reads and recognition orchestration.
+// Pure presentation; WriterHostActivity owns all DB reads and recognition orchestration.
 
 /**
  * Editor OCR-text viewer. Null source rows mean that source has not recognized this page yet.
@@ -42,12 +42,12 @@ class OcrTextDialog {
      * @param recognizedFromDevice initial device-OCR row (or null).
      * @param onRefresh invoked when the user taps the refresh button. The caller should
      *   re-read page_text_from_server for the active page and push the result back via
-     *   [update]. Decoupling lets MainActivity own the page-scoped guard.
+     *   [update]. Decoupling lets WriterHostActivity own the page-scoped guard.
      * @param onRunDevice invoked when the user selects ForestNote transcription and taps Run local.
      * @param onRunEndpoint invoked for an explicit remote transcription. The button is absent unless
      *   [endpointConfigured] is true; merely opening this dialog never uploads a page.
      * @param onRedrawNeeded routes to a panel-wide e-ink GC clear (drawView.gcRefresh in
-     *   MainActivity). Fires ONLY on dismiss — DO NOT call it while the dialog is showing.
+     *   WriterHostActivity). Fires ONLY on dismiss — DO NOT call it while the dialog is showing.
      *
      *   Why: gcRefresh's [com.aragonite.alexandria.core.ink.InkBackend.pushBackgroundBitmap] pushes
      *   the editor's static bitmap into the Viwoods WritingBufferQueue overlay, which the
@@ -167,7 +167,7 @@ class OcrTextDialog {
 
     /**
      * Push freshly-loaded OCR rows into the open dialog (no-op if not showing).
-     * Called by MainActivity from the SyncStatus.Synced observer and from the refresh
+     * Called by WriterHostActivity from the SyncStatus.Synced observer and from the refresh
      * button's [show] callback.
      */
     fun update(recognizedFromServer: RecognizedText?, recognizedFromDevice: RecognizedText? = currentDeviceRt) {

@@ -13,7 +13,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 // pattern: Adapter / Anti-Corruption Layer
-// Thin wrapper around MLKit's RemoteModelManager so the call sites (MainActivity,
+// Thin wrapper around MLKit's RemoteModelManager so the call sites (WriterHostActivity,
 // SettingsView) stay defensive and coroutine-friendly. Every call is wrapped in
 // try/catch — MLKit's static class load can fail on stripped firmwares; never crash.
 // See feedback_defensive_coding for the broader rationale.

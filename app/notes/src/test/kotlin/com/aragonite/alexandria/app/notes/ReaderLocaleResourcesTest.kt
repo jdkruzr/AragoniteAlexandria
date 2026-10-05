@@ -22,7 +22,7 @@ class ReaderLocaleResourcesTest {
         assertTrue(seen.size>150)
     }
     @Test fun `writer dialogs and layout labels stay extracted`() {
-        val writer=File(main,"kotlin/com/aragonite/alexandria/app/notes/MainActivity.kt").readText()
+        val writer=File(main,"kotlin/com/aragonite/alexandria/app/notes/WriterHostActivity.kt").readText()
         assertFalse(Regex("set(?:Title|Message|PositiveButton|NegativeButton)\\(\"").containsMatchIn(writer))
         File(main,"res/layout").listFiles()!!.filter {it.extension=="xml"}.forEach {file ->
             assertFalse(Regex("android:(?:text|hint|contentDescription)=\"(?![@?])[^\"]*[A-Za-z]").containsMatchIn(file.readText()),file.name)

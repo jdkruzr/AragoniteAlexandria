@@ -84,7 +84,7 @@ import java.util.concurrent.TimeUnit
  * - onResume: re-acquire WritingBufferQueue, reset bitmap
  * - onDestroy: drain + shut down the store, release backend
  */
-open class MainActivity : Activity() {
+open class WriterHostActivity : Activity() {
     internal open fun writerAttachment(): WriterAttachment? = null
     internal open val requiresWriterAttachment: Boolean = false
     private var attachment: WriterAttachment? = null
@@ -536,11 +536,15 @@ open class MainActivity : Activity() {
                                 if (token == editorLoadToken && !isFinishing && !isDestroyed) goToNotebook(target)
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                             catch (_: Exception) {
-                                Toast.makeText(this@MainActivity,R.string.shared_writer_create_failed,Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@WriterHostActivity,R.string.shared_writer_create_failed,Toast.LENGTH_LONG).show()
                                 finish()
                             }
                         } }
-                    } else if (notebooks.any { it.id == binding.notebookId }) goToNotebook(binding.notebookId) else finish()
+                    } else if (notebooks.any { it.id == binding.notebookId }) {
+                        // A deep link (alexandria://notebook/{nb}/page/{pg}) handed over by the Library host.
+                        if (deepLinkTarget?.notebookId == binding.notebookId) routeToDeepLink(deepLinkTarget)
+                        else goToNotebook(binding.notebookId)
+                    } else finish()
                 } else if (deepLinkTarget != null) {
                     // Cold launch from a alexandria:// link: open the linked page directly,
                     // overriding the start-view preference.
@@ -911,10 +915,10 @@ open class MainActivity : Activity() {
         if (strokes.isEmpty() || screenBounds == null) return
         syncScope.launch {
             if (attachment != null) {
-                if(HandwritingPreferences.shared(this@MainActivity).usesEndpoint()) {
+                if(HandwritingPreferences.shared(this@WriterHostActivity).usesEndpoint()) {
                     val notebook=activeNotebookId;val page=activePageId
                     try {
-                        val jobs=store.endpointJobs(this@MainActivity)
+                        val jobs=store.endpointJobs(this@WriterHostActivity)
                         val request=jobs.enqueueSelection(notebook,page,strokes)
                         val result=withTimeoutOrNull(1500) {
                             var item=jobs.get(request.id)
@@ -925,7 +929,7 @@ open class MainActivity : Activity() {
                         }
                         if(result!=null && activeNotebookId==notebook && activePageId==page && drawView.getSelectedStrokes()==strokes)
                             onText(result,screenBounds)
-                        else android.widget.Toast.makeText(this@MainActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
+                        else android.widget.Toast.makeText(this@WriterHostActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
                     } catch(e:kotlinx.coroutines.CancellationException) {throw e}
                     catch(e:Exception) {showEndpointTranscriptionError(e)}
                     return@launch
@@ -973,7 +977,7 @@ open class MainActivity : Activity() {
                     result.fold(
                         onSuccess = { onReady() },
                         onFailure = { e ->
-                            AlertDialog.Builder(this@MainActivity)
+                            AlertDialog.Builder(this@WriterHostActivity)
                                 .setTitle(R.string.writer_download_failed)
                                 .setMessage(e.message ?: getString(R.string.writer_model_download_error))
                                 .setPositiveButton(android.R.string.ok, null)
@@ -1006,7 +1010,7 @@ open class MainActivity : Activity() {
                     onReady = { runRecognize(strokes, screenBounds, ui.langTag, onText) },
                 )
                 is RecognizeFlowLogic.ResultUi.Error -> {
-                    AlertDialog.Builder(this@MainActivity)
+                    AlertDialog.Builder(this@WriterHostActivity)
                         .setTitle(R.string.writer_recognition_failed)
                         .setMessage(ui.message)
                         .setPositiveButton(android.R.string.ok, null)
@@ -1102,7 +1106,7 @@ open class MainActivity : Activity() {
                                         timeoutMs = OPTIMISTIC_SEND_TIMEOUT_MS,
                                     )
                                     val text = if (outcome == TryOutcome.Sent) "Task created" else "Task queued"
-                                    android.widget.Toast.makeText(this@MainActivity, text, android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(this@WriterHostActivity, text, android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
@@ -1158,8 +1162,8 @@ open class MainActivity : Activity() {
                 fileLogger.log("CalDAV", "todo page image ready page=$pageId bytes=${jpeg.size}")
             }
 
-            if(attachment!=null && HandwritingPreferences.shared(this@MainActivity).usesEndpoint()) {
-                runCatching {store.endpointJobs(this@MainActivity).enqueuePage(notebookId,pageId,true)}
+            if(attachment!=null && HandwritingPreferences.shared(this@WriterHostActivity).usesEndpoint()) {
+                runCatching {store.endpointJobs(this@WriterHostActivity).enqueuePage(notebookId,pageId,true)}
                 return@launch
             }
             if (!modelManager.isDownloaded(langTag)) {
@@ -1176,8 +1180,8 @@ open class MainActivity : Activity() {
 
     private fun startTodoLocalSearchOcr(pageId: String) {
         syncScope.launch {
-            if(attachment!=null && HandwritingPreferences.shared(this@MainActivity).usesEndpoint()) {
-                if(activePageId==pageId)store.endpointJobs(this@MainActivity).enqueuePage(activeNotebookId,pageId,true)
+            if(attachment!=null && HandwritingPreferences.shared(this@WriterHostActivity).usesEndpoint()) {
+                if(activePageId==pageId)store.endpointJobs(this@WriterHostActivity).enqueuePage(activeNotebookId,pageId,true)
                 return@launch
             }
             val langTag = handwritingLanguage()
@@ -1633,9 +1637,9 @@ open class MainActivity : Activity() {
             val langTag = handwritingLanguage()
             if (!modelManager.isDownloaded(langTag)) {
                 if (!promptForModel) return@launch
-                AlertDialog.Builder(this@MainActivity)
+                AlertDialog.Builder(this@WriterHostActivity)
                     .setTitle(R.string.writer_download_handwriting_model)
-                    .setMessage(getString(R.string.handwriting_model_required,ReaderRecognitionText.language(this@MainActivity,langTag)))
+                    .setMessage(getString(R.string.handwriting_model_required,ReaderRecognitionText.language(this@WriterHostActivity,langTag)))
                     .setPositiveButton(R.string.writer_download) { _, _ ->
                         syncScope.launch {
                             val ok = modelManager.download(langTag).isSuccess
@@ -1655,7 +1659,7 @@ open class MainActivity : Activity() {
             )
             val recognized = result.getOrElse { e ->
                 if (e !is RecognizerError.ModelMissing) {
-                    AlertDialog.Builder(this@MainActivity)
+                    AlertDialog.Builder(this@WriterHostActivity)
                         .setTitle(R.string.writer_device_ocr_failed)
                         .setMessage(e.message ?: getString(R.string.writer_recognition_failed))
                         .setPositiveButton(android.R.string.ok, null)
@@ -1674,9 +1678,9 @@ open class MainActivity : Activity() {
         if(attachment!=null) {
             syncScope.launch {
                 try {
-                    val jobs=store.endpointJobs(this@MainActivity)
+                    val jobs=store.endpointJobs(this@WriterHostActivity)
                     checkNotNull(jobs.enqueuePage(notebookId,pageId,replace=true))
-                    android.widget.Toast.makeText(this@MainActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this@WriterHostActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
                     refreshOcrInDialog()
                 } catch(e:kotlinx.coroutines.CancellationException) {throw e}
                 catch(e:Exception) {showEndpointTranscriptionError(e)}
@@ -1844,7 +1848,7 @@ open class MainActivity : Activity() {
             runCatching { store.exportSnapshots(notebookIds) }
                 .onSuccess { snapshots ->
                     if (snapshots.isEmpty()) {
-                        Toast.makeText(this@MainActivity, R.string.writer_nothing_to_export, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@WriterHostActivity, R.string.writer_nothing_to_export, Toast.LENGTH_SHORT).show()
                         return@onSuccess
                     }
                     val target = NotebookExporter.target(format, snapshots)
@@ -1885,7 +1889,7 @@ open class MainActivity : Activity() {
                     }
                 }
             }.onSuccess {
-                Toast.makeText(this@MainActivity, getString(R.string.writer_exported,pending.target.fileName), Toast.LENGTH_LONG).show()
+                Toast.makeText(this@WriterHostActivity, getString(R.string.writer_exported,pending.target.fileName), Toast.LENGTH_LONG).show()
                 libraryView.exitSelectMode()
             }.onFailure { exportFailed(it) }
         }
@@ -1931,7 +1935,7 @@ open class MainActivity : Activity() {
                     }
                 }
             }.onSuccess {
-                Toast.makeText(this@MainActivity, R.string.writer_backup_created, Toast.LENGTH_LONG).show()
+                Toast.makeText(this@WriterHostActivity, R.string.writer_backup_created, Toast.LENGTH_LONG).show()
             }.onFailure { exportFailed(it) }
             snapshot.delete()
         }
@@ -1983,7 +1987,7 @@ open class MainActivity : Activity() {
     }
 
     private fun restartAfterRestore() {
-        startActivity(Intent(this@MainActivity, MainActivity::class.java).apply {
+        startActivity(Intent(this@WriterHostActivity, WriterHostActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         })
         finish()

@@ -1313,7 +1313,7 @@ class NotebookStore(
 
     /**
      * "Anything to push?" probe: counts unacked outbox rows off-thread. Drives the
-     * sync-on-close dirty gate in MainActivity — short-circuits the round trip when
+     * sync-on-close dirty gate in WriterHostActivity — short-circuits the round trip when
      * nothing has changed since the last successful upload. Returns 0 on any I/O
      * failure (defensive — we'd rather skip a sync than crash a close path).
      */

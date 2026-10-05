@@ -27,7 +27,7 @@ class WriterPenSelectionQualificationTest {
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
         var scenario:ActivityScenario<WriterQualificationActivityNote>?=null
         lateinit var writer:WriterQualificationActivityNote
-        fun field(name:String)=MainActivity::class.java.getDeclaredField(name).apply {isAccessible=true}.get(writer)
+        fun field(name:String)=WriterHostActivity::class.java.getDeclaredField(name).apply {isAccessible=true}.get(writer)
         suspend fun ready() {
             scenario!!.onActivity {writer=it}
             withTimeout(15000) {

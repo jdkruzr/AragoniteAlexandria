@@ -3,7 +3,7 @@ package com.aragonite.alexandria.app.notes
 /** The writer over the process-wide library owner ([AlexandriaHosts]); never its own database or
  * the legacy sync driver. If Android restores this screen without a ready owner, it fails closed
  * back to the Library. The class name must contain "ActivityNote" for the iReader edge gesture. */
-open class NotebookActivityNote : MainActivity() {
+open class NotebookActivityNote : WriterHostActivity() {
     private var restoreWatcher:RestoreHandoffWatcher?=null
     override fun onCreate(savedInstanceState:android.os.Bundle?) {super.onCreate(savedInstanceState);restoreWatcher=RestoreHandoffWatcher(this)}
     override fun onResume() {super.onResume();restoreWatcher?.resume()}

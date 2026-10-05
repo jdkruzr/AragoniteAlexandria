@@ -17,7 +17,7 @@ import com.aragonite.alexandria.core.format.BinKind
 
 /**
  * Full-screen Recycle Bin overlay (library-and-tools E3). Like [SettingsView]/[LibraryView],
- * an overlay View (not an Activity) reusing MainActivity's single [NotebookStore]. Lists the
+ * an overlay View (not an Activity) reusing WriterHostActivity's single [NotebookStore]. Lists the
  * bin's top-level entries (standalone notebooks + folder batch tops, newest first), each with
  * Restore and Delete-forever. The header's Empty Bin permanently clears everything (AC7.3–7.5).
  */

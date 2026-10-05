@@ -19,7 +19,7 @@ import android.widget.TextView
  * Built programmatically and styled like [ToolBar]'s dropdown (white bg, 1px border,
  * no elevation/animation) to stay e-ink friendly. Recognize/To-do are HIDDEN when the
  * selection has zero strokes (boxes-only) — they target ink and would be no-ops on
- * boxes. Recognize/To-do fire callbacks; the caller (MainActivity) routes them through
+ * boxes. Recognize/To-do fire callbacks; the caller (WriterHostActivity) routes them through
  * `showRecognizeFlow` with only `payload.strokes`.
  */
 class SelectionMenuView(private val isEInk: Boolean) {

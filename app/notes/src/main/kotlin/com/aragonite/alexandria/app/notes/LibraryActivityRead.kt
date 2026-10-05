@@ -50,6 +50,11 @@ open class LibraryActivityRead:ComponentActivity() {
                 ReaderHostSession.cleanup?.join()
                 // The owner opens asynchronously at process start; wait for it to settle.
                 if(AlexandriaHosts.injectedStore==null) AlexandriaHosts.owner(this@LibraryActivityRead)?.state?.first {!it.busy}
+                // Production: storage choice, missing access, upgrade or recovery come before the Library.
+                if(AlexandriaHosts.harness==null) {
+                    val controller=checkNotNull(AlexandriaHosts.owner(this@LibraryActivityRead))
+                    if(controller.state.value.status !in READY) {showAttention(controller);return@launch}
+                }
                 val owner=AlexandriaHosts.injectedStore ?: checkNotNull(AlexandriaHosts.owner(this@LibraryActivityRead)).readerStore()
                 store=owner
                 owner.enableDiagnostics(applicationContext)
@@ -82,7 +87,8 @@ open class LibraryActivityRead:ComponentActivity() {
                     showLibrary()
                     android.widget.Toast.makeText(this@LibraryActivityRead,R.string.library_restore_complete,android.widget.Toast.LENGTH_LONG).show()
                 }
-                if(shared && state==null && !intent.getBooleanExtra(RESTORED_LIBRARY,false) && !intent.getBooleanExtra(RETURN_TO_SETUP,false)) {
+                if(shared && state==null && !intent.getBooleanExtra(RESTORED_LIBRARY,false) && !intent.getBooleanExtra(RETURN_TO_SETUP,false) &&
+                    deepLink(intent)==null) {
                     val settings=owner.syncSettings()
                     if(settings.alexandriaStartView=="LAST_NOTEBOOK") {
                         owner.startupNotebook()?.let {id ->
@@ -93,6 +99,9 @@ open class LibraryActivityRead:ComponentActivity() {
                     }
                 }
                 if(resumed) restoreWatcher?.resume()
+                if(AlexandriaHosts.harness==null) {
+                    if(!routeDeepLink(intent)) showLegacyNoticeOnce()
+                }
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {showUnavailable()}
         }
@@ -201,9 +210,49 @@ open class LibraryActivityRead:ComponentActivity() {
     }
     override fun onNewIntent(intent:Intent) {
         super.onNewIntent(intent);setIntent(intent)
-        if(intent.getBooleanExtra(RETURN_TO_SETUP,false)) returnToSetup()
+        if(intent.getBooleanExtra(RETURN_TO_SETUP,false)) returnToSetup() else routeDeepLink(intent)
     }
-    companion object {const val RETURN_TO_SETUP="returnToLibrarySetup";const val RESTORED_LIBRARY="restoredLibrary"}
+    private fun deepLink(intent:Intent?)=intent?.data?.toString()?.let {com.aragonite.alexandria.app.notes.caldav.ForestNoteLink.parse(it)}
+    /** `alexandria://notebook/{nb}/page/{pg}` (CalDAV task links): open that page in the writer. */
+    private fun routeDeepLink(intent:Intent?):Boolean {
+        val target=deepLink(intent) ?: return false
+        if(store==null || launchingWriter || host?.editing==true) return false
+        intent?.data=null // Consumed: recreation or Back must not reopen it.
+        launchingWriter=true;libraryView?.remember();backend?.setInputSuspended(true)
+        startActivity(Intent(this,AlexandriaHosts.notebook).putExtra(NotebookActivityNote.NOTEBOOK,target.notebookId)
+            .setData(android.net.Uri.parse(com.aragonite.alexandria.app.notes.caldav.ForestNoteLink.native(target.notebookId,target.pageId))))
+        return true
+    }
+    private var attention:LibraryAttentionView?=null
+    private fun showAttention(controller:com.aragonite.alexandria.app.notes.recovery.LibraryController) {
+        val view=LibraryAttentionView(this,controller) {finish()}
+        attention=view;setContentView(view)
+        ui.launch {controller.state.collect {state ->
+            if(state.status in READY) {attention=null;recreate()} else view.render(state)
+        }}
+    }
+    /** Once per set-aside file: the legacy-synced library stays untouched; this device starts fresh and re-syncs. */
+    private suspend fun showLegacyNoticeOnce() {
+        val legacy=AlexandriaHosts.owner(this)?.state?.value?.legacyFile ?: return
+        val vault=com.aragonite.alexandria.app.notes.caldav.EncryptedPrefsCredentialsBackend(applicationContext)
+        if(withContext(Dispatchers.IO) {vault.getString(LEGACY_NOTICE_KEY)}==legacy || isFinishing || isDestroyed) return
+        val acknowledge={ui.launch(Dispatchers.IO) {vault.putString(LEGACY_NOTICE_KEY,legacy)}}
+        val dialog=android.app.AlertDialog.Builder(this).setTitle(R.string.library_legacy_title)
+            .setMessage(getString(R.string.library_legacy_message,legacy))
+            .setNegativeButton(R.string.library_legacy_later) {_,_->acknowledge()}
+            .setPositiveButton(R.string.library_legacy_connect) {_,_->
+                acknowledge()
+                startActivity(Intent(this,AlexandriaHosts.settings).putExtra(SettingsActivity.OPEN_SYNC,true))
+            }.setCancelable(false).create()
+        dialog.show()
+        listOf(android.app.AlertDialog.BUTTON_POSITIVE,android.app.AlertDialog.BUTTON_NEGATIVE).forEach {LibrarySurfaceStyle.action(dialog.getButton(it))}
+    }
+    companion object {
+        const val RETURN_TO_SETUP="returnToLibrarySetup";const val RESTORED_LIBRARY="restoredLibrary"
+        private const val LEGACY_NOTICE_KEY="library.legacy-notice.v1"
+        private val READY=setOf(com.aragonite.alexandria.app.notes.recovery.SetupStatus.LOCAL_ONLY,
+            com.aragonite.alexandria.app.notes.recovery.SetupStatus.SELECTED)
+    }
     /** The owner cannot serve the Library right now (setup, recovery, storage access or a failed restore). */
     protected open fun libraryUnavailable() {
         if(AlexandriaHosts.harness?.libraryUnavailable(this)==true) {finish();return}
@@ -265,6 +314,7 @@ open class LibraryActivityRead:ComponentActivity() {
     }
     override fun onResume() {
         super.onResume()
+        attention?.let {view -> AlexandriaHosts.owner(this)?.state?.value?.let(view::resumed)}
         restoreWatcher?.resume()
         StatusBarPolicy.apply(this,backend)
         if(leavingForSetup) return

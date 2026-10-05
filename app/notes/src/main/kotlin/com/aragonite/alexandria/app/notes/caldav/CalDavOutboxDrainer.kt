@@ -54,7 +54,7 @@ class CalDavOutboxDrainer(
 
     /**
      * Snapshot of the queue + drainer state. The Settings UI collects this via
-     * [status] to render counts in the "Queued tasks" section; MainActivity
+     * [status] to render counts in the "Queued tasks" section; WriterHostActivity
      * collects it to surface a "X tasks failed" snackbar when [failed]
      * transitions above zero.
      */
@@ -68,13 +68,13 @@ class CalDavOutboxDrainer(
 
     // --- lifecycle ----------------------------------------------------------------
 
-    /** Called from `MainActivity.onResume`. Runs an immediate drain + starts the timer. */
+    /** Called from `WriterHostActivity.onResume`. Runs an immediate drain + starts the timer. */
     fun resume() {
         drainNow()
         startPeriodic()
     }
 
-    /** Called from `MainActivity.onPause`. Stops the timer; an in-flight drain finishes. */
+    /** Called from `WriterHostActivity.onPause`. Stops the timer; an in-flight drain finishes. */
     fun pause() {
         stopPeriodic()
     }
@@ -216,7 +216,7 @@ class CalDavOutboxDrainer(
         is CalDavResult.TransportError -> (result.cause.message ?: result.cause.javaClass.simpleName).take(MAX_ERROR_LEN)
     }
 
-    /** Tear down the timer. Call from `MainActivity.onDestroy`. */
+    /** Tear down the timer. Call from `WriterHostActivity.onDestroy`. */
     fun shutdown() {
         stopPeriodic()
     }

@@ -10,6 +10,17 @@
     <string name="setup_selected_ready">Fresh library selected. Local only; enrollment and pull are not enabled in this lab.</string>
     <string name="setup_stopped">Operation stopped. Files are preserved. Restart the lab before retrying; nothing was merged or deleted.</string>
     <string name="setup_checking_private">Checking private storage…</string>
+    <string name="library_attention_title">Your Library</string>
+    <string name="library_storage_allow">Allow All Files Access</string>
+    <string name="library_storage_keep_private">Keep In App Storage</string>
+    <string name="library_storage_check">Check Again</string>
+    <string name="library_activate">Upgrade Library</string>
+    <string name="library_not_now">Not Now</string>
+    <string name="library_close">Close</string>
+    <string name="library_legacy_title">Previous Library Kept</string>
+    <string name="library_legacy_message">This device\'s earlier library was synced with the old ForestNote sync. It is kept unchanged at %1$s. Alexandria started a new library: connect to your UltraBridge server to download your notes. Anything that never reached the server is still in that file and in the ForestNote app.</string>
+    <string name="library_legacy_connect">Connect To Sync</string>
+    <string name="library_legacy_later">Later</string>
     <string name="setup_storage_choice">Choose where your library lives. With All files access it is kept in the AragoniteAlexandria folder and survives reinstalling the app.</string>
     <string name="setup_storage_permission">Your library is in the AragoniteAlexandria folder, but All files access is off. Turn it back on to open it; nothing was changed.</string>
     <string name="setup_activation_needed">This library was made by an earlier version. Upgrading adds books and annotations. A safety copy is kept first, and earlier versions can no longer open the upgraded library.</string>

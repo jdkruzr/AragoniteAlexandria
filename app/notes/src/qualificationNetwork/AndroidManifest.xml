@@ -27,8 +27,9 @@
         <!-- Phase-0 iReader/Musnap firmware-ink probe (debug labels; launched via root am start). -->
         <activity android:name=".IReaderProbeActivity" android:exported="false" />
         <activity android:name=".WriterQualificationActivityNote" android:exported="false" android:windowSoftInputMode="adjustNothing" />
-        <activity android:name=".MainActivity" android:enabled="false" android:exported="false"
-            tools:replace="android:exported" />
+        <!-- The production launcher alias never runs in the harness. -->
+        <activity-alias android:name=".MainActivity" android:targetActivity=".LibraryActivityRead"
+            android:enabled="false" android:exported="false" tools:node="replace" />
         <!-- The harness subclasses above stand in for the production hosts. -->
         <activity android:name=".LibraryActivityRead" android:enabled="false" tools:node="merge" />
         <activity android:name=".NotebookActivityNote" android:enabled="false" tools:node="merge" />
