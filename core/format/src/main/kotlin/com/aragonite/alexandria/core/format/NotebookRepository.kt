@@ -1726,7 +1726,7 @@ class NotebookRepository private constructor(
     fun pendingOps(): List<Op> = runBlocking { syncStore.pendingOps() }
 
     /**
-     * Cheap "anything to push?" probe for the sync-on-close dirty gate in MainActivity. The adapter
+     * Cheap "anything to push?" probe for the sync-on-close dirty gate in WriterHostActivity. The adapter
      * prunes acked ops from the rhizome outbox on [markAckedThrough], so the pending count is just the
      * outbox size. Returns 0 when sync is disabled (no site_id ⇒ nothing captured), so callers don't
      * need to gate.

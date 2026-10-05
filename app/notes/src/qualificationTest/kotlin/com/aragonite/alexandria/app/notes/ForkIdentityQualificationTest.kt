@@ -19,12 +19,12 @@ class ForkIdentityQualificationTest {
         val setup=pm.getActivityInfo(ComponentName(context,SetupQualificationActivity::class.java),0)
         assertEquals("Alexandria Integration",setup.loadLabel(pm).toString())
         assertTrue(setup.exported);assertTrue(setup.enabled)
-        // The production launcher alias and production hosts stay disabled in the harness.
-        for(name in listOf("MainActivity","LibraryActivityRead","NotebookActivityNote","SettingsActivity")) {
+        // The production launcher and hosts stay disabled (and the launcher unexported) in the harness.
+        for(name in listOf("LibraryActivityRead","NotebookActivityNote","SettingsActivity")) {
             val info=pm.getActivityInfo(ComponentName(context.packageName,"com.aragonite.alexandria.app.notes.$name"),PackageManager.MATCH_DISABLED_COMPONENTS)
             assertFalse(name,info.enabled)
         }
-        assertFalse(pm.getActivityInfo(ComponentName(context.packageName,"com.aragonite.alexandria.app.notes.MainActivity"),
+        assertFalse(pm.getActivityInfo(ComponentName(context.packageName,"com.aragonite.alexandria.app.notes.LibraryActivityRead"),
             PackageManager.MATCH_DISABLED_COMPONENTS).exported)
         val settings=pm.getActivityInfo(ComponentName(context,SettingsQualificationActivity::class.java),0)
         assertFalse(settings.exported)

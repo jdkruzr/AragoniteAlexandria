@@ -24,19 +24,12 @@
 
         <!-- Production hosts over the process-wide library owner (C2b). Class names must contain
              ActivityRead / ActivityNote: the iReader ROM ignores pen edge swipes only in those. -->
-        <activity android:name=".LibraryActivityRead" android:exported="false" android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustNothing" />
-        <activity android:name=".NotebookActivityNote" android:exported="false" android:windowSoftInputMode="adjustNothing" />
-        <activity android:name=".SettingsActivity" android:exported="false" />
-
         <!-- Launcher and alexandria://notebook/{nb}/page/{pg} deep links (X-FORESTNOTE-NATIVE-URL on
-             CalDAV tasks). The component keeps its old name so launcher shortcuts and links survive;
-             the class it resolves to (the name the iReader ROM checks) is LibraryActivityRead, whose
-             singleTask mode keeps one Library and one library owner. Must follow its target. -->
-        <activity-alias
-            android:name=".MainActivity"
-            android:targetActivity=".LibraryActivityRead"
-            android:exported="true">
+             CalDAV tasks). No activity-alias: Android names a running alias by the ALIAS component, and the
+             iReader edge gesture matches that record string, so the launched component itself must contain
+             ActivityRead. singleTask keeps one Library and one library owner. -->
+        <activity android:name=".LibraryActivityRead" android:exported="true" android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -47,7 +40,10 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="alexandria" />
             </intent-filter>
-        </activity-alias>
+        </activity>
+        <activity android:name=".NotebookActivityNote" android:exported="false" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
+
 
     </application>
 
