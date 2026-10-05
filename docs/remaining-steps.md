@@ -160,7 +160,13 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
     attention view already shows. Build-verified; those states can't be reached on a device without
     damaging a library.
   - [ ] Sticky-note ink on the Ocean untested.
-  - [ ] Sync status timestamp is per session only.
+  - [x] Sync status timestamp survives restarts (2026-10-05): kept device-local in app-private
+    SharedPreferences, keyed by a hash of library ID + server + account (never synced, never
+    shown for another library), restored when the driver starts and saved on each idle. The
+    status shows it while waiting, offline or paused, with the date when it isn't today. Unit
+    tests cover restore, save, failure tolerance and a slow restore; the installed productionLab
+    renders Settings → Sync, but its enrollment points at a retired tunnel, so the
+    restart-survival check on a device waits for the next real-server pass.
 - This is UltraBridge sync, not the paused C3 cloud Server deployment. Don't
   advance C3 as part of this.
 

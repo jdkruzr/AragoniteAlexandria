@@ -23,11 +23,16 @@ internal object SharedSyncDialog {
         ForegroundSyncStatus.Closed -> R.string.shared_sync_closed
     }
 
-    /** Status line, plus when the library was last up to date (local time) while waiting. */
+    /** Status line, plus when the library was last up to date (local time) while sync is quiet:
+     * waiting, offline or paused. Running and blocked states speak for themselves. */
     fun text(context:Context,status:ForegroundSyncStatus,upToDateAt:Long?):String {
         val base=context.getString(message(status))
-        if(upToDateAt==null || status !is ForegroundSyncStatus.Waiting) return base
-        val time=android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(upToDateAt))
+        val quiet=status is ForegroundSyncStatus.Waiting || status==ForegroundSyncStatus.Offline || status==ForegroundSyncStatus.Paused
+        if(upToDateAt==null || !quiet) return base
+        // A remembered time from an earlier day needs its date, or "as of 14:05" reads as today.
+        val flags=android.text.format.DateUtils.FORMAT_SHOW_TIME or (if(android.text.format.DateUtils.isToday(upToDateAt)) 0
+            else android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)
+        val time=android.text.format.DateUtils.formatDateTime(context,upToDateAt,flags)
         return context.getString(R.string.shared_sync_up_to_date,base,time)
     }
 

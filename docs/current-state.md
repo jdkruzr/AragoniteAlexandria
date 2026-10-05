@@ -63,7 +63,6 @@ lists what isn't obvious from them.
   up the server, set `shared_library: true`, then install Alexandria on each device and connect.
 - **Next, in order:**
   1. Remaining C2b follow-ups in [remaining steps](remaining-steps.md):
-     - sync status timestamp kept only per session;
      - sticky-note ink on the Ocean untested.
   2. The open Ocean qualification test (`WriterHost…sharedFolderAndPropertiesDialogs…`).
   3. Then C4 (final device pass) and the UltraBridge cutover runbook.

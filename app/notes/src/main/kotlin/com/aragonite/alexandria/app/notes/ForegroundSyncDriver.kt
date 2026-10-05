@@ -25,6 +25,9 @@ internal class ForegroundSyncDriver(
     private val step:suspend (SyncWake)->MixedSyncOutcome,
     dispatcher:CoroutineDispatcher=Dispatchers.Default,
     private val now:()->Long=System::currentTimeMillis,
+    /** Device-local memory of [upToDateAt] across restarts; failures only lose the display. */
+    private val restoreUpToDate:suspend ()->Long?={null},
+    private val rememberUpToDate:suspend (Long)->Unit={},
 ) {
     private data class Control(val foreground:Boolean=false,val online:Boolean=false,val enabled:Boolean=true,val generation:Long=0)
     private val scope=CoroutineScope(SupervisorJob()+dispatcher)
@@ -37,10 +40,15 @@ internal class ForegroundSyncDriver(
     private val mutableStatus=MutableStateFlow<ForegroundSyncStatus>(ForegroundSyncStatus.Paused)
     val status=mutableStatus.asStateFlow()
     private val mutableUpToDate=MutableStateFlow<Long?>(null)
-    /** Wall time this session last finished exchanging with nothing left pending (null: not yet). */
+    /** Wall time sync last finished exchanging with nothing left pending (null: never, as far as
+     * this device remembers). Restored from [restoreUpToDate] until this session's first idle. */
     val upToDateAt=mutableUpToDate.asStateFlow()
     @Synchronized fun acceptsAssetRetry() = !closed && control.value.enabled && control.value.foreground
     private val worker=scope.launch {
+        launch {
+            val saved=try {restoreUpToDate()} catch(e:CancellationException) {throw e} catch(_:Exception) {null}
+            if(saved!=null) mutableUpToDate.compareAndSet(null,saved)
+        }
         control.collectLatest { state ->
             when {
                 !state.enabled || !state.foreground -> mutableStatus.value=ForegroundSyncStatus.Paused
@@ -107,7 +115,9 @@ internal class ForegroundSyncDriver(
             when(result) {
                 is LibraryStep.Idle -> {
                     admissionRetryAt=0;admissionRetryDelay=1000;metadataOpportunity=true
-                    mutableUpToDate.value=now()
+                    val at=now()
+                    mutableUpToDate.value=at
+                    try {rememberUpToDate(at)} catch(e:CancellationException) {throw e} catch(_:Exception) {}
                     waitUntil(result.wakeAt)
                 }
                 is LibraryStep.Paused -> {

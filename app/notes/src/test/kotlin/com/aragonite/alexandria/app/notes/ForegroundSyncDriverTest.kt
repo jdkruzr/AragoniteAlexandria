@@ -102,4 +102,35 @@ class ForegroundSyncDriverTest {
             assertTrue(calls.drop(2).any {it.metadata});assertEquals(4,calls.size)
         } finally {d.close()}
     }
+    @Test fun upToDateIsRestoredBeforeTheFirstIdleThenRememberedOnEachIdle()=runTest {
+        val remembered=mutableListOf<Long>()
+        val d=ForegroundSyncDriver({MixedSyncOutcome.Scheduled(LibraryStep.Idle(null))},StandardTestDispatcher(testScheduler),{5000L},
+            restoreUpToDate={1000L},rememberUpToDate={remembered+=it})
+        try {
+            runCurrent();assertEquals(1000L,d.upToDateAt.value) // Shown before this session syncs.
+            assertTrue(remembered.isEmpty()) // Restoring is not a new success.
+            d.foreground(true);d.online(true);runCurrent()
+            assertEquals(5000L,d.upToDateAt.value);assertEquals(listOf(5000L),remembered)
+        } finally {d.close()}
+    }
+    @Test fun upToDateMemoryFailuresOnlyLoseTheDisplay()=runTest {
+        var steps=0
+        val d=ForegroundSyncDriver({steps++;MixedSyncOutcome.Scheduled(LibraryStep.Idle(null))},StandardTestDispatcher(testScheduler),{7000L},
+            restoreUpToDate={error("unreadable")},rememberUpToDate={error("unwritable")})
+        try {
+            runCurrent();assertNull(d.upToDateAt.value)
+            d.foreground(true);d.online(true);runCurrent()
+            assertEquals(1,steps);assertEquals(7000L,d.upToDateAt.value)
+            assertEquals(ForegroundSyncStatus.Waiting(null),d.status.value) // A failed write is not a sync failure.
+        } finally {d.close()}
+    }
+    @Test fun aSlowRestoreNeverOverwritesThisSessionsTime()=runTest {
+        val gate=CompletableDeferred<Long?>()
+        val d=ForegroundSyncDriver({MixedSyncOutcome.Scheduled(LibraryStep.Idle(null))},StandardTestDispatcher(testScheduler),{9000L},
+            restoreUpToDate={gate.await()})
+        try {
+            d.foreground(true);d.online(true);runCurrent();assertEquals(9000L,d.upToDateAt.value)
+            gate.complete(1000L);runCurrent();assertEquals(9000L,d.upToDateAt.value)
+        } finally {d.close()}
+    }
 }

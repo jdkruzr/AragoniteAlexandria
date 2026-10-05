@@ -129,6 +129,8 @@ class NotebookStore(
     @Volatile private var mixedSync: MixedSyncCoordinator? = null
     private var syncSettings:com.aragonite.alexandria.app.notes.enrollment.SharedSyncSettingsController?=null
     private var syncNetwork:SharedSyncNetworkMonitor?=null
+    /** Backed once a host hands [sharedSyncSettings] a Context; until then nothing is remembered. */
+    @Volatile private var syncTimes:SyncTimeMemory=SyncTimeMemory.None
     private var syncPoll:kotlinx.coroutines.Job?=null
     private var settingsSyncDriver:ForegroundSyncDriver?=null
     @Volatile private var readerLibrary:ReaderLibraryAccess?=null
@@ -339,6 +341,7 @@ class NotebookStore(
     /** One private-consent controller per live owner. Never invokes the legacy SyncController. */
     internal fun sharedSyncSettings(context:android.content.Context):com.aragonite.alexandria.app.notes.enrollment.SharedSyncSettingsController? = synchronized(lifecycleLock) {
         if(!qualifyReaderStorage || closing || secureCredentials==null) return@synchronized null
+        if(syncTimes===SyncTimeMemory.None) syncTimes=SyncTimePreferences(context)
         syncSettings ?: com.aragonite.alexandria.app.notes.enrollment.SharedSyncSettingsController(
             {readerIdentity()},secureCredentials.replicas,replicaEnrollment(),{target,policy ->
                 synchronized(lifecycleLock) {
@@ -398,7 +401,11 @@ class NotebookStore(
             MixedSyncCoordinator({networkIdentity()},requireNotNull(secureCredentials).replicas,local,
                 {actor -> val request=currentCoroutineContext();onDb {request.ensureActive();it.prepareMixedSync(actor,hash)}},hash,
                 {val request=currentCoroutineContext();onDb {request.ensureActive();it.finishMixedJoin()};_remoteApplied.value += 1},
-                {withReader {it}},transport,limits,assetTransport,policy,sharedSyncObservation).also {mixedSync=it}
+                {withReader {it}},transport,limits,assetTransport,policy,sharedSyncObservation,
+                object:SyncTimeMemory {
+                    override fun read(key:String)=syncTimes.read(key)
+                    override fun write(key:String,at:Long)=syncTimes.write(key,at)
+                }).also {mixedSync=it}
         }
     }
 

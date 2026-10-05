@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.*
  */
 internal interface SharedSyncControls {
     val status: Flow<ForegroundSyncStatus>
-    /** Last time sync finished with nothing pending; null until it has this session. */
+    /** Last time sync finished with nothing pending, remembered across restarts; null if never. */
     val upToDateAt: Flow<Long?> get() = flowOf(null)
     fun retry(): Boolean
 }

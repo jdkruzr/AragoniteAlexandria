@@ -11,6 +11,14 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Device-local, non-synced memory of when sync was last up to date. Implementations do blocking I/O
+ * only on the calling (non-main) thread and never throw for a missing value. */
+internal interface SyncTimeMemory {
+    fun read(key:String):Long?
+    fun write(key:String,at:Long)
+    object None:SyncTimeMemory {override fun read(key:String):Long?=null;override fun write(key:String,at:Long) {}}
+}
+
 internal sealed interface MixedSyncOutcome {
     data class NotReady(val reason: EnrollmentResult): MixedSyncOutcome
     data class Exchanged(val page: RowExchange): MixedSyncOutcome
@@ -38,6 +46,7 @@ internal class MixedSyncCoordinator(
     },
     private val policy: TransferPolicy = TransferPolicy(),
     private val observation: SharedSyncAccess = SharedSyncAccess(),
+    private val upToDateMemory: SyncTimeMemory = SyncTimeMemory.None,
 ) {
     private val lifetime=SupervisorJob()
     private val scope=CoroutineScope(lifetime+Dispatchers.Default)
@@ -52,7 +61,10 @@ internal class MixedSyncCoordinator(
         check(!closing)
         val target=server to account
         check(foregroundTarget==null || foregroundTarget==target) {"Foreground sync target changed; close the owner first"}
-        return foregroundDriver ?: ForegroundSyncDriver({signals -> request(server,account,true,signals)}).also {
+        // Keyed by library as well as target, so a restored or replaced library never shows another's time.
+        suspend fun key()=listOf(identity().first,server,account).joinToString("\u0000")
+        return foregroundDriver ?: ForegroundSyncDriver({signals -> request(server,account,true,signals)},
+            restoreUpToDate={upToDateMemory.read(key())},rememberUpToDate={upToDateMemory.write(key(),it)}).also {
             foregroundTarget=target;foregroundDriver=it;observation.attach(it)
         }
     }
