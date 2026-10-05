@@ -108,3 +108,14 @@ test('moving a sticky retries the same command and preserves its ink and geometr
   expect(after.anchor).not.toEqual(before.anchor);
   const commands=await page.evaluate(()=>calls.filter(c=>c.action==='adjustHighlight').map(c=>c.command));expect(commands).toHaveLength(2);expect(new Set(commands).size).toBe(1);
 });
+
+test('a second Finish tap joins the first instead of failing on the closed edit',async({page})=>{
+  await ready(page);await hold(page);await page.getByRole('button',{name:'Add Sticky Note',exact:true}).click();
+  await page.waitForFunction(()=>forestReadState().editAttached);
+  // E-ink feedback is late, so a second tap can land while the first finish is still awaiting.
+  await page.evaluate(()=>{const b=document.getElementById('finishInk');b.click();b.click();});
+  await page.waitForFunction(()=>!forestReadState().editing);
+  await page.waitForTimeout(200);
+  await expect(page.locator('#status')).not.toContainText('Cannot read');
+  expect(await page.evaluate(()=>calls.filter(c=>c.action==='editDetach').length)).toBe(1);
+});

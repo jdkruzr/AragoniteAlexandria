@@ -246,23 +246,32 @@ window.forestReadEditStatus = state => {
 };
 window.forestReadEditUnavailable = message => { if(editing) {editing.warning=message;report(message);} };
 window.forestReadEditViewportChanged = () => window.forestReadEditUnavailable(tr('reader_screen_size_changed_finish_or_cancel_before_continuing'));
-async function finishEdit(cancel) {
-  if(!editing) return;
-  if(editing.ending!=null && editing.ending!==cancel) return;
-  editing.ending=cancel;
-  try {
-    if(!editing.committed) {await rpc('editEnd',{token:current.token,cancel});editing.committed=true;}
-    // Stop input, but retain the last native ink pixels until replacement tiles have decoded.
-    if(!editing.frozen) {await rpc('editFreeze',{token:current.token});editing.frozen=true;}
-    const saved=await loadAnnotations(rpc,current.token);
-    reader.annotations=saved.annotations;
-    const location={...reader.location};
-    resizePending=false;reader.setEditing(null);await reader.reflow(location);
-    await inkSlices.settled();
-    if(!editing.detached) {await rpc('editDetach',{token:current.token});editing.detached=true;}
-    editing=null;toolsUI.reset();editChrome(false);reader.reportRects();reflowAfterResize();
-    report(cancel ? tr('reader_edit_cancelled_earlier_ink_preserved') : tr('reader_writing_saved')); await rpc('refresh');
-  } catch(error) { if(editing) reader.setEditing(editing.annotation.id);$('retryInk').hidden=false;report(error.message); }
+// Single-flight per edit: a second Finish/Cancel tap (e-ink gives late feedback) joins the first
+// run instead of racing it into a session the first run already closed.
+function finishEdit(cancel) {
+  const edit=editing;
+  if(!edit) return;
+  if(edit.ending!=null && edit.ending!==cancel) return;
+  if(edit.finishing) return edit.finishing;
+  edit.ending=cancel;
+  edit.finishing=(async () => {
+    try {
+      if(!edit.committed) {await rpc('editEnd',{token:current.token,cancel});edit.committed=true;}
+      // Stop input, but retain the last native ink pixels until replacement tiles have decoded.
+      if(!edit.frozen) {await rpc('editFreeze',{token:current.token});edit.frozen=true;}
+      const saved=await loadAnnotations(rpc,current.token);
+      reader.annotations=saved.annotations;
+      const location={...reader.location};
+      resizePending=false;reader.setEditing(null);await reader.reflow(location);
+      await inkSlices.settled();
+      if(!edit.detached) {await rpc('editDetach',{token:current.token});edit.detached=true;}
+      if(editing===edit) editing=null;
+      toolsUI.reset();editChrome(false);reader.reportRects();reflowAfterResize();
+      report(cancel ? tr('reader_edit_cancelled_earlier_ink_preserved') : tr('reader_writing_saved')); await rpc('refresh');
+    } catch(error) { if(editing===edit) reader.setEditing(edit.annotation.id);$('retryInk').hidden=false;report(error.message); }
+    finally { edit.finishing=null; }
+  })();
+  return edit.finishing;
 }
 $('finishInk').onclick=run(()=>finishEdit(false));$('cancelInk').onclick=run(()=>finishEdit(true));
 $('retryInk').onclick=run(async()=>{
