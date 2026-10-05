@@ -113,11 +113,11 @@ Launch: `adb shell am start -n com.aragonite.alexandria.qualification/com.aragon
    the tracer. ActivityManager then refuses to start the renderer (`Unable to launch … 
    SandboxedProcessService… process is bad`) and every WebView stays blank until a reboot. Don't
    force-stop the app with a book open; upgrade with `install -r` from a non-reader screen.
+8. **After a reboot, adb is absent.** The device enumerates as file-transfer only (`0e8d:2008`).
+   Toggle Developer options → USB debugging off and on to get adb back.
 9. **Pressed state never repaints.** The ROM's `View.setPressed` sets the flag but skips
    `refreshDrawableState`, so buttons show no pressed fill (presumably to avoid a panel update per
    tap). Don't rely on pressed-state drawables for feedback on this platform.
-8. **After a reboot, adb is absent.** The device enumerates as file-transfer only (`0e8d:2008`).
-   Toggle Developer options → USB debugging off and on to get adb back.
 
 ## Why the stock notebook doesn't hesitate (analysis, 2026-10-05)
 
