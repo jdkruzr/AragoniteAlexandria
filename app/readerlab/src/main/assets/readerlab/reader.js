@@ -229,7 +229,13 @@ export class Reader extends EventTarget {
     doc.addEventListener('pointerdown', event => {
       if (gesture) { if (gesture.type === 'touch') cancelGesture(); return; }
       nativeSelection(event.pointerType === 'mouse');
-      if (this.navigationLocked || this.turning || this.busy || event.target.closest('[data-lab-generated]')) return;
+      if (this.navigationLocked || this.turning || this.busy) return;
+      // Handwriting slots are tapped to open, never held or selected. A finger swipe that starts on
+      // one must still turn the page, though: in an annotated book they cover much of the screen.
+      if (event.target.closest('[data-lab-generated]')) {
+        if (event.pointerType === 'touch') gesture = { x: event.clientX, y: event.clientY, type: 'touch', id: event.pointerId, swipeOnly: true };
+        return;
+      }
       gesture = { x: event.clientX, y: event.clientY, type: event.pointerType, id: event.pointerId, previous: this.selection };
       if (event.pointerType === 'pen') {
         event.preventDefault();

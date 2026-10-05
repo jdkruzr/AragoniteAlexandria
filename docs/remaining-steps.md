@@ -173,8 +173,9 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
   - [x] A wedged edit had no way out except killing the app (`7fd73d7`): on Finish/Cancel the ink
     view drops a gesture or ink job with no pen input for 2 s (saved strokes stay), and a refused
     Finish no longer blocks Cancel or Retry in the page.
-  - [ ] Injected `adb input swipe` page turns didn't advance the reader on the Ocean (2026-10-05);
-    check whether real finger swipes do and whether the swipe timing or a lock is to blame.
+  - [x] Swipes that start on inline handwriting didn't turn the page (2026-10-05): the reader
+    ignored any touch beginning on a generated slot. Now such a touch is tracked for swipes only
+    (taps still open the handwriting; no hold or selection). Verified on the Ocean; Playwright test.
   - [x] Sync status timestamp survives restarts (2026-10-05): kept device-local in app-private
     SharedPreferences, keyed by a hash of library ID + server + account (never synced, never
     shown for another library), restored when the driver starts and saved on each idle. The

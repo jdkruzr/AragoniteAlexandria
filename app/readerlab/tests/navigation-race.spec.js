@@ -65,3 +65,23 @@ test('Failed annotation layout restores the selection controls and leaves no orp
   await expect(page.locator('#editing')).toBeVisible();
   expect(await page.evaluate(() => reader.annotations.length)).toBe(1);
 });
+
+test('a finger swipe that starts on inline handwriting still turns the page', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 935 });
+  await page.goto('http://127.0.0.1:4173/readerlab/index.html');
+  await page.waitForFunction(() => window.labReady);
+  await page.evaluate(() => window.openFixture('epub'));
+  await page.waitForFunction(() => reader.doc && !reader.opening && !reader.busy);
+  const turned = await page.evaluate(async () => {
+    const doc = reader.doc, win = doc.defaultView, before = reader.renderer.page;
+    // A handwriting slot, as the reader inserts for inline annotations.
+    const slot = doc.createElement('div'); slot.dataset.labGenerated = 'slice'; slot.style.height = '300px';
+    doc.body.prepend(slot);
+    const box = slot.getBoundingClientRect(), y = box.top + 100;
+    const finger = (type, x) => slot.dispatchEvent(new win.PointerEvent('pointer' + type, { bubbles: true, pointerType: 'touch', pointerId: 3, clientX: x, clientY: y }));
+    finger('down', box.left + 500); finger('move', box.left + 100); finger('up', box.left + 100);
+    await Promise.race([reader.pageTurn, new Promise(r => setTimeout(r, 2500))]);
+    return { before, after: reader.renderer.page };
+  });
+  expect(turned.after).toBeGreaterThan(turned.before);
+});
