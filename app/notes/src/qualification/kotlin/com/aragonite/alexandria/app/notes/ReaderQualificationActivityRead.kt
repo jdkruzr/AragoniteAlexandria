@@ -12,7 +12,7 @@ import kotlinx.coroutines.*
 import java.util.UUID
 
 /** Only an explicit test owner or the already-selected setup owner may be used. */
-class ReaderHostQualificationActivity:ComponentActivity() {
+class ReaderQualificationActivityRead:ComponentActivity() {
     private val ui=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var host:ReaderHostView?=null
     private var libraryAccess:ReaderLibraryAccess?=null
@@ -41,9 +41,9 @@ class ReaderHostQualificationActivity:ComponentActivity() {
             try {
                 // Rotation during replacement reattaches to the app job; never reopen the old owner.
                 SetupQualificationSession.host?.restoration?.takeIf {intent.getBooleanExtra(RETURN_TO_SETUP,false)}?.let {job ->
-                    setContentView(TextView(this@ReaderHostQualificationActivity).apply {setText(R.string.library_backup_working)})
+                    setContentView(TextView(this@ReaderQualificationActivityRead).apply {setText(R.string.library_backup_working)})
                     if(!job.await()) {
-                        startActivity(Intent(this@ReaderHostQualificationActivity,SetupQualificationActivity::class.java))
+                        startActivity(Intent(this@ReaderQualificationActivityRead,SetupQualificationActivity::class.java))
                         finish();return@launch
                     }
                     intent.removeExtra(RETURN_TO_SETUP);intent.putExtra(RESTORED_LIBRARY,true)
@@ -65,34 +65,34 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                     library.enableRecognition {RoutingReaderRecognitionEngine(applicationContext,endpoint)}
                     owner.recognitionJobs(applicationContext).start()
                 }
-                backend=BackendDetector.detect(this@ReaderHostQualificationActivity).backend.also {it.setInputSuspended(true)}
+                backend=BackendDetector.detect(this@ReaderQualificationActivityRead).backend.also {it.setInputSuspended(true)}
                 val shared=ReaderHostQualificationSession.store==null || ReaderHostQualificationSession.sharedLibrary
                 sharedLibraryEnabled=shared
                 val view=createReaderHost(library)
                 host=view;ReaderHostQualificationSession.view=view
-                content=android.widget.FrameLayout(this@ReaderHostQualificationActivity).apply {addView(view)}
+                content=android.widget.FrameLayout(this@ReaderQualificationActivityRead).apply {addView(view)}
                 setContentView(content)
-                restoreWatcher=RestoreHandoffWatcher(this@ReaderHostQualificationActivity,::returnToSetup)
+                restoreWatcher=RestoreHandoffWatcher(this@ReaderQualificationActivityRead,::returnToSetup)
                 if(resumed) view.resume()
                 if(resumed) owner.resumeReaderWork() else owner.pauseReaderWork()
                 if(intent.getBooleanExtra(RETURN_TO_SETUP,false)) returnToSetup()
                 else if(intent.getBooleanExtra(RESTORED_LIBRARY,false)) {
                     showLibrary()
-                    android.widget.Toast.makeText(this@ReaderHostQualificationActivity,R.string.library_restore_complete,android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this@ReaderQualificationActivityRead,R.string.library_restore_complete,android.widget.Toast.LENGTH_LONG).show()
                 }
                 if(shared && state==null && !intent.getBooleanExtra(RESTORED_LIBRARY,false) && !intent.getBooleanExtra(RETURN_TO_SETUP,false)) {
                     val settings=owner.syncSettings()
                     if(settings.alexandriaStartView=="LAST_NOTEBOOK") {
                         owner.startupNotebook()?.let {id ->
                             launchingWriter=true
-                            startActivity(Intent(this@ReaderHostQualificationActivity,WriterHostQualificationActivity::class.java)
-                                .putExtra(WriterHostQualificationActivity.NOTEBOOK,id))
+                            startActivity(Intent(this@ReaderQualificationActivityRead,WriterQualificationActivityNote::class.java)
+                                .putExtra(WriterQualificationActivityNote.NOTEBOOK,id))
                         }
                     }
                 }
                 if(resumed) restoreWatcher?.resume()
             } catch(e:CancellationException) {throw e}
-            catch(_:Exception) {setContentView(TextView(this@ReaderHostQualificationActivity).apply {text="Shared Reader Unavailable. Return To Library Setup."})}
+            catch(_:Exception) {setContentView(TextView(this@ReaderQualificationActivityRead).apply {text="Shared Reader Unavailable. Return To Library Setup."})}
         }
     }
     private fun createReaderHost(library:ReaderLibraryAccess)=ReaderHostView(this,library,{pickBook()},
@@ -118,7 +118,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 // Raw ink helpers bind to their original SurfaceView; a fresh browser needs
                 // a fresh backend as well, not an attachment to the destroyed input surface.
                 backend?.release()
-                backend=BackendDetector.detect(this@ReaderHostQualificationActivity).backend.also {it.setInputSuspended(true)}
+                backend=BackendDetector.detect(this@ReaderQualificationActivityRead).backend.also {it.setInputSuspended(true)}
                 val replacement=createReaderHost(checkNotNull(libraryAccess))
                 content.removeView(failed);content.addView(replacement,0)
                 host=replacement;ReaderHostQualificationSession.view=replacement
@@ -142,10 +142,10 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                     else if(host?.rendererUnavailable==true) closeLibrary()
                     else {
                         showLibrary()
-                        android.widget.Toast.makeText(this@ReaderHostQualificationActivity,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(this@ReaderQualificationActivityRead,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()
                     }
                 } catch(e:CancellationException) {throw e}
-                catch(_:Exception) {showLibrary();android.widget.Toast.makeText(this@ReaderHostQualificationActivity,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()}
+                catch(_:Exception) {showLibrary();android.widget.Toast.makeText(this@ReaderQualificationActivityRead,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()}
             }},{pickBook()},{closeLibrary()},onBookChanged={book,deleted,title ->
                 if(ReaderHostQualificationSession.rendered==book) {
                     if(deleted) recreate() // Dispose the now-trashed render lease; return to the same shelf.
@@ -156,8 +156,8 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                     launchingWriter=true
                     libraryView?.remember()
                     backend?.setInputSuspended(true)
-                    startActivity(Intent(this,WriterHostQualificationActivity::class.java)
-                        .putExtra(WriterHostQualificationActivity.NOTEBOOK,notebook))
+                    startActivity(Intent(this,WriterQualificationActivityNote::class.java)
+                        .putExtra(WriterQualificationActivityNote.NOTEBOOK,notebook))
                 }
             }) else null,onCreateNotebook=if(ReaderHostQualificationSession.store==null || ReaderHostQualificationSession.writer) ({name,folder ->
                 if(!launchingWriter && host?.editing!=true) {
@@ -166,8 +166,8 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                     }
                     library.libraryUi.notebookCreation=creation
                     launchingWriter=true;libraryView?.remember();backend?.setInputSuspended(true)
-                    startActivity(Intent(this,WriterHostQualificationActivity::class.java)
-                        .putExtra(WriterHostQualificationActivity.CREATION,creation.id))
+                    startActivity(Intent(this,WriterQualificationActivityNote::class.java)
+                        .putExtra(WriterQualificationActivityNote.CREATION,creation.id))
                 }
             }) else null,onExportNotebooks={ids,format ->
                 if(exports?.start(ids,format)!=true) exportNotice(R.string.library_export_busy)
@@ -226,9 +226,9 @@ class ReaderHostQualificationActivity:ComponentActivity() {
             // Finish render/cache users before setup can prepare or replace the owner's library.
             cleanup?.join()
             if(restored?.await()==true) {
-                startActivity(Intent(this@ReaderHostQualificationActivity,ReaderHostQualificationActivity::class.java)
+                startActivity(Intent(this@ReaderQualificationActivityRead,ReaderQualificationActivityRead::class.java)
                     .putExtra(RESTORED_LIBRARY,true))
-            } else startActivity(Intent(this@ReaderHostQualificationActivity,SetupQualificationActivity::class.java)
+            } else startActivity(Intent(this@ReaderQualificationActivityRead,SetupQualificationActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         }
@@ -252,7 +252,7 @@ class ReaderHostQualificationActivity:ComponentActivity() {
                 host?.imported()
                 libraryView?.changed()
             } catch(e:CancellationException) {throw e}
-            catch(_:Exception) {android.widget.Toast.makeText(this@ReaderHostQualificationActivity,"Import Failed; Original File Preserved",android.widget.Toast.LENGTH_LONG).show()}
+            catch(_:Exception) {android.widget.Toast.makeText(this@ReaderQualificationActivityRead,"Import Failed; Original File Preserved",android.widget.Toast.LENGTH_LONG).show()}
         }
     }
     override fun onResume() {
@@ -264,6 +264,8 @@ class ReaderHostQualificationActivity:ComponentActivity() {
         openingSettings=false
         if(launchingWriter) libraryView?.notebookChanged()
         launchingWriter=false;store?.resumeReaderWork();host?.resume()
+        // Settings may have changed while away (the Settings host is a separate Activity).
+        ui.launch {store?.syncSettings()?.let {backend?.setFullRefreshInterval(it.fullRefreshEvery)}}
         exports?.state?.value?.let {presentExport(it)}
     }
     override fun onSaveInstanceState(outState:Bundle) {

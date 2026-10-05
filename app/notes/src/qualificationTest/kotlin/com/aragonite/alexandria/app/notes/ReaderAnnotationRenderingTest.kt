@@ -29,7 +29,7 @@ class ReaderAnnotationRenderingTest {
         val id="ranges-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var activity:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>()
             checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
@@ -41,7 +41,7 @@ class ReaderAnnotationRenderingTest {
             val access=store.readerLibraryForQualification(context.cacheDir)
             val book=access.importBook("range-fixture",{bytes.inputStream()}).book.id
             ReaderHostQualificationSession.store=store
-            activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             withTimeout(15000) {while(ReaderHostQualificationSession.view==null)delay(50)}
             waitFor("typeof forestReadOpen==='function'");js("forestReadOpen(${JSONObject.quote(book)});true")
             waitFor("forestReadState().book && !forestReadState().opening")
@@ -68,16 +68,16 @@ class ReaderAnnotationRenderingTest {
         val id="selection-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={android.os.Handler(Looper.getMainLooper()).post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
-        suspend fun ui(block:(ReaderHostQualificationActivity)->Unit)=withContext(Dispatchers.Main) {scenario!!.onActivity(block)}
-        suspend fun until(check:(ReaderHostQualificationActivity)->Boolean)=withTimeout(15000) {
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
+        suspend fun ui(block:(ReaderQualificationActivityRead)->Unit)=withContext(Dispatchers.Main) {scenario!!.onActivity(block)}
+        suspend fun until(check:(ReaderQualificationActivityRead)->Boolean)=withTimeout(15000) {
             while(true) {var ok=false;ui {ok=check(it)};if(ok)break;delay(40)}
         }
         try {
             val access=store.readerLibraryForQualification(context.cacheDir)
             val book=access.importBook("book",{fixture().inputStream()}).book.id
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             until {it.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.view.View>("book:$book")?.isShown==true}
             ui {a ->
                 val root=a.findViewById<android.view.View>(android.R.id.content)
@@ -111,7 +111,7 @@ class ReaderAnnotationRenderingTest {
         val id="library-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={android.os.Handler(android.os.Looper.getMainLooper()).post(it)},qualifyReaderStorage=true)
-        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var activity:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>();checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
             withTimeout(10000) {result.await()}
@@ -155,7 +155,7 @@ class ReaderAnnotationRenderingTest {
             val folder=CompletableDeferred<String>();store.createFolder(folderTitle,null) {folder.complete(it)};withTimeout(10000) {folder.await()}
             val before=snapshot()
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true
-            activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             visible("book:$book")
             native {a ->
                 val root=a.findViewById<android.view.View>(android.R.id.content)
@@ -351,7 +351,7 @@ class ReaderAnnotationRenderingTest {
         val id="browser-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var activity:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>()
             checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
@@ -377,7 +377,7 @@ class ReaderAnnotationRenderingTest {
             access.finishAnnotation("finish",session)
             store.withReader {it.state.saveRecognition("ocr","note",checkNotNull(access.annotation("note")!!.inputHash),"fixture",null,"en","ready","Electric Café Marmalade")}
             val before=history()
-            ReaderHostQualificationSession.store=store;activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            ReaderHostQualificationSession.store=store;activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(50)}
             waitFor("typeof forestReadOpen==='function'");js("forestReadOpen(${JSONObject.quote(book)});true")
             waitFor("forestReadState().inkTiles>0 && !forestReadState().opening")
@@ -410,7 +410,7 @@ class ReaderAnnotationRenderingTest {
         val id="recognition-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var activity:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>()
             checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
@@ -433,7 +433,7 @@ class ReaderAnnotationRenderingTest {
                     check(Looper.myLooper()!=Looper.getMainLooper());calls.incrementAndGet();release.await();return "Electric Marmalade"
                 }
             }}
-            ReaderHostQualificationSession.store=store;activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            ReaderHostQualificationSession.store=store;activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             suspend fun open() {
                 withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(50)}
                 waitFor("typeof forestReadOpen==='function'");js("forestReadOpen(${JSONObject.quote(book)});true")
@@ -493,7 +493,7 @@ class ReaderAnnotationRenderingTest {
         val id="ink-readback-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var activity:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>()
             checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
@@ -515,7 +515,7 @@ class ReaderAnnotationRenderingTest {
             access.setAnnotationProperty("hide-highlight",session,AnnotationProperty.HIGHLIGHT_PRESENT,VersionedJson("""{"version":1,"present":false}"""))
             val before=history();val projection=checkNotNull(access.annotation(session.annotation))
             ReaderHostQualificationSession.store=store
-            activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             suspend fun open() {
                 withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(50)}
                 waitFor("typeof window.forestReadOpen === 'function'")
@@ -543,7 +543,7 @@ class ReaderAnnotationRenderingTest {
         val id="document-ink-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var activity:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>()
             checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
@@ -564,7 +564,7 @@ class ReaderAnnotationRenderingTest {
             val oldStroke=Stroke(id="older-stroke",points=listOf(StrokePoint(1000,1000,500,0),StrokePoint(2000,2000,500,1)),penWidthMin=7,penWidthMax=35)
             access.appendAnnotationStroke("old-ink",old,ReaderInkCodec.encode(oldStroke))
             ReaderHostQualificationSession.store=store
-            activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(50)}
             waitFor("typeof forestReadOpen==='function'")
             js("forestReadOpen(${JSONObject.quote(book)}); true")
@@ -730,7 +730,7 @@ class ReaderAnnotationRenderingTest {
         val id="selection-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var activity:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>()
             checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
@@ -784,7 +784,7 @@ class ReaderAnnotationRenderingTest {
             val access=store.readerLibraryForQualification(context.cacheDir)
             val book=access.importBook("import",{fixture().inputStream()}).book.id
             ReaderHostQualificationSession.store=store
-            activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(50)}
             waitFor("typeof forestReadOpen==='function'")
             js("forestReadOpen(${JSONObject.quote(book)}); true")

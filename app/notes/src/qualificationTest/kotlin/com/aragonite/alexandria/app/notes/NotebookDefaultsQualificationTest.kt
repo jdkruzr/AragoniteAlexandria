@@ -31,7 +31,7 @@ class NotebookDefaultsQualificationTest {
         val main=Handler(Looper.getMainLooper())
         val store=NotebookStore(repoProvider={opens.incrementAndGet();NotebookRepository.openIsolatedQualification(context,id)},
             executor=executor,poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         var release=CountDownLatch(0)
         suspend fun settings():Settings=withTimeout(5000) {CompletableDeferred<Settings>().also {d->store.loadSettings {d.complete(it)}}.await()}
         suspend fun update(transform:(Settings)->Settings)=withTimeout(5000) {CompletableDeferred<Settings>().also {d->store.updateSettings(transform) {d.complete(it)}}.await()}
@@ -46,7 +46,7 @@ class NotebookDefaultsQualificationTest {
         suspend fun shelf():SharedLibraryView {
             var result:SharedLibraryView?=null
             waitUntil {withContext(Dispatchers.Main) {scenario!!.onActivity {a ->
-                result=ReaderHostQualificationActivity::class.java.getDeclaredField("libraryView").apply {isAccessible=true}.get(a) as? SharedLibraryView
+                result=ReaderQualificationActivityRead::class.java.getDeclaredField("libraryView").apply {isAccessible=true}.get(a) as? SharedLibraryView
             };result?.isShown==true}}
             return result!!
         }
@@ -83,7 +83,7 @@ class NotebookDefaultsQualificationTest {
             val tables=listOf("notebook","page","stroke","reader_book","reader_stroke","rhizome_outbox")
             val before=tables.associateWith(::rows)
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             shelf()
             block();var d=open()
             withContext(Dispatchers.Main) {assertFalse(d.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)}

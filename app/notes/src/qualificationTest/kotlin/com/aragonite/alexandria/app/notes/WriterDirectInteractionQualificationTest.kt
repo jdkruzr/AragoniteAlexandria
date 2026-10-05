@@ -25,7 +25,7 @@ class WriterDirectInteractionQualificationTest {
         val main=Handler(Looper.getMainLooper())
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,"direct-writer-${UUID.randomUUID()}")},
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<WriterHostQualificationActivity>?=null
+        var scenario:ActivityScenario<WriterQualificationActivityNote>?=null
         suspend fun <T> result(enqueue:((T)->Unit)->Unit):T=withTimeout(10000) {
             CompletableDeferred<T>().also {d->enqueue {d.complete(it)}}.await()
         }
@@ -36,9 +36,9 @@ class WriterDirectInteractionQualificationTest {
             val original=TextBox(x=4000,y=2000,width=3000,height=650,text="Move Me",fontSize=300,fontName="")
             store.saveTextBox(original);store.readerIdentity()
             ReaderHostQualificationSession.store=store
-            scenario=ActivityScenario.launch(Intent(context,WriterHostQualificationActivity::class.java)
-                .putExtra(WriterHostQualificationActivity.NOTEBOOK,notebook))
-            lateinit var writer:WriterHostQualificationActivity
+            scenario=ActivityScenario.launch(Intent(context,WriterQualificationActivityNote::class.java)
+                .putExtra(WriterQualificationActivityNote.NOTEBOOK,notebook))
+            lateinit var writer:WriterQualificationActivityNote
             scenario.onActivity {writer=it}
             waitFor {writer.hasWindowFocus() && MainActivity::class.java.getDeclaredField("editorLoaded").apply {isAccessible=true}.getBoolean(writer)}
             val draw=withContext(Dispatchers.Main) {writer.findViewById<DrawView>(R.id.draw_view)}

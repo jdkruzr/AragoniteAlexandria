@@ -221,14 +221,14 @@ class SharedSettingsQualificationTest {
     }
 
     @Test fun readerAndWriterOpenTheSameOpaqueSettingsPageAndReturnWithoutLosingInk()=runBlocking<Unit> {
-        val store=owner();var reader:ActivityScenario<ReaderHostQualificationActivity>?=null
-        var writer:ActivityScenario<WriterHostQualificationActivity>?=null
+        val store=owner();var reader:ActivityScenario<ReaderQualificationActivityRead>?=null
+        var writer:ActivityScenario<WriterQualificationActivityNote>?=null
         try {
             val identity=store.readerIdentity();val notebook=store.syncCurrentNotebookId()
             store.save(Stroke(points=listOf(StrokePoint(500,600,500,0),StrokePoint(900,1000,700,10))))
             val before=ink(store)
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            reader=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            reader=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             val gear=Rect().also {ComposeChromeTest.node("sharedSettings").getBoundsInScreen(it)}
             assertTrue(gear.width()>0);assertTrue(gear.height()>0)
             ComposeChromeTest.click("sharedSettings")
@@ -248,16 +248,16 @@ class SharedSettingsQualificationTest {
             val host=ReaderHostQualificationSession.view
             js("document.getElementById('appSettings').click()")
             SharedSettingsTestUi.page();assertOneSettingsRefresh();SharedSettingsTestUi.click("settingsBack")
-            waitUntil {withContext(Dispatchers.Main) {ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).any {it is ReaderHostQualificationActivity}}}
+            waitUntil {withContext(Dispatchers.Main) {ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).any {it is ReaderQualificationActivityRead}}}
             assertSame(host,ReaderHostQualificationSession.view)
-            writer=ActivityScenario.launch(Intent(context,WriterHostQualificationActivity::class.java).putExtra(WriterHostQualificationActivity.NOTEBOOK,notebook))
+            writer=ActivityScenario.launch(Intent(context,WriterQualificationActivityNote::class.java).putExtra(WriterQualificationActivityNote.NOTEBOOK,notebook))
             waitUntil {var ready=false;writer.onActivity {a ->ready=a.findViewById<View>(R.id.cell_more)?.isShown==true};ready}
             writer.onActivity {a ->a.findViewById<View>(R.id.cell_more).performClick()}
             waitUntil {instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(context.getString(R.string.settings_title))
                 ?.firstOrNull {it.isClickable}?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true}
             SharedSettingsTestUi.page();assertOneSettingsRefresh();SharedSettingsTestUi.click("settingsSection:SYNC")
             SharedSettingsTestUi.click("settingsBack");SharedSettingsTestUi.click("settingsBack")
-            waitUntil {withContext(Dispatchers.Main) {ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).any {it is WriterHostQualificationActivity}}}
+            waitUntil {withContext(Dispatchers.Main) {ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).any {it is WriterQualificationActivityNote}}}
             assertEquals(before,ink(store));assertEquals(identity,store.readerIdentity())
         } finally {
             withContext(Dispatchers.Main) {ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<SettingsQualificationActivity>().forEach {it.finish()}}

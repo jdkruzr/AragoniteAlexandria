@@ -22,8 +22,8 @@ internal class RestoreHandoffWatcher(private val activity:Activity,private val h
     fun close() {ui.cancel()}
     companion object {
         fun toReader(activity:Activity) {
-            activity.startActivity(Intent(activity,ReaderHostQualificationActivity::class.java)
-                .putExtra(ReaderHostQualificationActivity.RETURN_TO_SETUP,true)
+            activity.startActivity(Intent(activity,ReaderQualificationActivityRead::class.java)
+                .putExtra(ReaderQualificationActivityRead.RETURN_TO_SETUP,true)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             activity.finish()
         }

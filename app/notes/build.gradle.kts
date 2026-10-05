@@ -83,6 +83,8 @@ dependencies {
     implementation(libs.findLibrary("androidx-activity").get())
     implementation("androidx.webkit:webkit:1.12.1")
     implementation(project(":core:ink"))
+    // iReader/Musnap android.eink.* signatures; the device boot classpath provides them. Never packaged.
+    compileOnly(project(":core:ink-ireader-stubs"))
     implementation(project(":core:format"))
     implementation(project(":core:reader"))
     implementation(libs.findLibrary("rhizome-sqlite").get())

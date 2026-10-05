@@ -65,7 +65,7 @@ class NotebookExportQualificationTest {
         val opens=java.util.concurrent.atomic.AtomicInteger()
         val store=NotebookStore(repoProvider={opens.incrementAndGet();NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         // Hold the external picker; drive the callback below with an app-owned disposable
         // MediaStore document. This tests the Android resolver boundary without choosing
         // or overwriting any existing user file.
@@ -83,7 +83,7 @@ class NotebookExportQualificationTest {
             val identity=store.readerIdentity();val notebook=store.syncCurrentNotebookId()
             val before=store.exportSnapshots(setOf(notebook))
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(30)}
             val session=store.notebookExports(context.cacheDir)
             assertTrue(session.start(setOf(notebook),ExportFormat.PDF))
@@ -97,7 +97,7 @@ class NotebookExportQualificationTest {
             withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(30)}
             delay(200);assertEquals(1,monitor.hits)
             suspend fun deliver()=withContext(Dispatchers.Main) {scenario.onActivity {activity ->
-                val type=ReaderHostQualificationActivity::class.java
+                val type=ReaderQualificationActivityRead::class.java
                 type.getDeclaredField("exportResult").apply {isAccessible=true}.set(activity,ActivityResult(Activity.RESULT_OK,Intent().setData(uri)))
                 type.getDeclaredMethod("deliverExportResult").apply {isAccessible=true}.invoke(activity)
             }}

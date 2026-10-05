@@ -74,7 +74,7 @@ class WriterHostQualificationTest {
         val executor=Executors.newSingleThreadExecutor()
         val store=NotebookStore(repoProvider={opens.incrementAndGet();NotebookRepository.openIsolatedQualification(context,id)},
             executor=executor,poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         fun rows(sql:String)=SQLiteDatabase.openDatabase(context.getDatabasePath("reader-qualification-$id.db").path,null,SQLiteDatabase.OPEN_READONLY).use {db ->
             db.rawQuery(sql,null).use {c ->buildList {while(c.moveToNext()) add((0 until c.columnCount).map {
                 if(c.getType(it)==android.database.Cursor.FIELD_TYPE_BLOB) android.util.Base64.encodeToString(c.getBlob(it),2) else c.getString(it)
@@ -129,8 +129,8 @@ class WriterHostQualificationTest {
             fun ops()=rows("SELECT COUNT(*) FROM rhizome_outbox").single().single()!!.toInt()
             val beforeOps=ops()
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
-            awaitActivity(ReaderHostQualificationActivity::class.java);ComposeChromeTest.click("shelf:NOTEBOOKS")
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
+            awaitActivity(ReaderQualificationActivityRead::class.java);ComposeChromeTest.click("shelf:NOTEBOOKS")
             selectNotebook();tag("notebookSelection");choose(R.string.library_manage_move);clickLabel("Destination")
             waitUntil("Moved") {result<List<com.aragonite.alexandria.core.format.NotebookCard>> {store.listNotebookCardsInFolder(folder,it)}.any {it.id==notebook}}
             waitUntil("Move UI Settled") {var settled=false;native {a ->
@@ -147,12 +147,12 @@ class WriterHostQualificationTest {
             assertTrue(blocked.await(5,java.util.concurrent.TimeUnit.SECONDS))
             choose(R.string.library_manage_trash)
             scenario.recreate();release.countDown()
-            awaitActivity(ReaderHostQualificationActivity::class.java)
+            awaitActivity(ReaderQualificationActivityRead::class.java)
             waitUntil("Trashed") {bin().any {it.id==notebook}}
             assertEquals(beforeOps+2,ops())
             // A restore draft is dismissible and must not become a command after recreation.
             tag("notebookActions");choose(R.string.library_manage_bin);clickLabel("Move Me")
-            scenario.recreate();awaitActivity(ReaderHostQualificationActivity::class.java)
+            scenario.recreate();awaitActivity(ReaderQualificationActivityRead::class.java)
             assertEquals(1,bin().size);assertEquals(beforeOps+2,ops())
             tag("notebookActions");choose(R.string.library_manage_bin);clickLabel("Move Me");choose(R.string.library_manage_restore)
             waitUntil("Restored") {bin().isEmpty()}
@@ -164,7 +164,7 @@ class WriterHostQualificationTest {
         } finally {
             release.countDown()
             withContext(Dispatchers.Main) {
-                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<WriterHostQualificationActivity>().forEach {it.finish()}
+                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<WriterQualificationActivityNote>().forEach {it.finish()}
             }
             scenario?.close();ReaderHostQualificationSession.cleanup?.join()
             ReaderHostQualificationSession.store=null;ReaderHostQualificationSession.sharedLibrary=false;ReaderHostQualificationSession.writer=false
@@ -173,7 +173,7 @@ class WriterHostQualificationTest {
     }
     private fun field(a:Activity,name:String)=MainActivity::class.java.getDeclaredField(name).apply {isAccessible=true}.get(a)
     private suspend fun writerReady():Activity {
-        val a=awaitActivity(WriterHostQualificationActivity::class.java)
+        val a=awaitActivity(WriterQualificationActivityNote::class.java)
         waitUntil {withContext(Dispatchers.Main) {field(a,"editorLoaded")==true && a.findViewById<View>(R.id.draw_view).width>0}}
         return a
     }
@@ -216,7 +216,7 @@ class WriterHostQualificationTest {
         val main=Handler(Looper.getMainLooper())
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun settings():com.aragonite.alexandria.core.format.Settings {
             val done=CompletableDeferred<com.aragonite.alexandria.core.format.Settings>()
             store.loadSettings {done.complete(it)};return withTimeout(5000) {done.await()}
@@ -228,8 +228,8 @@ class WriterHostQualificationTest {
         try {
             store.readerIdentity()
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
-            val reader=awaitActivity(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
+            val reader=awaitActivity(ReaderQualificationActivityRead::class.java)
             ComposeChromeTest.tap("shelf:NOTEBOOKS")
             waitUntil {withContext(Dispatchers.Main) {reader.findViewById<RecyclerView>(R.id.library_grid)?.getChildAt(0)!=null}}
             withContext(Dispatchers.Main) {reader.findViewById<RecyclerView>(R.id.library_grid).getChildAt(0).performClick()}
@@ -308,7 +308,7 @@ class WriterHostQualificationTest {
                 row.layoutParams=row.layoutParams.apply {width=android.view.ViewGroup.LayoutParams.MATCH_PARENT}
             }
             withContext(Dispatchers.Main) {writer.recreate()}
-            waitUntil {resumed()?.let {it is WriterHostQualificationActivity && it!==writer}==true}
+            waitUntil {resumed()?.let {it is WriterQualificationActivityNote && it!==writer}==true}
             writer=writerReady()
             waitUntil {withContext(Dispatchers.Main) {writer.findViewById<DrawView>(R.id.draw_view).activePenWidthValue==47}}
             assertEquals(listOf(saved),ink())
@@ -383,7 +383,7 @@ class WriterHostQualificationTest {
             }
         } finally {
             withContext(Dispatchers.Main) {
-                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<WriterHostQualificationActivity>().forEach {it.finish()}
+                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<WriterQualificationActivityNote>().forEach {it.finish()}
             }
             scenario?.close();ReaderHostQualificationSession.cleanup?.join()
             ReaderHostQualificationSession.store=null;ReaderHostQualificationSession.sharedLibrary=false;ReaderHostQualificationSession.writer=false
@@ -400,7 +400,7 @@ class WriterHostQualificationTest {
         val opens=java.util.concurrent.atomic.AtomicInteger()
         val store=NotebookStore(repoProvider={opens.incrementAndGet();NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun ink():List<Stroke> {val done=CompletableDeferred<List<Stroke>>();store.load {done.complete(it)};return withTimeout(5000) {done.await()}}
         fun readerRows()=SQLiteDatabase.openDatabase(context.getDatabasePath("reader-qualification-$id.db").path,null,SQLiteDatabase.OPEN_READONLY).use {db ->
             db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'reader_%' ORDER BY name",null).use {tables ->buildList {
@@ -417,8 +417,8 @@ class WriterHostQualificationTest {
         try {
             val identity=store.readerIdentity();val notebook=store.syncCurrentNotebookId();val before=readerRows()
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
-            val reader=awaitActivity(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
+            val reader=awaitActivity(ReaderQualificationActivityRead::class.java)
             ComposeChromeTest.tap("shelf:NOTEBOOKS")
             val gridId=R.id.library_grid
             waitUntil {withContext(Dispatchers.Main) {(reader.findViewById<RecyclerView>(gridId)?.adapter?.itemCount ?: 0)>0 && reader.findViewById<RecyclerView>(gridId).getChildAt(0)!=null}}
@@ -449,7 +449,7 @@ class WriterHostQualificationTest {
                 }
             }
             withContext(Dispatchers.Main) {writer.recreate()}
-            waitUntil {resumed()?.let {it is WriterHostQualificationActivity && it!==writer}==true}
+            waitUntil {resumed()?.let {it is WriterQualificationActivityNote && it!==writer}==true}
             writer=writerReady()
             assertEquals(listOf(saved),ink());assertEquals(identity,store.readerIdentity());assertEquals(1,opens.get())
             assertVisiblePaper(writer)
@@ -457,14 +457,14 @@ class WriterHostQualificationTest {
                 assertSame(store,field(writer,"store"));assertNull(field(writer,"syncController"))
                 writer.findViewById<View>(R.id.btn_notebooks).performClick()
             }
-            awaitActivity(ReaderHostQualificationActivity::class.java)
+            awaitActivity(ReaderQualificationActivityRead::class.java)
             // Destruction of the borrowed writer must not close the parent's executor/DB.
             assertEquals(notebook,store.syncCurrentNotebookId());assertEquals(listOf(saved),ink())
             assertEquals(before,readerRows());assertEquals(1,opens.get())
             withContext(Dispatchers.Main) {reader.findViewById<RecyclerView>(gridId).getChildAt(0).performClick()}
             writer=writerReady();assertEquals(listOf(saved),ink())
             withContext(Dispatchers.Main) {@Suppress("DEPRECATION") writer.onBackPressed()}
-            awaitActivity(ReaderHostQualificationActivity::class.java)
+            awaitActivity(ReaderQualificationActivityRead::class.java)
             assertEquals(identity,store.readerIdentity());assertEquals(before,readerRows())
             // The native Create draft authors nothing until explicitly accepted.
             val existingIds=store.syncNotebookIds()
@@ -503,7 +503,7 @@ class WriterHostQualificationTest {
             assertEquals(creatorGeometry.width,newNotebook.pageWidth);assertEquals(creatorGeometry.height,newNotebook.pageHeight)
             assertEquals(existingIds.size+1,store.syncNotebookIds().size)
             withContext(Dispatchers.Main) {writer.recreate()}
-            waitUntil {resumed()?.let {it is WriterHostQualificationActivity && it!==writer}==true}
+            waitUntil {resumed()?.let {it is WriterQualificationActivityNote && it!==writer}==true}
             writer=writerReady()
             assertEquals(createdId,store.syncCurrentNotebookId())
             assertVisiblePaper(writer,expectTemplate=true)
@@ -511,7 +511,7 @@ class WriterHostQualificationTest {
             assertEquals(before,readerRows());assertEquals(1,opens.get())
             val refreshesBeforeReturn=ReaderHostQualificationSession.libraryRefreshes
             withContext(Dispatchers.Main) {writer.findViewById<View>(R.id.btn_notebooks).performClick()}
-            awaitActivity(ReaderHostQualificationActivity::class.java)
+            awaitActivity(ReaderQualificationActivityRead::class.java)
             waitUntil("Library Refresh After Writer Exit") {
                 ReaderHostQualificationSession.libraryRefreshes>refreshesBeforeReturn
             }
@@ -520,7 +520,7 @@ class WriterHostQualificationTest {
                 ReaderHostQualificationSession.libraryRefreshes)
         } finally {
             withContext(Dispatchers.Main) {
-                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<WriterHostQualificationActivity>().forEach {it.finish()}
+                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<WriterQualificationActivityNote>().forEach {it.finish()}
             }
             scenario?.close();ReaderHostQualificationSession.cleanup?.join()
             ReaderHostQualificationSession.store=null;ReaderHostQualificationSession.sharedLibrary=false;ReaderHostQualificationSession.writer=false
@@ -532,9 +532,9 @@ class WriterHostQualificationTest {
         val old=SetupQualificationSession.host
         try {
             SetupQualificationSession.host=null;ReaderHostQualificationSession.store=null
-            val intent=Intent(context,WriterHostQualificationActivity::class.java).putExtra(WriterHostQualificationActivity.NOTEBOOK,"missing")
+            val intent=Intent(context,WriterQualificationActivityNote::class.java).putExtra(WriterQualificationActivityNote.NOTEBOOK,"missing")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ActivityScenario.launch<WriterHostQualificationActivity>(intent).use {scenario ->
+            ActivityScenario.launch<WriterQualificationActivityNote>(intent).use {scenario ->
                 waitUntil {scenario.state==androidx.lifecycle.Lifecycle.State.DESTROYED}
             }
         } finally {SetupQualificationSession.host=old}
@@ -546,7 +546,7 @@ class WriterHostQualificationTest {
         val opens=java.util.concurrent.atomic.AtomicInteger()
         val store=NotebookStore(repoProvider={opens.incrementAndGet();NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         fun rows(sql:String)=SQLiteDatabase.openDatabase(context.getDatabasePath("reader-qualification-$id.db").path,null,SQLiteDatabase.OPEN_READONLY).use {db ->
             db.rawQuery(sql,null).use {c -> buildList {
                 while(c.moveToNext()) add((0 until c.columnCount).map {
@@ -561,12 +561,12 @@ class WriterHostQualificationTest {
             val contentBefore=listOf("page","stroke","text_box","reader_book","reader_stroke").associateWith {rows("SELECT * FROM $it ORDER BY 1")}
             val geometryBefore=rows("SELECT aspect_long_axis,page_width,page_height FROM notebook")
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
-            var reader=awaitActivity(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
+            var reader=awaitActivity(ReaderQualificationActivityRead::class.java)
             suspend fun shelf():SharedLibraryView {
                 var result:SharedLibraryView?=null
                 waitUntil("Shared Shelf") {withContext(Dispatchers.Main) {
-                    val f=ReaderHostQualificationActivity::class.java.getDeclaredField("libraryView").apply {isAccessible=true}
+                    val f=ReaderQualificationActivityRead::class.java.getDeclaredField("libraryView").apply {isAccessible=true}
                     result=f.get(reader) as? SharedLibraryView
                     result?.isShown==true
                 }}
@@ -650,7 +650,7 @@ class WriterHostQualificationTest {
             assertEquals(renamedOps,rows("SELECT * FROM rhizome_outbox ORDER BY op_seq"))
             // A pause/recreation dismisses the draft; it must not execute it or reopen it.
             card("Primary Sources",true)
-            scenario.recreate();reader=awaitActivity(ReaderHostQualificationActivity::class.java)
+            scenario.recreate();reader=awaitActivity(ReaderQualificationActivityRead::class.java)
             val restored=shelf()
             withContext(Dispatchers.Main) {
                 assertNull(SharedLibraryView::class.java.getDeclaredField("prompt").apply {isAccessible=true}.get(restored))

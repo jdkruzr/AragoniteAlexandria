@@ -19,14 +19,14 @@ class WriterTransitionQualificationTest {
         val main=Handler(Looper.getMainLooper())
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,"writer-transitions-${UUID.randomUUID()}")},
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<WriterHostQualificationActivity>?=null
+        var scenario:ActivityScenario<WriterQualificationActivityNote>?=null
         suspend fun waitFor(test:()->Boolean)=withTimeout(15000) {while(!withContext(Dispatchers.Main) {test()}) delay(30)}
         try {
             store.readerIdentity();val notebook=store.syncCurrentNotebookId()
             ReaderHostQualificationSession.store=store
-            scenario=ActivityScenario.launch(Intent(context,WriterHostQualificationActivity::class.java)
-                .putExtra(WriterHostQualificationActivity.NOTEBOOK,notebook))
-            lateinit var writer:WriterHostQualificationActivity
+            scenario=ActivityScenario.launch(Intent(context,WriterQualificationActivityNote::class.java)
+                .putExtra(WriterQualificationActivityNote.NOTEBOOK,notebook))
+            lateinit var writer:WriterQualificationActivityNote
             scenario.onActivity {writer=it}
             waitFor {writer.hasWindowFocus() && writer.findViewById<View>(R.id.page_indicator)?.isShown==true}
             // Open/close twice: no duplicate cleanup from ordinary invalidations or old loaders.

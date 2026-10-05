@@ -76,7 +76,7 @@ class ReaderInkQualificationActivity:Activity() {
                 }
                 queue=loaded;session=loaded.session;ReaderInkQualificationSession.queue=loaded
                 val native=ReaderPreviewBackend(BackendDetector.detect(this@ReaderInkQualificationActivity).backend);backend=native
-                val inputSurface=if(native.requiresInputSurface()) SurfaceView(this@ReaderInkQualificationActivity).also {canvas.addView(it,FrameLayout.LayoutParams(-1,-1))} else null
+                val inputSurface=if(native.requiresInputSurface()) native.createInputSurface(this@ReaderInkQualificationActivity).also {canvas.addView(it,FrameLayout.LayoutParams(-1,-1))} else null
                 val view=ReaderInkSurface(this@ReaderInkQualificationActivity,native).also {ink=it;ReaderInkQualificationSession.view=it}
                 // Ballpoint currently maps to Boox SQUARE_PEN, whose nib-like live preview
                 // obscures continuity judgments. Use the native fountain path for this probe.

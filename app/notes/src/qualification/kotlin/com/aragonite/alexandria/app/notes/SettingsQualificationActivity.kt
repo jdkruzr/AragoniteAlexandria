@@ -74,8 +74,8 @@ class SettingsQualificationActivity:Activity() {
         try {
             checkNotNull(SetupQualificationSession.host).queueReplacement(copy,checkNotNull(store))
             // Clear the borrowed writer; the reader then drains its render/ink work before closing the owner.
-            startActivity(Intent(this,ReaderHostQualificationActivity::class.java)
-                .putExtra(ReaderHostQualificationActivity.RETURN_TO_SETUP,true)
+            startActivity(Intent(this,ReaderQualificationActivityRead::class.java)
+                .putExtra(ReaderQualificationActivityRead.RETURN_TO_SETUP,true)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             finish()
         } catch(_:Exception) {backups?.handoffFailed()}

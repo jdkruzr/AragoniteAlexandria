@@ -154,18 +154,18 @@ class SimpleRestoreQualificationTest {
     @Test fun confirmedSettingsRestoreClosesBorrowedWriterAndReturnsToRestoredLibrary()=runBlocking<Unit> {
         val workspace=workspace();val host=host(workspace);val root=root();val old=host.readerStore()
         val previous=SetupQualificationSession.host
-        var reader:ActivityScenario<ReaderHostQualificationActivity>?=null
-        var writer:ActivityScenario<WriterHostQualificationActivity>?=null
+        var reader:ActivityScenario<ReaderQualificationActivityRead>?=null
+        var writer:ActivityScenario<WriterQualificationActivityNote>?=null
         try {
             SetupQualificationSession.host=host;ReaderHostQualificationSession.store=null
             old.save(stroke("ui-original"))
             val zip=File(root,"ui.zip")
             SharedLibraryBackups(File(root,"backups")).export(old::writeDatabaseSnapshot) {zip.outputStream()}
             old.save(stroke("ui-later"))
-            reader=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            reader=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             withTimeout(20000) {while(ReaderHostQualificationSession.view==null) delay(30)}
-            writer=ActivityScenario.launch(Intent(context,WriterHostQualificationActivity::class.java)
-                .putExtra(WriterHostQualificationActivity.NOTEBOOK,old.syncCurrentNotebookId()))
+            writer=ActivityScenario.launch(Intent(context,WriterQualificationActivityNote::class.java)
+                .putExtra(WriterQualificationActivityNote.NOTEBOOK,old.syncCurrentNotebookId()))
             writer.onActivity {it.startActivity(Intent(it,SettingsQualificationActivity::class.java))}
             val activity=SharedSettingsTestUi.activity()
             withContext(Dispatchers.Main) {result(activity,Uri.fromFile(zip))}
@@ -174,7 +174,7 @@ class SimpleRestoreQualificationTest {
             ready(host,SetupStatus.SELECTED)
             withTimeout(20000) {while(!withContext(Dispatchers.Main) {
                 ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
-                    .filterIsInstance<ReaderHostQualificationActivity>().any {it.intent.getBooleanExtra(ReaderHostQualificationActivity.RESTORED_LIBRARY,false)}
+                    .filterIsInstance<ReaderQualificationActivityRead>().any {it.intent.getBooleanExtra(ReaderQualificationActivityRead.RESTORED_LIBRARY,false)}
             }) delay(30)}
             val snapshot=File(root,"selected.sqlite");host.readerStore().writeDatabaseSnapshot(snapshot)
             assertEquals("1",scalar(snapshot,"SELECT count(*) FROM stroke WHERE id='ui-original'"))

@@ -29,7 +29,7 @@ class SetupQualificationActivity: Activity() {
         view=LibrarySetupView(this,host)
         state?.getString("reason")?.let {saved->runCatching {view.selectedReason=Reason.valueOf(saved)}}
         val reader=Button(this).apply {text="Open ForestRead";isEnabled=false
-            setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,ReaderHostQualificationActivity::class.java))}}
+            setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,ReaderQualificationActivityRead::class.java))}}
         val ink=Button(this).apply {text="Shared Ink Session Check";isEnabled=false
             setOnClickListener {startActivity(Intent(this@SetupQualificationActivity,ReaderInkQualificationActivity::class.java))}}
         val imports=ImportedRecoveryView(this,host)
@@ -70,7 +70,7 @@ class SetupQualificationActivity: Activity() {
         if(!resumed || enteredLibrary || !host.interactive || state.busy ||
             state.status !in setOf(SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED)) return
         enteredLibrary=true
-        startActivity(Intent(this,ReaderHostQualificationActivity::class.java))
+        startActivity(Intent(this,ReaderQualificationActivityRead::class.java))
     }
     override fun onSaveInstanceState(out:Bundle) {out.putString("reason",view.selectedReason.name);out.putBoolean("enteredLibrary",enteredLibrary);super.onSaveInstanceState(out)}
     private fun refreshAfterDraw() {

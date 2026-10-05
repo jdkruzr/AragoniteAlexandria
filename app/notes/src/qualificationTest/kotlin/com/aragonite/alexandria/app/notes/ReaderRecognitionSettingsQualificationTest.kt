@@ -28,7 +28,7 @@ class ReaderRecognitionSettingsQualificationTest {
         val allowPreparation=java.util.concurrent.atomic.AtomicBoolean(false)
         val store=NotebookStore(repoProvider={opens.incrementAndGet();NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         try {
             val identity=store.readerIdentity()
             val library=store.readerLibraryForQualification(context.cacheDir)
@@ -45,7 +45,7 @@ class ReaderRecognitionSettingsQualificationTest {
                 }
             }
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             waitUntil {worker.status.value.phase==ReaderRecognitionPhase.MODEL_UNAVAILABLE}
             // Viwoods reserves UiAutomation for its firmware FocusMonitorService.
             // Exercise the same borrowed-owner Settings route without that service.

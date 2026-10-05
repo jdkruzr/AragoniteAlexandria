@@ -236,7 +236,7 @@ class LabPreviewTest {
 
     @Test fun keyboardDoesNotResizeTheReadingViewport() {
         val context = instrumentation.targetContext
-        val activity=if(context.packageName=="com.aragonite.alexandria.qualification") "com.aragonite.alexandria.app.notes.ReaderHostQualificationActivity"
+        val activity=if(context.packageName=="com.aragonite.alexandria.qualification") "com.aragonite.alexandria.app.notes.ReaderQualificationActivityRead"
             else "com.aragonite.alexandria.readerlab.ReaderLabActivity"
         val info = context.packageManager.getActivityInfo(android.content.ComponentName(context, activity), 0)
         assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING,

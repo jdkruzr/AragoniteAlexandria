@@ -22,9 +22,11 @@
         </activity>
         <activity android:name=".StorageQualificationActivity" android:exported="false" />
         <activity android:name=".SettingsQualificationActivity" android:exported="false" />
-        <activity android:name=".ReaderHostQualificationActivity" android:exported="false" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name=".ReaderQualificationActivityRead" android:exported="false" android:windowSoftInputMode="adjustNothing" />
         <activity android:name=".ReaderInkQualificationActivity" android:exported="false" />
-        <activity android:name=".WriterHostQualificationActivity" android:exported="false" android:windowSoftInputMode="adjustNothing" />
+        <!-- Phase-0 iReader/Musnap firmware-ink probe (debug labels; launched via root am start). -->
+        <activity android:name=".IReaderProbeActivity" android:exported="false" />
+        <activity android:name=".WriterQualificationActivityNote" android:exported="false" android:windowSoftInputMode="adjustNothing" />
         <activity android:name=".MainActivity" android:enabled="false" android:exported="false"
             tools:replace="android:exported" />
     </application>

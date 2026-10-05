@@ -27,7 +27,7 @@ internal suspend fun qualifyReaderHost(store:NotebookStore,book:String) {
         check(ReaderHostQualificationSession.rendered==book)
     }
     ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.rendered=null
-    val activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+    val activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
     try {
         open()
         js("window.beforeReaderBounds=JSON.stringify(document.getElementById('reader').getBoundingClientRect()); document.getElementById('reading').click(); true")

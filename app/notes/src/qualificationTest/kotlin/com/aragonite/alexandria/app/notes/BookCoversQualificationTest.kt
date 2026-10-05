@@ -102,11 +102,11 @@ class BookCoversQualificationTest {
         val id="covers-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         val access=store.readerLibraryForQualification(context.cacheDir)
         val leases=mutableListOf<PreparedReaderBook>()
-        suspend fun native(action:(ReaderHostQualificationActivity)->Unit)=withContext(Dispatchers.Main) {scenario!!.onActivity(action)}
-        suspend fun waitFor(check:(ReaderHostQualificationActivity)->Boolean)=withTimeout(20000) {
+        suspend fun native(action:(ReaderQualificationActivityRead)->Unit)=withContext(Dispatchers.Main) {scenario!!.onActivity(action)}
+        suspend fun waitFor(check:(ReaderQualificationActivityRead)->Boolean)=withTimeout(20000) {
             while(true) {var done=false;native {done=check(it)};if(done) break;delay(40)}
         }
         suspend fun choose(label:Int) {
@@ -128,7 +128,7 @@ class BookCoversQualificationTest {
             assertNull(access.coverBytes(books[2].book.id))
             leases.forEach {access.release(it)};leases.clear()
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             choose(R.string.library_book_tiles)
             suspend fun ready()=waitFor {a ->
                 val root=a.findViewById<View>(android.R.id.content)

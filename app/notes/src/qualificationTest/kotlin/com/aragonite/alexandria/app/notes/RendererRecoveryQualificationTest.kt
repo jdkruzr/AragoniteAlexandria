@@ -26,7 +26,7 @@ class RendererRecoveryQualificationTest {
         val id="renderer-shelf-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var activity:ActivityScenario<ReaderQualificationActivityRead>?=null
         var root:View?=null
         suspend fun waitNative(test:()->Boolean)=withTimeout(20000) {
             while(!withContext(Dispatchers.Main) {test()}) delay(50)
@@ -35,7 +35,7 @@ class RendererRecoveryQualificationTest {
             val access=store.readerLibraryForQualification(context.cacheDir)
             val book=access.importBook("import",{fixture().inputStream()}).book.id
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true
-            activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             activity.onActivity {root=it.findViewById(android.R.id.content)}
             waitNative {root?.findViewWithTag<View>("book:$book")?.isShown==true}
             val failed=checkNotNull(ReaderHostQualificationSession.view)
@@ -62,7 +62,7 @@ class RendererRecoveryQualificationTest {
         val id="renderer-${UUID.randomUUID()}"
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,id)},
             executor=Executors.newSingleThreadExecutor(),poster={it.run()},qualifyReaderStorage=true)
-        var activity:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var activity:ActivityScenario<ReaderQualificationActivityRead>?=null
         fun host()=checkNotNull(ReaderHostQualificationSession.view)
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>()
@@ -90,7 +90,7 @@ class RendererRecoveryQualificationTest {
             access.appendAnnotationStroke("original-ink",original,ReaderInkCodec.encode(Stroke(id="older-stroke",
                 points=listOf(StrokePoint(1000,1000,500,0),StrokePoint(2000,2000,500,1)),penWidthMin=7,penWidthMax=35)))
             ReaderHostQualificationSession.store=store
-            activity=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            activity=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             waitNative {ReaderHostQualificationSession.view!=null}
             waitJs("typeof forestReadOpen==='function'")
             js("forestReadOpen(${JSONObject.quote(book)});true")

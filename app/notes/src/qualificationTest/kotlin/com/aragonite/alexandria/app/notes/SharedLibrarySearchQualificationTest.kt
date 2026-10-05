@@ -33,8 +33,8 @@ class SharedLibrarySearchQualificationTest {
                 repo.createNotebook("Moonberry Name")
             }
         },executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
-        lateinit var activity:ReaderHostQualificationActivity
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
+        lateinit var activity:ReaderQualificationActivityRead
         suspend fun onUi(action:()->Unit)=withContext(Dispatchers.Main) {action()}
         suspend fun until(test:suspend ()->Boolean)=withTimeout(15000) {while(!test()) delay(40)}
         fun query()=activity.findViewById<View>(android.R.id.content).findViewWithTag<EditText>("notebookQuery")
@@ -55,7 +55,7 @@ class SharedLibrarySearchQualificationTest {
         try {
             store.readerIdentity()
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             scenario.onActivity {activity=it}
             ComposeChromeTest.tap("shelf:NOTEBOOKS")
             onUi {assertEquals("Search…",query().hint.toString());query().setText("moonberry")}
@@ -69,7 +69,7 @@ class SharedLibrarySearchQualificationTest {
             // A narrow library host exercises density/layout without changing device-wide settings.
             lateinit var library:View
             onUi {
-                library=ReaderHostQualificationActivity::class.java.getDeclaredField("libraryView").apply {isAccessible=true}.get(activity) as View
+                library=ReaderQualificationActivityRead::class.java.getDeclaredField("libraryView").apply {isAccessible=true}.get(activity) as View
                 library.layoutParams=library.layoutParams.apply {width=(330*context.resources.displayMetrics.density).toInt()}
             }
             delay(400)

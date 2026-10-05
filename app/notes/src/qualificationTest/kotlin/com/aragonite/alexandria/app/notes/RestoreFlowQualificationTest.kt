@@ -151,7 +151,7 @@ class RestoreFlowQualificationTest {
                     // Actual reader renderer handoff, not a direct coordinator call.
                     SetupQualificationSession.host=peer
                     ActivityScenario.launch(SetupQualificationActivity::class.java).use {scenario->
-                        scenario.onActivity {activity->activity.startActivity(android.content.Intent(activity,ReaderHostQualificationActivity::class.java))}
+                        scenario.onActivity {activity->activity.startActivity(android.content.Intent(activity,ReaderQualificationActivityRead::class.java))}
                         waitFor{peer.state.value.status==SetupStatus.STOPPED}
                         check(peer.lastFailure?.message=="Fixture checkpoint") {"Peer handoff: ${peer.lastFailure}"}
                     }

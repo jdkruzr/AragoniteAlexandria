@@ -27,10 +27,10 @@ class BackupPickerQualificationTest {
         }
         ready(SetupStatus.EMPTY);host.create();ready(SetupStatus.LOCAL_ONLY)
         val owner=host.readerStore();val identity=owner.readerIdentity();val before=owner.syncHistorySnapshot()
-        var reader:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var reader:ActivityScenario<ReaderQualificationActivityRead>?=null
         try {
             SetupQualificationSession.host=host;ReaderHostQualificationSession.store=null
-            reader=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            reader=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             withTimeout(20000) {while(ReaderHostQualificationSession.view==null) delay(30)}
             reader.onActivity {it.startActivity(Intent(it,SettingsQualificationActivity::class.java))}
             SharedSettingsTestUi.click("settingsSection:DATA")

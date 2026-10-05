@@ -40,7 +40,7 @@ class PdfCrossDeviceQualificationTest {
         }
         check(host.state.value.status in setOf(SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED))
         val store=host.readerStore();val library=store.readerLibraryForQualification(context.cacheDir)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         suspend fun js(expression:String):String=withContext(Dispatchers.Main) {
             val result=CompletableDeferred<String>()
             checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript(expression) {result.complete(it)}
@@ -88,7 +88,7 @@ class PdfCrossDeviceQualificationTest {
                 try {assertEquals(expected.getString("bookHash"),AlexandriaBackupArchive.hash(lease.file))}
                 finally {library.release(lease)}
                 ReaderHostQualificationSession.store=store
-                scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+                scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
                 withTimeout(20000) {while(ReaderHostQualificationSession.view==null) delay(50)}
                 until("typeof forestReadOpen==='function'")
                 js("forestReadOpen(${JSONObject.quote(book)});true")

@@ -25,8 +25,8 @@ class WriterPenSelectionQualificationTest {
         val main=Handler(Looper.getMainLooper())
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,"writer-pen-${UUID.randomUUID()}")},
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<WriterHostQualificationActivity>?=null
-        lateinit var writer:WriterHostQualificationActivity
+        var scenario:ActivityScenario<WriterQualificationActivityNote>?=null
+        lateinit var writer:WriterQualificationActivityNote
         fun field(name:String)=MainActivity::class.java.getDeclaredField(name).apply {isAccessible=true}.get(writer)
         suspend fun ready() {
             scenario!!.onActivity {writer=it}
@@ -45,8 +45,8 @@ class WriterPenSelectionQualificationTest {
         }
         try {
             store.readerIdentity()
-            val intent=Intent(context,WriterHostQualificationActivity::class.java)
-                .putExtra(WriterHostQualificationActivity.NOTEBOOK,store.syncCurrentNotebookId())
+            val intent=Intent(context,WriterQualificationActivityNote::class.java)
+                .putExtra(WriterQualificationActivityNote.NOTEBOOK,store.syncCurrentNotebookId())
             ReaderHostQualificationSession.store=store
             scenario=ActivityScenario.launch(intent);ready()
             withContext(Dispatchers.Main) {

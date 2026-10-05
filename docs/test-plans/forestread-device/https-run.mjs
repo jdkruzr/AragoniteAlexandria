@@ -135,7 +135,7 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
                 'app/notes/src/main/res/values/strings_restore_sync.xml','app/notes/src/main/res/values/strings_backups.xml',
                 ...['PublicationSnapshot','RestoreSyncFlow','RestoreSyncJournal','LibraryRecoveryCoordinator','QualificationSetupController',
                     'AndroidAdoptionDatabase','SelectedLibraryStore','RecoveryFiles'].map(n=>`app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/recovery/${n}.kt`),
-                ...['RestoreHandoffWatcher','ReaderHostQualificationActivity','WriterHostQualificationActivity','SetupQualificationActivity']
+                ...['RestoreHandoffWatcher','ReaderQualificationActivityRead','WriterQualificationActivityNote','SetupQualificationActivity']
                     .map(n=>`app/notes/src/qualification/kotlin/com/aragonite/alexandria/app/notes/${n}.kt`),
                 ...['LibrarySnapshot','RestoreSyncClient','ReaderStorage'].map(n=>`core/reader/src/main/kotlin/com/aragonite/alexandria/core/reader/${n}.kt`)]:[]),
             ...(activation?['docs/test-plans/forestread-device/activation-run.mjs',
@@ -164,7 +164,7 @@ export async function run({serial,ssh,ub,route='direct',mixed=false,book=null,fo
             ...(renderer?['docs/test-plans/forestread-device/renderer-run.mjs',
                 'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/ReaderHostView.kt',
                 'app/notes/src/main/kotlin/com/aragonite/alexandria/app/notes/ReaderResourcePolicy.kt',
-                'app/notes/src/qualification/kotlin/com/aragonite/alexandria/app/notes/ReaderHostQualificationActivity.kt',
+                'app/notes/src/qualification/kotlin/com/aragonite/alexandria/app/notes/ReaderQualificationActivityRead.kt',
                 'app/notes/src/qualificationTest/kotlin/com/aragonite/alexandria/app/notes/ReaderHostQualification.kt',
                 'app/readerlab/scripts/prepare.mjs','app/readerlab/foliate-lock.json',
                 'app/readerlab/src/main/assets/readerlab/shared-reader.html',

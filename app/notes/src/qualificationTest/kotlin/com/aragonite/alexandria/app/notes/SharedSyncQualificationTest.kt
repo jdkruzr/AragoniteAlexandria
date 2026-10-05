@@ -26,7 +26,7 @@ class SharedSyncQualificationTest {
         val main=Handler(Looper.getMainLooper())
         val store=NotebookStore(repoProvider={NotebookRepository.openIsolatedQualification(context,"sync-ui-${UUID.randomUUID()}")},
             executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
-        var scenario:ActivityScenario<ReaderHostQualificationActivity>?=null
+        var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
         var dialog:AlertDialog?=null
         val flow=MutableStateFlow<ForegroundSyncStatus>(ForegroundSyncStatus.NotConfigured)
         var retries=0;var recovery=0;var dismissed=0
@@ -36,7 +36,7 @@ class SharedSyncQualificationTest {
         }
         try {
             store.readerIdentity();ReaderHostQualificationSession.store=store
-            scenario=ActivityScenario.launch(ReaderHostQualificationActivity::class.java)
+            scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             withContext(Dispatchers.Main) {scenario.onActivity {a ->
                 dialog=SharedSyncDialog.show(a,controls,{recovery++},{dismissed++})
                 dialog!!.window!!.setLayout((240*a.resources.displayMetrics.density).toInt(),-2)
@@ -85,7 +85,7 @@ class SharedSyncQualificationTest {
         var setup:ActivityScenario<SetupQualificationActivity>?=null
         var reader:android.app.Activity?=null
         var store:NotebookStore?=null
-        val monitor=instrumentation.addMonitor(ReaderHostQualificationActivity::class.java.name,null,false)
+        val monitor=instrumentation.addMonitor(ReaderQualificationActivityRead::class.java.name,null,false)
         try {
             waitUntil {controller.state.value.status==SetupStatus.EMPTY}
             withContext(Dispatchers.Main) {controller.create()}
