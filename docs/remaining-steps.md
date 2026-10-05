@@ -170,8 +170,9 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
     to land within 16 px of a glyph or the note anchored to the whole chapter, stacking markers at
     the chapter start (`b9f15df`, nearest word). Refused edit ends and failed bridge actions now
     log their cause.
-  - [ ] A wedged edit has no way out except killing the app (Finish, Cancel and Back all refuse).
-    Give Cancel a forced exit that keeps already-queued ink.
+  - [x] A wedged edit had no way out except killing the app (`7fd73d7`): on Finish/Cancel the ink
+    view drops a gesture or ink job with no pen input for 2 s (saved strokes stay), and a refused
+    Finish no longer blocks Cancel or Retry in the page.
   - [ ] Injected `adb input swipe` page turns didn't advance the reader on the Ocean (2026-10-05);
     check whether real finger swipes do and whether the swipe timing or a lock is to blame.
   - [x] Sync status timestamp survives restarts (2026-10-05): kept device-local in app-private

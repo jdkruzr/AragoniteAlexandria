@@ -62,8 +62,7 @@ lists what isn't obvious from them.
   Not pushed or deployed. The production server cutover is the user's step: final legacy sync, back
   up the server, set `shared_library: true`, then install Alexandria on each device and connect.
 - **Next, in order:**
-  1. Remaining C2b follow-ups in [remaining steps](remaining-steps.md): the wedged-edit escape hatch on
-     the Ocean; fullscreen on every device; a real-server pass to confirm the
+  1. Remaining C2b follow-ups in [remaining steps](remaining-steps.md): fullscreen on every device; a real-server pass to confirm the
      sync timestamp survives a restart.
   2. Then C4 (final device pass) and the UltraBridge cutover runbook.
 - **Device/testing tools:**
