@@ -10,10 +10,10 @@ internal class RestoreHandoffWatcher(private val activity:Activity,private val h
     private val ui=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var resumed=false
     private var delivered=false
-    init {ui.launch {SetupQualificationSession.host?.restoreSync?.state?.collect {check()}}}
+    init {ui.launch {AlexandriaHosts.owner(activity)?.restoreSync?.state?.collect {check()}}}
     private fun check() {
-        if(resumed && !delivered && ReaderHostQualificationSession.store==null &&
-            SetupQualificationSession.host?.restoreSync?.state?.value?.handoff==true) {
+        if(resumed && !delivered && AlexandriaHosts.injectedStore==null &&
+            AlexandriaHosts.owner(activity)?.restoreSync?.state?.value?.handoff==true) {
             delivered=true;handoff()
         }
     }
@@ -22,8 +22,8 @@ internal class RestoreHandoffWatcher(private val activity:Activity,private val h
     fun close() {ui.cancel()}
     companion object {
         fun toReader(activity:Activity) {
-            activity.startActivity(Intent(activity,ReaderQualificationActivityRead::class.java)
-                .putExtra(ReaderQualificationActivityRead.RETURN_TO_SETUP,true)
+            activity.startActivity(AlexandriaHosts.libraryIntent(activity)
+                .putExtra(LibraryActivityRead.RETURN_TO_SETUP,true)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             activity.finish()
         }

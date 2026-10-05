@@ -44,6 +44,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Production hosts over the process-wide library owner (C2b). Class names must contain
+             ActivityRead / ActivityNote: the iReader ROM ignores pen edge swipes only in those. -->
+        <activity android:name=".LibraryActivityRead" android:exported="false" android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustNothing" />
+        <activity android:name=".NotebookActivityNote" android:exported="false" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
+
     </application>
 
 </manifest>

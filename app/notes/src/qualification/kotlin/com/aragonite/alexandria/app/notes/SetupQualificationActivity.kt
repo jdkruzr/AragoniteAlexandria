@@ -24,6 +24,7 @@ class SetupQualificationActivity: Activity() {
         super.onCreate(state)
         enteredLibrary=state?.getBoolean("enteredLibrary") ?: false
         check(packageName=="com.aragonite.alexandria.qualification")
+        QualificationHarness.install()
         backend=BackendDetector.detect(this).backend
         val host=SetupQualificationSession.host ?: QualificationSetupController(applicationContext,"interactive").also {SetupQualificationSession.host=it}
         view=LibrarySetupView(this,host)

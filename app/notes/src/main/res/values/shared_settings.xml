@@ -3,6 +3,7 @@
     <string name="shared_settings_back">Back</string>
     <string name="shared_settings_description">Settings for reading and writing in this library.</string>
     <string name="shared_settings_draft_notice">Changes apply only after Save. Back discards unsaved changes.</string>
-    <string name="shared_settings_unavailable">This library is no longer open. Return to Library Setup.</string>
+    <string name="shared_settings_unavailable">This library is no longer open. Return to the Library.</string>
+    <string name="shared_reader_unavailable">The Library could not be opened. Your files are preserved; close the app and open it again.</string>
     <dimen name="shared_header_icon_width">44dp</dimen>
 </resources>

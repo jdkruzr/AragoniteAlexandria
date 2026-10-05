@@ -29,5 +29,9 @@
         <activity android:name=".WriterQualificationActivityNote" android:exported="false" android:windowSoftInputMode="adjustNothing" />
         <activity android:name=".MainActivity" android:enabled="false" android:exported="false"
             tools:replace="android:exported" />
+        <!-- The harness subclasses above stand in for the production hosts. -->
+        <activity android:name=".LibraryActivityRead" android:enabled="false" tools:node="merge" />
+        <activity android:name=".NotebookActivityNote" android:enabled="false" tools:node="merge" />
+        <activity android:name=".SettingsActivity" android:enabled="false" tools:node="merge" />
     </application>
 </manifest>
