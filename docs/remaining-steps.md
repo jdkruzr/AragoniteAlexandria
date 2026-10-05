@@ -163,14 +163,17 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
     only on the qualification setup screen, and the embedded view no longer repeats the detail the
     attention view already shows. Build-verified; those states can't be reached on a device without
     damaging a library.
-  - [ ] Sticky-note ink on the Ocean (2026-10-05, user's pen): live ink is fine. Saving failed:
-    a side-button erase whose button was released before pen-up wedged the reader's ink surface
-    (`inStroke`/`workPending` stuck, gesture reserved), so later strokes weren't recorded and
-    Finish/Cancel/Back all refused. Fixed in `df479a8` (erase decided once per contact, as the
-    writer does; device test reproduces it). The live session also showed `workPending=true`,
-    which the latch alone may not explain, so refused edit ends now log the ink/queue flags.
-    Re-test with the pen. Follow-up: a wedged edit has no way out except killing the app; give
-    Cancel a forced exit that keeps already-queued ink.
+  - [x] Sticky notes on the Ocean (2026-10-05, user's pen; "perfect" after fixes): live ink fine.
+    Three bugs found and fixed: a side-button erase released before pen-up wedged the ink surface
+    so nothing saved (`df479a8`, erase latched per contact); the swipe guard cancelled every touch
+    on an open sticky, so none of its buttons worked by finger or pen (`327d9b3`); and a hold had
+    to land within 16 px of a glyph or the note anchored to the whole chapter, stacking markers at
+    the chapter start (`b9f15df`, nearest word). Refused edit ends and failed bridge actions now
+    log their cause.
+  - [ ] A wedged edit has no way out except killing the app (Finish, Cancel and Back all refuse).
+    Give Cancel a forced exit that keeps already-queued ink.
+  - [ ] Injected `adb input swipe` page turns didn't advance the reader on the Ocean (2026-10-05);
+    check whether real finger swipes do and whether the swipe timing or a lock is to blame.
   - [x] Sync status timestamp survives restarts (2026-10-05): kept device-local in app-private
     SharedPreferences, keyed by a hash of library ID + server + account (never synced, never
     shown for another library), restored when the driver starts and saved on each idle. The
