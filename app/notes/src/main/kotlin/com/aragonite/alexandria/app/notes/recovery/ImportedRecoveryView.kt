@@ -27,7 +27,7 @@ internal class ImportedRecoveryView(context:Context,private val host:Qualificati
     private var renderedCopies:List<SharedLibraryBackups.Copy>?=null
     private var chosen:String?=null
     private var state=LibrarySetupState(SetupStatus.BUSY,"")
-    private var imports=QualificationSetupController.Imports()
+    private var imports=LibraryController.Imports()
     init {
         orientation=VERTICAL;setPadding(gap,gap,gap,gap)
         val section=SettingsSection(context,R.string.import_activation_title,"importActivationSection")
@@ -38,7 +38,7 @@ internal class ImportedRecoveryView(context:Context,private val host:Qualificati
         }
         consent.setOnCheckedChangeListener {_,_->update()}
     }
-    fun render(next:LibrarySetupState,copies:QualificationSetupController.Imports) {
+    fun render(next:LibrarySetupState,copies:LibraryController.Imports) {
         state=next;imports=copies
         status.text=next.detail
         if(chosen!=copies.chosen) {chosen=copies.chosen;consent.isChecked=false}

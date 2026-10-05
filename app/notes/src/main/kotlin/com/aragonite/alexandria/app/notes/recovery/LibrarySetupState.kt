@@ -13,6 +13,8 @@ internal interface LibrarySetupActions {
 internal enum class SetupStatus {
     BUSY, EMPTY, LOCAL_ONLY, SELECTED, RECOVERY_REQUIRED, PRIVATE_UNAVAILABLE,
     PREPARATION_PENDING, PREPARED, STOPPED,
+    /** Production only: storage decision, missing storage access, one-way activation confirmation. */
+    NEEDS_STORAGE_CHOICE, NEEDS_STORAGE_PERMISSION, NEEDS_ACTIVATION,
 }
 
 /** No raw exception messages or secret-bearing objects belong in display state. */
@@ -21,6 +23,8 @@ internal data class LibrarySetupState(
     val detail: String,
     val identity: String = "",
     val archiveAvailable: Boolean = false,
+    /** Production: a legacy-synced library kept untouched beside the one in use. */
+    val legacyFile: String? = null,
 ) {
     val canPrepare get()=status in setOf(SetupStatus.LOCAL_ONLY,SetupStatus.SELECTED,SetupStatus.RECOVERY_REQUIRED)
     val canSwitch get()=status==SetupStatus.PREPARED

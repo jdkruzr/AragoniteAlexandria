@@ -88,6 +88,9 @@ class SetupQualificationActivity: Activity() {
     override fun onDestroy() {frameRefresh.cancel();backend?.release();ui.cancel();super.onDestroy()}
 }
 
+/** The harness's handle on the process-wide owner ([LibraryHost]). */
 internal object SetupQualificationSession {
-    @Volatile var host:QualificationSetupController?=null
+    var host:QualificationSetupController?
+        get()=LibraryHost.controller
+        set(value) {LibraryHost.controller=value}
 }

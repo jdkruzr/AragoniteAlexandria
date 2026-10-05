@@ -139,6 +139,14 @@ object StorageLocation {
      */
     private fun externalRoot(): File = Environment.getExternalStorageDirectory()
 
+    /** This package's external library folder when it is usable (All files access), else null. Never throws. */
+    fun writableExternalDir(context: Context): File? = try {
+        File(externalRoot(), externalDirName(context.packageName)).takeIf(::ensureWritable)
+    } catch (t: Throwable) {
+        Log.w(TAG, "external storage check failed", t)
+        null
+    }
+
     /** Create [dir] if needed and confirm it's writable. */
     private fun ensureWritable(dir: File): Boolean = try {
         if (!dir.exists()) dir.mkdirs()

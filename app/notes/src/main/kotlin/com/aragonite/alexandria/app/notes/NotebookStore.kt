@@ -114,6 +114,8 @@ class NotebookStore(
     private val closeRepository: (NotebookRepository) -> Unit = { it.close() },
     /** Supplied only by an operation-owned, private recovery reservation. */
     private val recoveryIdentity: NotebookRepository.ReservedIdentity? = null,
+    /** Production activation of a never-joined writer library: retire its unused sync switch. */
+    private val retireUnjoinedLegacySync: Boolean = false,
 ) {
     // Written and read only on the executor thread, so no synchronization is needed.
     private var repo: NotebookRepository? = null
@@ -202,7 +204,7 @@ class NotebookStore(
                     if(qualifyReaderStorage) {
                         val newIdentity = !opened.hasSharedLibraryIdentity()
                         val attached=opened.installStorageExtension(ReaderSchema.registry,listOf(ReaderIncomingPolicy()),recoveryIdentity,
-                            allowEnabledShared=true) { db,adapter,actor,libraryId ->
+                            allowEnabledShared=true,retireUnjoinedLegacySync=retireUnjoinedLegacySync) { db,adapter,actor,libraryId ->
                             val storage = ReaderStorage.attachOnWriter(db,writerDispatcher,actor,adapter,
                                 onLocalCommit={opened.afterWriterCommit {mixedSync?.localChanged(references=true);readerLibrary?.recognitionChanged()}})
                             // Private ownership must be durable before the new DB identity commits.
@@ -1389,6 +1391,7 @@ class NotebookStore(
             secureCredentials: SecureCredentialsStore? = null,
             qualifyReaderStorage: Boolean = false,
             closeRepository: (NotebookRepository) -> Unit = { it.close() },
+            retireUnjoinedLegacySync: Boolean = false,
         ): NotebookStore {
             val lease = owner.reserve()
             return try {
@@ -1397,6 +1400,7 @@ class NotebookStore(
                     executor = executor, poster = poster, secureCredentials = secureCredentials,
                     qualifyReaderStorage = qualifyReaderStorage,
                     closeRepository = closeRepository,
+                    retireUnjoinedLegacySync = retireUnjoinedLegacySync,
                 ).also { store -> store.closeResult.whenComplete { _, failure -> lease.release(failure) } }
             } catch (e: Throwable) {
                 executor.shutdown()

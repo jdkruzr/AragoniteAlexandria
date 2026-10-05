@@ -10,6 +10,11 @@
     <string name="setup_selected_ready">Fresh library selected. Local only; enrollment and pull are not enabled in this lab.</string>
     <string name="setup_stopped">Operation stopped. Files are preserved. Restart the lab before retrying; nothing was merged or deleted.</string>
     <string name="setup_checking_private">Checking private storage…</string>
+    <string name="setup_storage_choice">Choose where your library lives. With All files access it is kept in the AragoniteAlexandria folder and survives reinstalling the app.</string>
+    <string name="setup_storage_permission">Your library is in the AragoniteAlexandria folder, but All files access is off. Turn it back on to open it; nothing was changed.</string>
+    <string name="setup_activation_needed">This library was made by an earlier version. Upgrading adds books and annotations. A safety copy is kept first, and earlier versions can no longer open the upgraded library.</string>
+    <string name="setup_activating">Keeping a safety copy and upgrading the library…</string>
+    <string name="setup_file_refused">A library file here could not be read safely, so nothing was opened or changed. Restore a backup from Settings, or contact support.</string>
     <string name="setup_creating">Creating an isolated library…</string>
     <string name="setup_preparing">Preserving the original and preparing a fresh replica…</string>
     <string name="setup_prepared">Read-only archive preserved. The separate fresh library has no copied ink or pending operations. Historical work is preserved, not reconciled.</string>

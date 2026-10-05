@@ -6,7 +6,12 @@ import com.aragonite.alexandria.app.notes.StorageOwnerQueue
 import com.aragonite.alexandria.app.notes.R
 import com.aragonite.alexandria.app.notes.SharedLibraryBackups
 import com.aragonite.alexandria.app.notes.caldav.*
+import com.aragonite.alexandria.core.format.LibraryFileKind
+import com.aragonite.alexandria.core.format.LibraryFileProbe
+import com.aragonite.alexandria.core.format.LibraryPackages
 import com.aragonite.alexandria.core.format.NotebookRepository
+import com.aragonite.alexandria.core.format.ProductionLibraryChoice
+import com.aragonite.alexandria.core.format.ProductionLibraryResolver
 import com.aragonite.alexandria.core.reader.LibraryRecoveryPolicy.Reason
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,11 +19,25 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.security.MessageDigest
 
-/** Application-lifetime isolated UI host. Activity recreation only reattaches a
+/** Which library a [LibraryController] owns: the production library (external storage, created
+ * silently, legacy files set aside) or an isolated qualification workspace (private file, explicit Create). */
+internal class LibraryHostConfig private constructor(val workspace: String, val production: Boolean) {
+    companion object {
+        fun qualification(workspace: String) = LibraryHostConfig(workspace, production = false)
+        fun production() = LibraryHostConfig("production", production = true)
+    }
+}
+
+/** The qualification harness and its tests still use this name. */
+internal typealias QualificationSetupController = LibraryController
+
+/** Application-lifetime library owner. Activity recreation only reattaches a
  * renderer; it cannot cancel a publication or create a competing database owner.
- * No automatic enrollment, user-backup restore, merge or external-storage access.
- * Previously approved sync can resume publication or adopt an authoritative baseline. */
-internal class QualificationSetupController(context: Context, private val workspace: String): LibrarySetupActions {
+ * No automatic enrollment, user-backup restore or merge. Previously approved sync
+ * can resume publication or adopt an authoritative baseline. */
+internal class LibraryController(context: Context, private val config: LibraryHostConfig): LibrarySetupActions {
+    constructor(context: Context, workspace: String): this(context, LibraryHostConfig.qualification(workspace))
+    private val workspace get()=config.workspace
     /** Qualification diagnostics only; never included in display state or saved settings. */
     @Volatile internal var lastFailure:Exception?=null
         private set
@@ -39,6 +58,8 @@ internal class QualificationSetupController(context: Context, private val worksp
     private var importedRequest:ImportedRecoveryActivation.Request?=null
     private var reviewedHash:String?=null
     private var replacement:SharedLibraryBackups.Verified?=null
+    /** Production: the library file name the resolver chose ([ProductionLibraryResolver]). */
+    private var productionFile:String?=null
     @Volatile internal var restoration:Deferred<Boolean>?=null
         private set
     internal val hasReplacement get()=replacement!=null
@@ -101,10 +122,10 @@ internal class QualificationSetupController(context: Context, private val worksp
     private fun text(id:Int)=app.getString(id)
     private fun backend()=EncryptedPrefsCredentialsBackend(app)
     private fun selections()=SelectedLibraryStore(backend(),workspace)
-    private fun service()=LibraryRecoveryCoordinator.forQualification(app,owner,SecureCredentialsStore(backend()))
+    private fun service()=LibraryRecoveryCoordinator.forPackage(app,owner,SecureCredentialsStore(backend()))
 
     init {
-        check(app.packageName=="com.aragonite.alexandria.qualification")
+        check(if(config.production) LibraryPackages.isProduction(app.packageName) else app.packageName==LibraryPackages.QUALIFICATION)
         require(workspace.matches(Regex("[A-Za-z0-9_-]{1,40}")))
         scope.launch {
             try {
@@ -134,7 +155,9 @@ internal class QualificationSetupController(context: Context, private val worksp
             return
         }
         val selected=choice
-        source=if(selected==null) app.getDatabasePath("reader-qualification-$initialId.db").canonicalFile
+        if(selected==null && config.production) {
+            if(!resolveProductionPrimary()) return
+        } else source=if(selected==null) app.getDatabasePath("reader-qualification-$initialId.db").canonicalFile
             else service().inspectSelectedFile(selected)
         val file=checkNotNull(source)
         // A confirmed whole-library replacement supersedes the historical activation wizard.
@@ -185,16 +208,88 @@ internal class QualificationSetupController(context: Context, private val worksp
             if(expected==null) {
                 check(AndroidRecoveryDatabase().identity(file)==identity)
                 checkNotNull(secrets.replicas.registration(identity.libraryId,identity.actor))
-                NotebookRepository.openIsolatedQualification(app,initialId)
+                if(config.production) NotebookRepository.openProductionShared(app,checkNotNull(productionFile))
+                else NotebookRepository.openIsolatedQualification(app,initialId)
             } else NotebookRepository.openSelectedRecoveryForQualification(app,service().selectedFile(expected))
         },poster={main.post(it)},secureCredentials=secrets,qualifyReaderStorage=true)
         check(active!!.readerIdentity()==(identity.libraryId to identity.actor))
+        if(config.production && selected==null) ProductionLibraryLocation.recordOpened(backend(),file,app)
         // Restore only this device's previously saved consent; startup never enrolls.
         active!!.sharedSyncSettings(app)
         mutable.value=LibrarySetupState(if(selected==null) SetupStatus.LOCAL_ONLY else SetupStatus.SELECTED,
-            text(if(selected==null) R.string.setup_local_ready else R.string.setup_selected_ready),identity.libraryId,archive!=null)
+            text(if(selected==null) R.string.setup_local_ready else R.string.setup_selected_ready),identity.libraryId,archive!=null,
+            legacyFile=legacyFile?.path)
         restoreSync.attach(active!!,file,selected)
     }
+
+    /** Production: a legacy-synced library left untouched beside the one in use (for the one-time notice). */
+    private var legacyFile:File?=null
+
+    /** Picks the production library from read-only probes. True when [source] is an activated
+     * library ready for the ordinary open below; otherwise the state already says why not. */
+    private suspend fun resolveProductionPrimary(): Boolean {
+        repeat(2) {
+            val snapshot=ProductionLibraryLocation.gather(app,backend())
+            when(val plan=ProductionLibraryLocation.plan(snapshot.facts)) {
+                ProductionLibraryLocation.Plan.NeedsStorageChoice -> {
+                    mutable.value=LibrarySetupState(SetupStatus.NEEDS_STORAGE_CHOICE,text(R.string.setup_storage_choice)); return false
+                }
+                ProductionLibraryLocation.Plan.NeedsStoragePermission -> {
+                    mutable.value=LibrarySetupState(SetupStatus.NEEDS_STORAGE_PERMISSION,text(R.string.setup_storage_permission)); return false
+                }
+                is ProductionLibraryLocation.Plan.Use -> {
+                    legacyFile=if(plan.legacySetAside) snapshot.file(ProductionLibraryResolver.DEFAULT) else null
+                    val choice=plan.choice
+                    productionFile=choice.filename
+                    source=snapshot.file(choice.filename)
+                    when(choice) {
+                        is ProductionLibraryChoice.Open -> return true
+                        is ProductionLibraryChoice.Activate -> {
+                            mutable.value=LibrarySetupState(SetupStatus.NEEDS_ACTIVATION,text(R.string.setup_activation_needed)); return false
+                        }
+                        is ProductionLibraryChoice.Refuse -> {
+                            mutable.value=LibrarySetupState(SetupStatus.STOPPED,text(R.string.setup_file_refused)); return false
+                        }
+                        is ProductionLibraryChoice.Create -> {
+                            // Silent first-run (or set-aside) creation; the next pass opens it as usual.
+                            active=NotebookStore.createOwned(owner,repoProvider={
+                                check(!checkNotNull(source).exists()) {"Library appeared during creation"}
+                                NotebookRepository.openProductionShared(app,choice.filename)
+                            },poster={main.post(it)},secureCredentials=SecureCredentialsStore(backend()),qualifyReaderStorage=true)
+                            active!!.readerIdentity()
+                            closeActive()
+                        }
+                    }
+                }
+            }
+        }
+        error("Created library did not resolve")
+    }
+
+    /** One-way, user-confirmed: install shared storage into a never-synced writer library in place,
+     * after a read-only safety copy. */
+    fun activate()=action({it.status==SetupStatus.NEEDS_ACTIVATION},text(R.string.setup_activating)) {
+        val file=checkNotNull(source)
+        val filename=checkNotNull(productionFile)
+        ProductionLibraryLocation.snapshotBeforeActivation(app,file)
+        active=NotebookStore.createOwned(owner,repoProvider={
+            check(LibraryFileProbe.probe(file).kind==LibraryFileKind.UNSYNCED_WRITER) {"Library changed before activation"}
+            NotebookRepository.openProductionShared(app,filename)
+        },poster={main.post(it)},secureCredentials=SecureCredentialsStore(backend()),qualifyReaderStorage=true,
+            retireUnjoinedLegacySync=true)
+        active!!.readerIdentity()
+        load()
+    }
+
+    /** First run without All files access: keep the library in app-private storage. */
+    fun keepPrivate()=action({it.status==SetupStatus.NEEDS_STORAGE_CHOICE},text(R.string.setup_checking)) {
+        ProductionLibraryLocation.keepPrivate(app)
+        loadSafely()
+    }
+
+    /** After the user granted (or declined) All files access in system settings. */
+    fun recheckStorage()=action({it.status in setOf(SetupStatus.NEEDS_STORAGE_CHOICE,SetupStatus.NEEDS_STORAGE_PERMISSION)},
+        text(R.string.setup_checking)) {loadSafely()}
 
     private fun action(allowed: (LibrarySetupState)->Boolean, message: String, body: suspend ()->Unit) {
         val before=mutable.value

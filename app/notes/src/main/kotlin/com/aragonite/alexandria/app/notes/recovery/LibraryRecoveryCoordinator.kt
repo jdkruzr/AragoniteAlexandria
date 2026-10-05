@@ -13,6 +13,7 @@ import com.aragonite.alexandria.core.reader.LibraryRecoveryPolicy.Reason
 import com.aragonite.alexandria.core.reader.LibrarySnapshot
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.*
+import com.aragonite.alexandria.core.format.LibraryPackages
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -228,10 +229,15 @@ internal class LibraryRecoveryCoordinator(
     companion object {
         /** No shipping entry point yet. Same real Android driver and encrypted vault;
          * paths remain inside the separate qualification APK's private files. */
-        fun forQualification(context: Context, owner: StorageOwnerQueue, secrets: SecureCredentialsStore): LibraryRecoveryCoordinator {
+        fun forQualification(context: Context, owner: StorageOwnerQueue, secrets: SecureCredentialsStore) =
+            forPackage(context, owner, secrets)
+
+        /** Recovery under this package's private `filesDir/reader-recovery`: production packages, or the
+         * debuggable qualification APK. Android's per-package sandbox keeps the two apart. */
+        fun forPackage(context: Context, owner: StorageOwnerQueue, secrets: SecureCredentialsStore): LibraryRecoveryCoordinator {
             val app=context.applicationContext
-            check(app.packageName=="com.aragonite.alexandria.qualification" &&
-                app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+            check(LibraryPackages.isProduction(app.packageName) || (app.packageName==LibraryPackages.QUALIFICATION &&
+                app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0))
             val root=File(app.filesDir,"reader-recovery").canonicalFile
             val database=AndroidRecoveryDatabase()
             return LibraryRecoveryCoordinator(owner,RecoveryFiles(root,database),database,secrets.replicas) { stage,identity ->
