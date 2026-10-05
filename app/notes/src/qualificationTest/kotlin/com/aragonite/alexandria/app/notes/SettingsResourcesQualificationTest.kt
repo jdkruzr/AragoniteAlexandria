@@ -29,9 +29,11 @@ class SettingsResourcesQualificationTest {
             assertEquals(android.graphics.Color.WHITE,pixel(LibrarySurfaceStyle.surface(context)))
             val input=android.widget.EditText(context);LibrarySurfaceStyle.input(input)
             assertEquals(android.graphics.Color.WHITE,pixel(input.background))
-            button.isPressed=true;assertEquals(android.graphics.Color.BLACK,pixel(button.background))
+            // The iReader ROM's View.setPressed skips refreshDrawableState (no pressed flash on e-ink),
+            // so refresh explicitly: this checks our state list, not the ROM's press feedback.
+            button.isPressed=true;button.refreshDrawableState();assertEquals(android.graphics.Color.BLACK,pixel(button.background))
             assertEquals(android.graphics.Color.WHITE,button.currentTextColor)
-            button.isPressed=false;button.isEnabled=false
+            button.isPressed=false;button.isEnabled=false;button.refreshDrawableState()
             assertEquals(android.graphics.Color.WHITE,pixel(button.background))
             assertEquals(android.graphics.Color.DKGRAY,button.currentTextColor)
             button.isEnabled=true;LibrarySurfaceStyle.action(button,primary=true)

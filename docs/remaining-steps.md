@@ -106,12 +106,12 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
     was retired 2026-09-14); `SharedLibrarySearch…NarrowRowUsable` (the view choice moved to the
     breadcrumb row); `WriterHost…writerPenuKeepsExactWidths…` (its injected contact sat in the
     iReader left-edge Back zone).
-  - `RestoreFlowQualificationTest` is runner-driven (`https-run.mjs` supplies runId/phase/server);
-    bare `am instrument` always fails at its argument check.
+  - `SettingsResources…buttonsHaveSubtleFill…`: the iReader ROM's `View.setPressed` skips
+    `refreshDrawableState` (no pressed flash on e-ink); the test now refreshes explicitly. Passes.
+  - `RestoreFlowQualificationTest` is runner-driven: `restore-run.mjs --serial … --ub-repo ../ultrabridge`
+    passed all five phases on the Ocean (2026-10-05). Bare `am instrument` always fails its argument check.
   - open: `WriterHost…sharedFolderAndPropertiesDialogs…` times out on "Notebook Dialog" after a
-    long-press on the just-renamed notebook card (likely a recycled card view after re-sort);
-    `SettingsResources…buttonsHaveSubtleFill…` (pressed state still draws the resting fill on the
-    iReader ROM).
+    long-press on the just-renamed notebook card (likely a recycled card view after re-sort).
 - [x] Production launcher opens straight into the shared Library on a normal
   install. There is no create/select-library setup screen; the default library is
   created silently on first run. Restore and replace stay available, but in
