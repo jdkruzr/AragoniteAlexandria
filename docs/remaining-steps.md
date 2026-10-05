@@ -86,7 +86,20 @@ queue) runs only in the qualification build, behind the "create library" setup
 screen; the production launcher `MainActivity` is still the writer-only ForestNote
 host (`NotebookStore.create`, `qualifyReaderStorage=false`).
 
-- [ ] Production launcher opens straight into the shared Library on a normal
+- Progress 2026-10-05 (commits 5fecb6c..3b41ebd): production now launches `LibraryActivityRead`
+  over a process-wide `LibraryController` (`LibraryHost`); the qualification classes are thin
+  subclasses. Device check on the Ocean, `productionLab` package only:
+  - fresh install → storage choice → library created silently → Library; pen edge swipes are a
+    handwriting scene (no activity-alias: the ROM matches the launched component's record);
+  - legacy-synced writer library upgraded in place → `default.forestnote` byte-identical,
+    `alexandria.forestnote` created, one-time Previous Library Kept notice;
+  - against a disposable shared-mode `assetlab` over a trycloudflare HTTPS route: enroll + push
+    (1 notebook, 11 strokes), then a wiped fresh install enrolled and **pulled the notebook back**
+    (pristine bootstrap discarded).
+  Open: Sync status still read "Waiting for the next sync" after successful exchanges; book/asset
+  sync not yet exercised on device; qualification device suite not yet re-run after the host move;
+  Settings → Sync prefill from legacy credentials deliberately skipped (no legacy installs matter).
+- [x] Production launcher opens straight into the shared Library on a normal
   install. There is no create/select-library setup screen; the default library is
   created silently on first run. Restore and replace stay available, but in
   Settings, not as a gate.
