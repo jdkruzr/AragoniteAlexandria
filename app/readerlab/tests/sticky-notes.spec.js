@@ -119,3 +119,21 @@ test('a second Finish tap joins the first instead of failing on the closed edit'
   await expect(page.locator('#status')).not.toContainText('Cannot read');
   expect(await page.evaluate(()=>calls.filter(c=>c.action==='editDetach').length)).toBe(1);
 });
+
+test('touch taps reach an open sticky card: Close, then its marker reopens it',async({browser})=>{
+  // Mouse clicks bypass TouchEvents; the reader's navigation guard cancelled real touches on the
+  // open card (navigation is locked while a sticky is open), so no button on it could be tapped.
+  const context=await browser.newContext({hasTouch:true});const page=await context.newPage();
+  try {
+    await ready(page);
+    await hold(page);await expect(page.locator('#documentContext')).toBeVisible();
+    await page.getByRole('button',{name:'Add Sticky Note',exact:true}).tap();
+    await page.waitForFunction(()=>forestReadState().editAttached);
+    await page.locator('#finishInk').tap();await page.waitForFunction(()=>!forestReadState().editing);
+    await expect(page.locator('.stickyCard')).toBeVisible();
+    await page.getByRole('button',{name:'Close Sticky Note',exact:true}).tap();
+    await expect(page.locator('.stickyCard')).toBeHidden();
+    await expect(page.locator('.stickyMarker')).toHaveCount(1);
+    await page.locator('.stickyMarker').tap();await expect(page.locator('.stickyCard')).toBeVisible();
+  } finally {await context.close();}
+});

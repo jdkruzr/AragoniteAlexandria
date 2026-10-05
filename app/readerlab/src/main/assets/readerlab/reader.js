@@ -61,6 +61,9 @@ export class Reader extends EventTarget {
       // two chapter loads, remove an iframe before its load event, and leave the
       // first pageTurn promise (and every later annotation reflow) pending forever.
       if (type.startsWith('touch')) {
+        // App chrome inside the reader (sticky cards, markers, note picker) is not book navigation.
+        // Cancelling its touches suppresses the click, so an open sticky's own buttons went dead.
+        if (event.target?.closest?.('.stickyLayer')) return;
         event.stopImmediatePropagation();
         if (this.navigationLocked || type === 'touchmove') event.preventDefault();
         return;
