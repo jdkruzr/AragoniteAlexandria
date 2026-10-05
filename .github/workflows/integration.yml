@@ -21,6 +21,11 @@ jobs:
           repository: jdkruzr/vw_ink_sdk_unofficial
           ref: v0.2.0
           path: vw_ink_sdk_unofficial
+      - uses: actions/checkout@v4
+        with:
+          repository: jdkruzr/ireader_ink_sdk_unofficial
+          ref: v0.1.0
+          path: ireader_ink_sdk_unofficial
       - name: Read Verified Rhizome Revision
         id: rhizome_pin
         shell: bash
