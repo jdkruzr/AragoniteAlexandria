@@ -73,6 +73,23 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
     var eraseThread = ""
         private set
     private val matchedPreview get() = (backend as? ReaderPreviewBackend)?.matched == true
+    /** Uptime of the last pen/eraser input, so a host can tell a live gesture from a leftover one. */
+    private var lastInputAt = 0L
+    /**
+     * Drop a gesture or ink work that has had no input for [staleMs]: a lost UP, or a worker result that
+     * will never arrive, must not hold the edit open forever. Bumps the session so late results from the
+     * abandoned work are discarded; strokes already committed are untouched. True if anything was dropped.
+     */
+    fun abandonStaleGesture(now: Long = SystemClock.uptimeMillis(), staleMs: Long = 2000): Boolean {
+        if (!inStroke && !workPending) return false
+        if (now - lastInputAt < staleMs) return false
+        Log.w("ReaderLab/Ink", "abandoning stale gesture: ${debugState()}")
+        session++; queuedErase.clear(); cancelPreview(); builder = null
+        eraseGesture = false; hardwareEraseGesture = false; eraseSession = false; inStroke = false
+        replayBusy = false; eraseBusy = false
+        backend.endStroke(); strokeState?.invoke(false); invalidate()
+        return true
+    }
     /** One line of gesture/work flags for logs when a host can't finish an edit. */
     fun debugState() = "inStroke=$inStroke builder=${builder != null} replayBusy=$replayBusy eraseBusy=$eraseBusy " +
         "queuedErase=${queuedErase.size} eraseSession=$eraseSession eraseGesture=$eraseGesture hardwareErase=$hardwareEraseGesture " +
@@ -268,6 +285,7 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
         this.tool = tool; this.params = penParams
     }
     override fun accept(sample: InkSample, phase: InkPhase) {
+        lastInputAt = SystemClock.uptimeMillis()
         if(phase==InkPhase.DOWN && !inputEnabled()) return
         val x = sample.vx.coerceIn(0, canvasWidth)
         val localY = sample.vy.coerceIn(0, (sliceEnd - sliceStart).roundToInt())
@@ -311,11 +329,13 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
         cancelPreview(); builder = null; inStroke = false; backend.endStroke(); strokeState?.invoke(false); invalidate()
     }
     override fun erase(samples: List<InkSample>, tool: Tool) {
+        lastInputAt = SystemClock.uptimeMillis()
         if(!eraseEnabled || !inputEnabled()) return
         val path = samples.map { it.vx to (it.vy + sliceStart).roundToInt() }
         eraseAt(path)
     }
     override fun acceptHardwareEraser(sample: InkSample, phase: InkPhase) {
+        lastInputAt = SystemClock.uptimeMillis()
         if(!eraseEnabled || !inputEnabled()) return
         if (phase == InkPhase.DOWN) {
             if (!inputEnabled() || workPending || !canvasReady || inStroke || previewClosed) return
@@ -383,6 +403,7 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
         if (event.actionMasked == MotionEvent.ACTION_DOWN) Log.d("ReaderLab/Preview", "down tool=${event.getToolType(0)} source=${event.source} local=${event.x},${event.y} matched=$matchedPreview")
         val isPen = event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
         if (!isPen) return false
+        lastInputAt = SystemClock.uptimeMillis()
         if(!inputEnabled()) {if(inStroke) cancel();return true}
         // When the firmware inks button-held strokes (iReader with a non-eraser button setting), the
         // button must not also erase what it is drawing.

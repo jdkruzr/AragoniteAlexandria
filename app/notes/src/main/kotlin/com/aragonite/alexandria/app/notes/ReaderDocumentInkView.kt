@@ -79,6 +79,9 @@ internal class ReaderDocumentInkView(context:Context,val edit:ReaderDocumentEdit
     fun viewportChanged() {geometryChanged=true;backend.setInputSuspended(true);ink.cancel();visibility=INVISIBLE}
     override fun onWindowFocusChanged(focus:Boolean) {super.onWindowFocusChanged(focus);if(!focus) ink.cancel();syncInput()}
     fun end(cancel:Boolean):Boolean {
+        // The pen is on Finish/Cancel, so a gesture or ink job with no input for seconds is a leftover
+        // (a lost UP, a result that never arrived). Drop it rather than trapping the edit; saved strokes stay.
+        if(ink.abandonStaleGesture()) {gesture?.let(queue::abandonGesture);gesture=null;syncInput()}
         val ended=!ink.inStroke && !ink.workPending && queue.end(cancel)
         if(!ended) android.util.Log.w("ReaderHost","edit end refused: ${ink.debugState()} queue=${queue.state.value}")
         return ended

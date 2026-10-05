@@ -268,7 +268,11 @@ function finishEdit(cancel) {
       if(editing===edit) editing=null;
       toolsUI.reset();editChrome(false);reader.reportRects();reflowAfterResize();
       report(cancel ? tr('reader_edit_cancelled_earlier_ink_preserved') : tr('reader_writing_saved')); await rpc('refresh');
-    } catch(error) { if(editing===edit) reader.setEditing(edit.annotation.id);$('retryInk').hidden=false;report(error.message); }
+    } catch(error) {
+      // Nothing terminal was committed: the user may Retry the same ending or switch to the other one.
+      if(!edit.committed) {edit.retryEnding=edit.ending;edit.ending=null;}
+      if(editing===edit) reader.setEditing(edit.annotation.id);$('retryInk').hidden=false;report(error.message);
+    }
     finally { edit.finishing=null; }
   })();
   return edit.finishing;
@@ -277,6 +281,7 @@ $('finishInk').onclick=run(()=>finishEdit(false));$('cancelInk').onclick=run(()=
 $('retryInk').onclick=run(async()=>{
   if(!editing) return;
   if(editing.committed) return finishEdit(editing.ending);
+  if(editing.ending==null && editing.retryEnding!=null) {await rpc('editRetry',{token:current.token});return finishEdit(editing.retryEnding);}
   if(editing.ending!=null) {await rpc('editRetry',{token:current.token});return finishEdit(editing.ending);}
   if(await toolsUI.retryLayout()) return;
   if(!editing.attached && editing.ending==null) return attachEdit();

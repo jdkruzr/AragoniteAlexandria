@@ -12,6 +12,7 @@ async function ready(page,seed=[]) {
         result={id:`sticky-${r.command}`,status:'READY',width:10000,height:r.height,inputHash:'ink',hasInk:false,highlightPresent:false,anchor:r.anchor};notes.push(result);
       }
       if(r.action==='editBegin')window.editId=r.annotation;
+      if(r.action==='editEnd'&&window.refuseEditEnd){window.refuseEditEnd--;queueMicrotask(()=>ForestRead.onmessage({data:JSON.stringify({id:r.id,error:'Reader action failed'})}));return;}
       if(r.action==='editEnd'&&r.cancel)notes=notes.filter(a=>a.id!==editId);
       if(r.action==='editToolsState')result={pen:'FOUNTAIN',width:35,erasing:false,widths:{}};
       if(r.action==='deleteAnnotation')notes=notes.filter(a=>a.id!==r.annotation);
@@ -165,5 +166,24 @@ test('holds in the margin, between paragraphs or beside the text anchor to the n
     expect(anchor.target,`hold ${paragraph},${dx},${dy}`).toEqual({type:'text'});
     expect(anchor.quote.trim().length).toBeGreaterThan(0);
     expect(text).toContain(anchor.quote.replace(/\s+/g,''));
+  }
+});
+
+test('after a refused Finish, both Cancel and Retry still end the edit',async({page})=>{
+  await ready(page);
+  for(const way of ['cancel','retry']) {
+    await hold(page,false,false,way==='cancel'?0:1);await expect(page.locator('#documentContext')).toBeVisible();
+    await page.getByRole('button',{name:'Add Sticky Note',exact:true}).click();
+    await page.waitForFunction(()=>forestReadState().editAttached);
+    await page.evaluate(()=>window.refuseEditEnd=1);
+    await page.locator('#finishInk').click();
+    await expect(page.locator('#retryInk')).toBeVisible();
+    expect(await page.evaluate(()=>forestReadState().editing)).toBeTruthy();
+    await page.locator(way==='cancel'?'#cancelInk':'#retryInk').click();
+    await page.waitForFunction(()=>!forestReadState().editing);
+    const ends=await page.evaluate(()=>calls.filter(c=>c.action==='editEnd').map(c=>c.cancel));
+    expect(ends.at(-1)).toBe(way==='cancel');
+    if(way==='retry') expect(await page.evaluate(()=>calls.at(-1).action==='refresh'||calls.some(c=>c.action==='editRetry'))).toBe(true);
+    if(way==='retry') await page.getByRole('button',{name:'Close Sticky Note',exact:true}).click();
   }
 });

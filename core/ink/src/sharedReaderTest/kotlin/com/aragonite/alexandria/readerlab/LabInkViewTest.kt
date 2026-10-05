@@ -102,6 +102,25 @@ class ReaderInkSurfaceTest {
         }
     }
 
+    @Test fun aStaleGestureCanBeAbandonedWithoutLosingCommittedInk() = instrumentation.runOnMainSync {
+        val surface=view()
+        try {
+            var states=0;surface.strokeState={states++}
+            feed(surface,points(10))
+            val committed=surface.strokes.toList()
+            // A DOWN whose UP never arrives: the gesture stays open.
+            surface.begin(Tool.Pen,PenParams(Stroke.COLOR_BLACK,7,35,false,BrushKind.FOUNTAIN))
+            surface.accept(sample(points(5,shift=17).first()),InkPhase.DOWN)
+            assertTrue(surface.inStroke)
+            val now=SystemClock.uptimeMillis()
+            assertFalse("A live gesture is never abandoned",surface.abandonStaleGesture(now))
+            assertTrue("A gesture with no input for seconds is",surface.abandonStaleGesture(now+5000))
+            assertFalse(surface.inStroke);assertEquals(committed,surface.strokes)
+            assertFalse(surface.abandonStaleGesture(now+10000)) // Nothing left to drop.
+            surface.reconcile()
+        } finally {surface.releasePreview()}
+    }
+
     @Test fun rejectedReservationNeverStartsOrCommitsAPartialGesture() = instrumentation.runOnMainSync {
         val backend=BatchBackend();val surface=view(backend)
         try {
