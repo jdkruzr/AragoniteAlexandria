@@ -9,7 +9,6 @@ open class NotebookActivityNote : WriterHostActivity() {
     override fun onResume() {super.onResume();restoreWatcher?.resume()}
     override fun onPause() {restoreWatcher?.pause();super.onPause()}
     override fun onDestroy() {restoreWatcher?.close();super.onDestroy()}
-    internal override val requiresWriterAttachment = true
     internal override fun writerAttachment(): WriterAttachment? {
         val store = AlexandriaHosts.readyStore(this) ?: return null
         intent.getStringExtra(CREATION)?.let { id ->

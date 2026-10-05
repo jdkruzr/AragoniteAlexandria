@@ -65,7 +65,7 @@ fun targetRows(step: EditStep, direction: EditDirection): Targets {
 
 /**
  * A bounded, session-only undo/redo stack (one per notebook — the owner clears it on notebook
- * switch). Pure Kotlin so it's unit-testable off-device, like [PageNavigationLogic]/[LaunchLogic].
+ * switch). Pure Kotlin so it's unit-testable off-device, like [PageNavigationLogic].
  *
  * Standard cursor model: [steps] holds the applied-then-undone sequence and [cursor] is how many are
  * currently "done". Pushing a new step drops any redo tail (steps after the cursor) and evicts the

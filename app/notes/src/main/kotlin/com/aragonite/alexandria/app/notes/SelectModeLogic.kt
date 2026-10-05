@@ -7,7 +7,7 @@ package com.aragonite.alexandria.app.notes
 /**
  * Pure rules for the Library's multi-select mode (D1). The View ([LibraryView]) holds the
  * mutable `selectMode`/`selectedIds` and renders; this object owns the decisions so they
- * stay testable without Android — same split as [BreadcrumbLogic] / [LaunchLogic].
+ * stay testable without Android — same split as [BreadcrumbLogic].
  */
 object SelectModeLogic {
 

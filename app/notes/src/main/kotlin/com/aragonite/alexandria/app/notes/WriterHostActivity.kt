@@ -85,12 +85,11 @@ import java.util.concurrent.TimeUnit
  */
 open class WriterHostActivity : Activity() {
     internal open fun writerAttachment(): WriterAttachment? = null
-    internal open val requiresWriterAttachment: Boolean = false
     private var attachment: WriterAttachment? = null
     private var returningFromSharedSettings=false
     private var writerForeground = false
     private var deferredAttachedNotebook: String? = null
-    private fun attachedWriterMayPaint() = attachment == null ||
+    private fun attachedWriterMayPaint() =
         (writerForeground && !isFinishing && !isDestroyed)
     private lateinit var drawView: DrawView
     private lateinit var backend: InkBackend
@@ -163,7 +162,6 @@ open class WriterHostActivity : Activity() {
     // Offline queue: persists pending CalDAV PUTs and drives the retry loop.
     private lateinit var caldavDrainer: CalDavOutboxDrainer
     // Re-drains queued tasks the moment the device sees the network come back.
-    private lateinit var caldavNetworkMonitor: NetworkAvailabilityMonitor
     // Library search dialog (modal AlertDialog over the Library overlay).
     private val searchDialog = com.aragonite.alexandria.app.notes.search.SearchDialog()
     // Editor OCR-text viewer (modal AlertDialog over the editor).
@@ -207,7 +205,6 @@ open class WriterHostActivity : Activity() {
         installCrashHandler()
 
         // The Library host owns start-up routing; the writer always opens its bound notebook.
-        val cachedStartLibrary = false
 
         // Detect and initialize backend
         val detection = BackendDetector.detect(this)
@@ -218,7 +215,7 @@ open class WriterHostActivity : Activity() {
         // public /sdcard/AragoniteAlexandria (readable by the SSH/Termux loop, same place the crash handler
         // reaches); falls back to app-private storage if that isn't writable. Built FIRST so the
         // secure-creds backend can log init failures and the CalDAV client can trace PUTs.
-        fileLogger = FileLogger(dir = java.io.File("/sdcard/Download"), fallbackDir = java.io.File(filesDir, "logs"),metadataOnly=attachment!=null)
+        fileLogger = FileLogger(dir = java.io.File("/sdcard/Download"), fallbackDir = java.io.File(filesDir, "logs"),metadataOnly=true)
 
         // EncryptedSharedPreferences-backed credential store: holds sync creds (post-migration)
         // and CalDAV creds. The backend never throws; failures degrade to "no creds configured".
@@ -232,13 +229,6 @@ open class WriterHostActivity : Activity() {
         // that's a multi-hundred-ms UI stall. Mirrors the FontCatalog startup-scan thread.
         Thread({ secureCreds.warmUp() }, "esp-warmup").start()
 
-        // OkHttp transport for the CalDAV VTODO PUT. One client per app lifetime (connection pooling).
-        // Threaded into the drainer (built below), NOT NotebookStore — the store owns the durable
-        // outbox; the drainer owns the network side.
-        val caldavClient = OkHttpCalDavClient(
-            OkHttpClient(),
-            log = { fileLogger.log("CalDAV", it) },
-        )
         transcriptionClient = TranscriptionClient(
             OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
@@ -270,23 +260,11 @@ open class WriterHostActivity : Activity() {
             scope = syncScope,
             requestSync = { requestWriterSync() },
             language = { handwritingLanguage() },
-            useEndpoint = { attachment!=null && HandwritingPreferences.shared(this).usesEndpoint() },
+            useEndpoint = { HandwritingPreferences.shared(this).usesEndpoint() },
             enqueueEndpoint = {notebook,page->store.endpointJobs(this).enqueuePage(notebook,page,true);Unit},
         )
-        // Offline CalDAV queue. The drainer owns the network side of the outbox;
-        // NotebookStore owns the durable side. Resume()/pause()/shutdown() in
-        // lifecycle hooks below; drainNow() is wired to the network-available callback.
-        caldavDrainer = if(attachment!=null) store.calendarJobs(this) else CalDavOutboxDrainer(
-            outboxStore = store.calDavOutboxStore(),
-            client = caldavClient,
-            secureCreds = secureCreds,
-            scope = syncScope,
-            log = { fileLogger.log("CalDAV", it) },
-        )
-        caldavNetworkMonitor = NetworkAvailabilityMonitor(
-            this,
-            log = { fileLogger.log("Net", it) },
-        )
+        // The owner's CalDAV queue; the owner restarts its timer whenever reader work resumes.
+        caldavDrainer = store.calendarJobs(this)
         // Apply the persisted Debug Logs toggle and announce startup. The shared owner owns
         // identity and credentials.
         store.loadSettings { s ->
@@ -417,29 +395,10 @@ open class WriterHostActivity : Activity() {
         btnNotebooks = findViewById(R.id.btn_notebooks)
         btnNotebooks.setOnClickListener { openLibrary() }
 
-        // Anti-flash: if the cached preference says we're starting in the Library, hide the
-        // editor chrome NOW (before the first paint frame) and show the Library overlay
-        // synchronously so the user never sees an editor frame. Without this, the two-hop
-        // async settings → listNotebooks load lets the empty editor get one paint cycle
-        // before openLibrary() runs. The authoritative `store.loadSettings` block below
-        // confirms the choice and writes the cache; if it disagrees we reverse course.
-        // A alexandria:// deep link (cold launch) overrides the normal start-view decision:
-        // we route straight to the linked page below, so don't run the anti-flash Library
-        // cover that would otherwise need dismissing.
+        // A deep link (alexandria://notebook/{nb}/page/{pg}) handed over by the Library host.
         val deepLinkTarget = parseForestNoteIntent(intent)
-        if (cachedStartLibrary && deepLinkTarget == null) {
-            findViewById<View>(R.id.navbar).visibility = View.INVISIBLE
-            drawView.visibility = View.INVISIBLE
-            openLibrary()
-        }
 
-        // AC4.1: cold launch resumes the editor on the last-active notebook, unless the user's
-        // startView preference is the Library (or there's no notebook to resume into). We decide
-        // BEFORE painting the editor: painting it and then slamming the Library overlay on top
-        // leaves the half-drawn editor ghosting under the Library on e-ink. So when we're heading
-        // to the Library, we DON'T render the editor now — closeLibrary() / goToNotebook() render
-        // it when it actually becomes visible. The visibility cover above handles the empty-editor-
-        // shell flash; this block handles the editor-content (strokes) flash.
+        // Apply settings, then open the bound notebook (or the pending creation).
         store.loadSettings { settings ->
             if (libraryOpenFailed) return@loadSettings
             backend.setVendorNativePreviewEnabled(settings.viwoodsNativePreview)
@@ -472,43 +431,25 @@ open class WriterHostActivity : Activity() {
                 recompose = !anyEditorObscuringOverlayShowing(),
             )
             drawView.setViewportLocked(settings.viewportLocked)
-            store.listNotebooks { notebooks, activeId ->
-                val startOnLibrary = settings.startView == StartView.LIBRARY
-                if (attachment != null) {
-                    val binding = checkNotNull(attachment)
-                    val creation = binding.creation
-                    if (creation != null) {
-                        val token = ++editorLoadToken
-                        withCreatorCanvas(token) { geometry -> syncScope.launch {
-                            try {
-                                val target = creation.open(geometry)
-                                if (token == editorLoadToken && !isFinishing && !isDestroyed) goToNotebook(target)
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                            catch (_: Exception) {
-                                Toast.makeText(this@WriterHostActivity,R.string.shared_writer_create_failed,Toast.LENGTH_LONG).show()
-                                finish()
-                            }
-                        } }
-                    } else if (notebooks.any { it.id == binding.notebookId }) {
-                        // A deep link (alexandria://notebook/{nb}/page/{pg}) handed over by the Library host.
-                        if (deepLinkTarget?.notebookId == binding.notebookId) routeToDeepLink(deepLinkTarget)
-                        else goToNotebook(binding.notebookId)
-                    } else finish()
-                } else if (deepLinkTarget != null) {
-                    // Cold launch from a alexandria:// link: open the linked page directly,
-                    // overriding the start-view preference.
-                    routeToDeepLink(deepLinkTarget)
-                } else if (LaunchLogic.shouldOpenLibraryOnLaunch(activeId, notebooks.size, startOnLibrary)) {
-                    openLibrary() // no-op if the anti-flash cover already opened it
-                } else {
-                    // Cache disagreed with reality (user toggled the setting since last launch,
-                    // or the defensive case isn't hit). Reverse course: dismiss the eager Library
-                    // and reveal the editor. One-launch flicker; self-corrects from here.
-                    if (cachedStartLibrary) {
-                        libraryView.hide()
-                    }
-                    loadEditor()
-                }
+            store.listNotebooks { notebooks, _ ->
+                val binding = checkNotNull(attachment)
+                val creation = binding.creation
+                if (creation != null) {
+                    val token = ++editorLoadToken
+                    withCreatorCanvas(token) { geometry -> syncScope.launch {
+                        try {
+                            val target = creation.open(geometry)
+                            if (token == editorLoadToken && !isFinishing && !isDestroyed) goToNotebook(target)
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (_: Exception) {
+                            Toast.makeText(this@WriterHostActivity,R.string.shared_writer_create_failed,Toast.LENGTH_LONG).show()
+                            finish()
+                        }
+                    } }
+                } else if (notebooks.any { it.id == binding.notebookId }) {
+                    if (deepLinkTarget?.notebookId == binding.notebookId) routeToDeepLink(deepLinkTarget)
+                    else goToNotebook(binding.notebookId)
+                } else finish()
             }
         }
 
@@ -863,44 +804,28 @@ open class WriterHostActivity : Activity() {
     ) {
         if (strokes.isEmpty() || screenBounds == null) return
         syncScope.launch {
-            if (attachment != null) {
-                if(HandwritingPreferences.shared(this@WriterHostActivity).usesEndpoint()) {
-                    val notebook=activeNotebookId;val page=activePageId
-                    try {
-                        val jobs=store.endpointJobs(this@WriterHostActivity)
-                        val request=jobs.enqueueSelection(notebook,page,strokes)
-                        val result=withTimeoutOrNull(1500) {
-                            var item=jobs.get(request.id)
-                            while(item?.result==null && item?.state !in setOf(com.aragonite.alexandria.core.reader.RecognitionJobState.BLOCKED,com.aragonite.alexandria.core.reader.RecognitionJobState.CANCELLED)) {
-                                kotlinx.coroutines.delay(100);item=jobs.get(request.id)
-                            }
-                            item?.result
+            if(HandwritingPreferences.shared(this@WriterHostActivity).usesEndpoint()) {
+                val notebook=activeNotebookId;val page=activePageId
+                try {
+                    val jobs=store.endpointJobs(this@WriterHostActivity)
+                    val request=jobs.enqueueSelection(notebook,page,strokes)
+                    val result=withTimeoutOrNull(1500) {
+                        var item=jobs.get(request.id)
+                        while(item?.result==null && item?.state !in setOf(com.aragonite.alexandria.core.reader.RecognitionJobState.BLOCKED,com.aragonite.alexandria.core.reader.RecognitionJobState.CANCELLED)) {
+                            kotlinx.coroutines.delay(100);item=jobs.get(request.id)
                         }
-                        if(result!=null && activeNotebookId==notebook && activePageId==page && drawView.getSelectedStrokes()==strokes)
-                            onText(result,screenBounds)
-                        else android.widget.Toast.makeText(this@WriterHostActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
-                    } catch(e:kotlinx.coroutines.CancellationException) {throw e}
-                    catch(e:Exception) {showEndpointTranscriptionError(e)}
-                    return@launch
-                }
-                val language=handwritingLanguage()
-                if(modelManager.isDownloaded(language)) runRecognize(strokes,screenBounds,language,onText)
-                else promptModelDownload(language,{runRecognize(strokes,screenBounds,language,onText)})
+                        item?.result
+                    }
+                    if(result!=null && activeNotebookId==notebook && activePageId==page && drawView.getSelectedStrokes()==strokes)
+                        onText(result,screenBounds)
+                    else android.widget.Toast.makeText(this@WriterHostActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
+                } catch(e:kotlinx.coroutines.CancellationException) {throw e}
+                catch(e:Exception) {showEndpointTranscriptionError(e)}
                 return@launch
             }
-            // OG ForestNote retains its existing English-variant fallback.
-            val installed = modelManager.installedLanguages().toSet()
-            when (val decision = RecognizeFlowLogic.decide(strokes.size, installed)) {
-                is RecognizeFlowLogic.Decision.PromptDownload -> {
-                    promptModelDownload(
-                        decision.langTag,
-                        onReady = { runRecognize(strokes, screenBounds, decision.langTag, onText) },
-                    )
-                }
-                is RecognizeFlowLogic.Decision.ProceedToRecognize -> {
-                    runRecognize(strokes, screenBounds, decision.langTag, onText)
-                }
-            }
+            val language=handwritingLanguage()
+            if(modelManager.isDownloaded(language)) runRecognize(strokes,screenBounds,language,onText)
+            else promptModelDownload(language,{runRecognize(strokes,screenBounds,language,onText)})
         }
     }
 
@@ -1071,8 +996,7 @@ open class WriterHostActivity : Activity() {
             }
     }
 
-    private suspend fun handwritingLanguage():String = if(attachment==null) DeviceOcrScheduler.DEFAULT_LANG
-        else HandwritingPreferences.shared(this).current()
+    private suspend fun handwritingLanguage():String = HandwritingPreferences.shared(this).current()
 
     /**
      * Page preparation for lasso → To-do. The sheet is already open with the lasso text
@@ -1111,7 +1035,7 @@ open class WriterHostActivity : Activity() {
                 fileLogger.log("CalDAV", "todo page image ready page=$pageId bytes=${jpeg.size}")
             }
 
-            if(attachment!=null && HandwritingPreferences.shared(this@WriterHostActivity).usesEndpoint()) {
+            if(HandwritingPreferences.shared(this@WriterHostActivity).usesEndpoint()) {
                 runCatching {store.endpointJobs(this@WriterHostActivity).enqueuePage(notebookId,pageId,true)}
                 return@launch
             }
@@ -1129,7 +1053,7 @@ open class WriterHostActivity : Activity() {
 
     private fun startTodoLocalSearchOcr(pageId: String) {
         syncScope.launch {
-            if(attachment!=null && HandwritingPreferences.shared(this@WriterHostActivity).usesEndpoint()) {
+            if(HandwritingPreferences.shared(this@WriterHostActivity).usesEndpoint()) {
                 if(activePageId==pageId)store.endpointJobs(this@WriterHostActivity).enqueuePage(activeNotebookId,pageId,true)
                 return@launch
             }
@@ -1197,7 +1121,7 @@ open class WriterHostActivity : Activity() {
     }
 
     private suspend fun saveFullPageDeviceOcr(pageId: String, langTag: String, recognized: RecognizedText) {
-        if(attachment!=null && HandwritingPreferences.shared(this).usesEndpoint())return
+        if(HandwritingPreferences.shared(this).usesEndpoint())return
         store.savePageTextFromClientSync(pageId, recognized.text, DeviceOcrScheduler.modelLabel(langTag))
         if (activePageId == pageId) refreshOcrInDialog()
         requestWriterSync()
@@ -1418,7 +1342,7 @@ open class WriterHostActivity : Activity() {
         withCreatorCanvas(loadToken) { geometry -> store.switchNotebook(notebookId, geometry) { page ->
             if (loadToken != editorLoadToken) return@switchNotebook
             if (!attachedWriterMayPaint()) { deferredAttachedNotebook = notebookId; return@switchNotebook }
-            if (attachment != null && page.notebook == null) { finish(); return@switchNotebook }
+            if (page.notebook == null) { finish(); return@switchNotebook }
             applyNotebookGeometryBeforePaint(page.notebook)
             libraryView.hide()
             drawView.resetViewportForPage(recompose = false)
@@ -1482,7 +1406,7 @@ open class WriterHostActivity : Activity() {
         val measure = object : Runnable {
             override fun run() {
                 if (loadToken != editorLoadToken || isFinishing || isDestroyed) return
-                if (attachment != null && store.isClosingForReplacement) return
+                if (store.isClosingForReplacement) return
                 if (drawView.width <= 0 || drawView.height <= 0 ||
                     drawView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true) {
                     drawView.postDelayed(this, 50)
@@ -1623,76 +1547,16 @@ open class WriterHostActivity : Activity() {
     private fun runEndpointTranscriptionForActivePage() {
         val pageId = activePageId.takeIf { it.isNotEmpty() } ?: return
         val notebookId = activeNotebookId.takeIf { it.isNotEmpty() } ?: return
-        if(attachment!=null) {
-            syncScope.launch {
-                try {
-                    val jobs=store.endpointJobs(this@WriterHostActivity)
-                    checkNotNull(jobs.enqueuePage(notebookId,pageId,replace=true))
-                    android.widget.Toast.makeText(this@WriterHostActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
-                    refreshOcrInDialog()
-                } catch(e:kotlinx.coroutines.CancellationException) {throw e}
-                catch(e:Exception) {showEndpointTranscriptionError(e)}
-            }
-            return
-        }
         syncScope.launch {
-            val settings = runCatching { store.syncSettings() }.getOrElse { e ->
-                showEndpointTranscriptionError(e)
-                return@launch
-            }
-            val config = TranscriptionConfig(
-                provider = settings.transcriptionProvider,
-                baseUrl = settings.transcriptionBaseUrl,
-                model = settings.transcriptionModel,
-                apiKey = secureCreds.transcriptionApiKey(),
-            )
-            if (!config.isComplete) {
-                showEndpointTranscriptionError(IllegalStateException("Configure a transcription provider, base URL, and model in Settings first."))
-                return@launch
-            }
-            if (activePageId == pageId && ocrTextDialog.isShowing) ocrTextDialog.showEndpointRunning()
-            fileLogger.log("OCR", "endpoint transcription start page=$pageId provider=${config.provider} model=${config.model}")
-            val snapshots = runCatching { store.exportSnapshots(setOf(notebookId)) }.getOrElse { e ->
-                showEndpointTranscriptionError(e)
-                return@launch
-            }
-            val notebook = snapshots.singleOrNull()
-            val page = notebook?.pages?.firstOrNull { it.page.id == pageId }
-            if (notebook == null || page == null) {
-                showEndpointTranscriptionError(IllegalStateException("Could not load the current page."))
-                return@launch
-            }
-            val jpeg = runCatching {
-                withContext(Dispatchers.Default) { TranscriptionPageRenderer.renderJpeg(notebook, page) }
-            }.getOrElse { e ->
-                showEndpointTranscriptionError(e)
-                return@launch
-            }
-            val text = transcriptionClient.transcribe(config, jpeg).getOrElse { e ->
-                fileLogger.log("OCR", "endpoint transcription failed page=$pageId err=${e.message}")
-                showEndpointTranscriptionError(e)
-                return@launch
-            }
-            // A request may outlive its dialog if the user closes it. Do not mark a response
-            // fresh against a page that changed after the uploaded snapshot was rendered.
-            val currentPage = runCatching {
-                store.exportSnapshots(setOf(notebookId)).singleOrNull()
-                    ?.pages?.firstOrNull { it.page.id == pageId }
-            }.getOrElse { e ->
-                showEndpointTranscriptionError(e)
-                return@launch
-            }
-            if (currentPage != page) {
-                showEndpointTranscriptionError(
-                    IllegalStateException("The page changed while transcription was running. Run it again to use the current page."),
-                )
-                return@launch
-            }
-            store.savePageTextFromClientSync(pageId, text, config.modelLabel)
-            fileLogger.log("OCR", "endpoint transcription complete page=$pageId chars=${text.length}")
-            if (activePageId == pageId) refreshOcrInDialog()
-            requestWriterSync()
+            try {
+                val jobs=store.endpointJobs(this@WriterHostActivity)
+                checkNotNull(jobs.enqueuePage(notebookId,pageId,replace=true))
+                android.widget.Toast.makeText(this@WriterHostActivity,R.string.recognition_queued,android.widget.Toast.LENGTH_LONG).show()
+                refreshOcrInDialog()
+            } catch(e:kotlinx.coroutines.CancellationException) {throw e}
+            catch(e:Exception) {showEndpointTranscriptionError(e)}
         }
+
     }
 
     private fun showEndpointTranscriptionError(error: Throwable) {
@@ -1710,60 +1574,12 @@ open class WriterHostActivity : Activity() {
      * open it in the editor; long-press for its Properties dialog (AC4.4/AC4.5).
      */
     private fun openLibrary(viaBack: Boolean = false) {
-        if (attachment != null) {
-            // The parent owns the shared shelf and reader viewport. Never spawn a second shelf.
-            store.loadSettings {if(it.syncOnClose)store.wakeExistingSharedSync()}
-            textBoxEditOverlay.commitIfShowing()
-            backend.setInputSuspended(true)
-            finish()
-            return
-        }
-        if (libraryView.isShowing) return
-        // Record HOW we got here so Back from the Library does the right thing (#29): backing out of a
-        // from-Library editor (viaBack) → Back exits the app; peeking via the navbar icon → Back returns
-        // to the editor behind it.
-        libraryReachedByBack = viaBack
-        textBoxEditOverlay.commitIfShowing() // don't strand an open editor behind the Library overlay
-        // Boox: a full-screen overlay must drop firmware render BEFORE it draws, or live firmware
-        // render suppresses normal EPD posting and the overlay opens INVISIBLY on top of the editor —
-        // eating all touches while only firmware drawing works ("frozen except drawing"). Mirrors the
-        // toolbar-popup suspend path. closeLibrary() resumes. No-op on Viwoods/Generic.
-        if (backend.usesFirmwareInk()) {
-            backend.setInputSuspended(true)
-        }
-        // Viwoods: the writing overlay composites ink ABOVE the View pipeline, so clear it now
-        // (DrawView still topmost) or the note's ink ghosts over the Library. Model preserved.
-        drawView.blankPanelForFullScreenUi()
-        val content = findViewById<android.view.ViewGroup>(android.R.id.content)
-        libraryView.show(content, store, LibraryView.Callbacks(
-            onOpenNotebook = { card -> goToNotebook(card.id) },
-            onNotebookProperties = { card ->
-                // Build a NotebookMeta from the card to reuse the A9 Properties dialog (AC4.5).
-                openNotebookProperties(
-                    NotebookMeta(card.id, card.name, card.createdAt, card.modifiedAt),
-                    canDelete = true
-                )
-            },
-            onNewNotebook = { promptNewNotebook(libraryView.currentFolderId) },
-            onNewFolder = { promptNewFolder(libraryView.currentFolderId) },
-            onFolderProperties = { folder -> openFolderProperties(folder) },
-            onOpenSettings = { openSettings() },
-            onOpenRecycleBin = { openRecycleBin() },
-            onSyncNow = { requestWriterSync() },
-            onOpenSearch = { showSearchDialog() },
-            onBulkMove = { ids -> showMoveTargetDialog(ids) },
-            onBulkExport = { ids -> chooseExportFormat(ids) },
-            onBulkDelete = { ids -> confirmBulkDelete(ids) }
-        ))
-        refreshUiTransition()
-        deviceOcrScheduler.enqueueNotebook(activeNotebookId)
-        // Sync-on-close: returning to the Library (i.e. "closing" the notebook you were editing) is
-        // the moment matching the Settings label "Sync when returning to Library". Fire the dirty-gate
-        // sync now, AFTER show(), so the status flows into the just-shown Library's Sync cell
-        // (Syncing… → Synced) — visible feedback the close path otherwise never gave. The paired
-        // closeLibrary() call stays: it covers mutations made INSIDE the Library (notebook/folder
-        // delete/rename/move) that need pushing when you leave back to the editor.
-        syncIfDirty()
+        // The parent owns the shared shelf and reader viewport. Never spawn a second shelf.
+        store.loadSettings {if(it.syncOnClose)store.wakeExistingSharedSync()}
+        textBoxEditOverlay.commitIfShowing()
+        backend.setInputSuspended(true)
+        finish()
+
     }
 
     private fun applyAndSaveWriterPenWidth() {
@@ -2349,11 +2165,9 @@ open class WriterHostActivity : Activity() {
         // Per Android docs, register the connectivity callback in onStart and unregister in onStop.
         // Triggers an immediate CalDAV drain the moment the device sees a default network — what
         // makes the "user came back into WiFi range" recovery feel instant.
-        if (::caldavNetworkMonitor.isInitialized && attachment == null) caldavNetworkMonitor.start(onAvailable = { caldavDrainer.drainNow() })
     }
 
     override fun onStop() {
-        if (::caldavNetworkMonitor.isInitialized) caldavNetworkMonitor.stop()
         super.onStop()
     }
 
@@ -2425,7 +2239,7 @@ open class WriterHostActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (attachment != null && ::store.isInitialized && store.isClosingForReplacement) {
+        if (::store.isInitialized && store.isClosingForReplacement) {
             // A retained/back-stack writer belongs to the old library, never the replacement.
             restoreRestartPending = true
             finish()
@@ -2436,7 +2250,7 @@ open class WriterHostActivity : Activity() {
         if (!::store.isInitialized) return
         if (::store.isInitialized) store.resumeReaderWork()
         // Shared Settings is a separate Activity: re-apply what it can change when the writer returns.
-        if(attachment!=null)store.loadSettings {
+        store.loadSettings {
             fileLogger.enabled=it.debugLogging
             backend.setVendorNativePreviewEnabled(it.viwoodsNativePreview)
             backend.setFullRefreshInterval(it.fullRefreshEvery)

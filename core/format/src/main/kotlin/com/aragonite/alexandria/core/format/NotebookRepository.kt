@@ -243,7 +243,6 @@ class NotebookRepository private constructor(
 
     companion object {
         private const val TAG = "NotebookRepository"
-        private const val DEFAULT_FILENAME = "default.forestnote"
         private const val DEFAULT_NOTEBOOK_NAME = "Notebook 1"
 
         /**
@@ -269,21 +268,6 @@ class NotebookRepository private constructor(
 
         /** Shortest allowed search query — single-char queries match too much to be useful on e-ink. */
         const val SEARCH_MIN_QUERY_LEN = 2
-
-        /**
-         * Open or create the library database, bootstrapping ≥1 notebook/≥1 page
-         * and restoring the active context from `app_state`.
-         * Open/migration failures preserve the original database for retry/recovery.
-         */
-        fun open(context: Context, now: () -> Long = { System.currentTimeMillis() }): NotebookRepository {
-            // Resolve where the datastore lives: `/sdcard/AragoniteAlexandria` (migrating the private DB out
-            // once if needed) when external storage is usable, else the app-private dir as a safe
-            // fallback. See StorageLocation / StorageLocationLogic. `dbContext` redirects every
-            // framework DB-file lookup, so the driver and recovery diagnostics all target
-            // the resolved location transparently.
-            val dbContext = StorageLocation.resolve(context, DEFAULT_FILENAME)
-            return openAndroidDatabase(dbContext, DEFAULT_FILENAME, now, false)
-        }
 
         /**
          * Production shared library ([LibraryPackages.isProduction] only; never the qualification
