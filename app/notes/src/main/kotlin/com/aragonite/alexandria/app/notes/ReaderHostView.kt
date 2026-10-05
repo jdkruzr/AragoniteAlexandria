@@ -58,21 +58,25 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     private var readerPromptShowing=false
     private val worker=scope.launch {
         for(message in messages) {
-            var id=""
+            var id="";var action="?"
             val response=try {
-                val request=JSONObject(message.data);id=request.getString("id")
+                val request=JSONObject(message.data);id=request.getString("id");action=request.optString("action","?")
                 require(id.matches(Regex("[0-9]{1,12}")))
                 JSONObject().put("id",id).put("result",handle(request))
             } catch(e:CancellationException) {throw e}
-            catch(e:Exception) {JSONObject().put("id",id).put("error",when(e) {
-                is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException -> e.message
-                is com.aragonite.alexandria.core.reader.ReaderTranscriptionChangedException -> context.getString(R.string.reader_transcription_changed)
-                else -> context.getString(R.string.reader_action_failed)
-            }).put("code",when(e) {
-                is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException -> "anchor_changed"
-                is com.aragonite.alexandria.core.reader.ReaderTranscriptionChangedException -> "transcription_changed"
-                else -> JSONObject.NULL
-            })}
+            catch(e:Exception) {
+                // The page only sees a generic message; keep the cause where a developer can find it.
+                android.util.Log.w("ReaderHost","bridge action $action failed",e)
+                JSONObject().put("id",id).put("error",when(e) {
+                    is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException -> e.message
+                    is com.aragonite.alexandria.core.reader.ReaderTranscriptionChangedException -> context.getString(R.string.reader_transcription_changed)
+                    else -> context.getString(R.string.reader_action_failed)
+                }).put("code",when(e) {
+                    is com.aragonite.alexandria.core.reader.ReaderAnchorChangedException -> "anchor_changed"
+                    is com.aragonite.alexandria.core.reader.ReaderTranscriptionChangedException -> "transcription_changed"
+                    else -> JSONObject.NULL
+                })
+            }
             withContext(Dispatchers.Main) {if(!disposed) runCatching {message.reply.postMessage(response.toString())}}
         }
     }

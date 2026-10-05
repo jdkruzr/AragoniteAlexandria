@@ -73,6 +73,11 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
     var eraseThread = ""
         private set
     private val matchedPreview get() = (backend as? ReaderPreviewBackend)?.matched == true
+    /** One line of gesture/work flags for logs when a host can't finish an edit. */
+    fun debugState() = "inStroke=$inStroke builder=${builder != null} replayBusy=$replayBusy eraseBusy=$eraseBusy " +
+        "queuedErase=${queuedErase.size} eraseSession=$eraseSession eraseGesture=$eraseGesture hardwareErase=$hardwareEraseGesture " +
+        "eraseInputSession=$eraseInputSession session=$session canvasReady=$canvasReady failedReplay=${failedReplay != null} " +
+        "previewClosed=$previewClosed geometryCurrent=${configuredGeometry == geometry()}"
     private val previewExecutor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "ReaderLab/Preview") }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var previewEpoch = 0
@@ -383,7 +388,16 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
         // button must not also erase what it is drawing.
         val buttonErases = event.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY) &&
             backend.stylusButtonMode() != StylusButtonMode.FIRMWARE_INKS
-        val erasing = tool == Tool.StrokeEraser || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER || buttonErases
+        val erasingNow = tool == Tool.StrokeEraser || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER || buttonErases
+        // Decide once per contact, as DrawView does: releasing (or pressing) the stylus button mid-contact
+        // must not move the rest of the gesture to the other path. Otherwise an erase's UP is swallowed by
+        // the firmware-pen early return below, the erase session never settles, and inStroke stays true:
+        // every later DOWN is refused and the edit can't be finished ("Lift the pen first").
+        val erasing = when {
+            eraseGesture -> true
+            builder != null -> false
+            else -> erasingNow
+        }
         if(erasing && !eraseEnabled) return true
         // Direct Viwoods now feeds hardware erasing too; don't ingest duplicate MotionEvents.
         if (backend.ownsInput() && tool == Tool.Pen && (!erasing ||

@@ -79,8 +79,9 @@ internal class ReaderDocumentInkView(context:Context,val edit:ReaderDocumentEdit
     fun viewportChanged() {geometryChanged=true;backend.setInputSuspended(true);ink.cancel();visibility=INVISIBLE}
     override fun onWindowFocusChanged(focus:Boolean) {super.onWindowFocusChanged(focus);if(!focus) ink.cancel();syncInput()}
     fun end(cancel:Boolean):Boolean {
-        if(ink.inStroke || ink.workPending) return false
-        return queue.end(cancel)
+        val ended=!ink.inStroke && !ink.workPending && queue.end(cancel)
+        if(!ended) android.util.Log.w("ReaderHost","edit end refused: ${ink.debugState()} queue=${queue.state.value}")
+        return ended
     }
     fun release() {pause();scope.cancel();ink.releasePreview();gesture?.let(queue::abandonGesture);gesture=null;backend.detachInput();backend.setInputSuspended(true);input?.let(::removeView)}
 }

@@ -70,6 +70,38 @@ class ReaderInkSurfaceTest {
         }
     }
 
+    @Test fun buttonReleasedMidEraseStillEndsTheEraseGesture() {
+        // iReader with the pen button set to erase: the firmware owns Pen input, and a button-held contact
+        // erases through MotionEvents. Letting go of the button before lifting the pen must still end it.
+        val backend=object:InkBackend by BatchBackend() {
+            override fun stylusButtonMode()=StylusButtonMode.HOST_ERASES
+        }
+        lateinit var surface:ReaderInkSurface
+        fun event(action:Int,x:Float,button:Boolean):android.view.MotionEvent {
+            val properties=android.view.MotionEvent.PointerProperties().apply {id=0;toolType=android.view.MotionEvent.TOOL_TYPE_STYLUS}
+            val coords=android.view.MotionEvent.PointerCoords().apply {this.x=x;y=100f;pressure=.5f}
+            return android.view.MotionEvent.obtain(1,2,action,1,arrayOf(properties),arrayOf(coords),0,
+                if(button) android.view.MotionEvent.BUTTON_STYLUS_PRIMARY else 0,1f,1f,-1,0,android.view.InputDevice.SOURCE_STYLUS,0)
+        }
+        instrumentation.runOnMainSync {
+            surface=view(backend)
+            feed(surface,points(10))
+            surface.onTouchEvent(event(android.view.MotionEvent.ACTION_DOWN,100f,button=true))
+            assertTrue("Button-held contact starts an erase",surface.inStroke)
+            surface.onTouchEvent(event(android.view.MotionEvent.ACTION_MOVE,140f,button=false))
+            surface.onTouchEvent(event(android.view.MotionEvent.ACTION_UP,180f,button=false))
+        }
+        awaitInkWork(surface)
+        instrumentation.runOnMainSync {
+            try {
+                assertFalse("The erase settled although the button was released first",surface.inStroke)
+                val before=surface.strokes.size
+                feed(surface,points(10,shift=31))
+                assertEquals("A later pen stroke is admitted",before+1,surface.strokes.size)
+            } finally {surface.releasePreview()}
+        }
+    }
+
     @Test fun rejectedReservationNeverStartsOrCommitsAPartialGesture() = instrumentation.runOnMainSync {
         val backend=BatchBackend();val surface=view(backend)
         try {
