@@ -160,9 +160,13 @@ class NotebookRepository private constructor(
     fun <T> installStorageExtension(registry: Registry, policies: List<IncomingRowPolicy>,
         reservedIdentity: ReservedIdentity? = null,
         allowEnabledShared: Boolean = false,
+        /** Production activation: a sync switch left on but never joined (no site) is retired in the
+         * install transaction instead of blocking it. A legacy site still refuses. */
+        retireUnjoinedLegacySync: Boolean = false,
         install: (SqliteHandle, SqliteStorageAdapter, String, String) -> T): T {
         check(!closed && !extensionInstalled) { "Storage extension already installed or library closed" }
-        check(settings().syncEnabled != true && (syncSiteId() == null ||
+        val unjoinedSwitch = settings().syncEnabled == true && syncSiteId() == null
+        check((settings().syncEnabled != true || (retireUnjoinedLegacySync && unjoinedSwitch)) && (syncSiteId() == null ||
             (allowEnabledShared && hasSharedLibraryIdentity()))) { "Mixed-library sync activation is not qualified yet" }
         val owner = Thread.currentThread()
         val handle = object : SqliteHandle {
@@ -173,6 +177,7 @@ class NotebookRepository private constructor(
         }
         var candidate: SqliteStorageAdapter? = null
         val result = db.transactionWithResult {
+            if (retireUnjoinedLegacySync && unjoinedSwitch) updateSettings { it.copy(syncEnabled = false) }
             handle.execute("CREATE TABLE IF NOT EXISTS forestnote_library_identity(id INTEGER PRIMARY KEY CHECK(id=0),library_id TEXT NOT NULL)")
             handle.execute("INSERT OR IGNORE INTO forestnote_library_identity VALUES(0,?)",listOf(reservedIdentity?.libraryId ?: Ulid.generate(clock())))
             val libraryId=handle.query("SELECT library_id FROM forestnote_library_identity WHERE id=0") {it.getString("library_id")!!}.single()
@@ -280,6 +285,25 @@ class NotebookRepository private constructor(
             return openAndroidDatabase(dbContext, DEFAULT_FILENAME, now, false)
         }
 
+        /**
+         * Production shared library ([LibraryPackages.isProduction] only; never the qualification
+         * APK). The caller chose [filename] with [ProductionLibraryResolver] from read-only probes;
+         * this re-probes the resolved file and refuses a legacy-synced one, which must stay untouched.
+         */
+        fun openProductionShared(context: Context, filename: String): NotebookRepository {
+            val app = context.applicationContext
+            check(LibraryPackages.isProduction(app.packageName)) { "Production package required" }
+            require(filename == ProductionLibraryResolver.DEFAULT || filename == ProductionLibraryResolver.ALTERNATE) {
+                "Unknown production library file"
+            }
+            val dbContext = StorageLocation.resolve(app, filename)
+            val kind = LibraryFileProbe.probe(dbContext.getDatabasePath(filename)).kind
+            check(kind != LibraryFileKind.LEGACY_SYNCED && kind != LibraryFileKind.UNREADABLE) {
+                "Library file is $kind; preserved untouched"
+            }
+            return openAndroidDatabase(dbContext, filename, System::currentTimeMillis, true)
+        }
+
         /** Only the separate debuggable qualification APK may use this private-file
          * entry point. It deliberately bypasses external-storage discovery/migration.
          * Uses exactly the production helper, migration callback and SQLite binding.
@@ -297,11 +321,10 @@ class NotebookRepository private constructor(
         }
 
         /** Only NEW recovery stages; archives and published working files never use
-         * this bootstrap entry point. Production routing remains gated off. */
+         * this bootstrap entry point. Production and qualification packages, each in its own sandbox. */
         fun openRecoveryStageForQualification(context: Context, file: File, bootstrap: Boolean = true): NotebookRepository {
             val app=context.applicationContext
-            check(app.packageName=="com.aragonite.alexandria.qualification" &&
-                app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+            check(recoveryPackageAllowed(app))
             val root=File(app.filesDir,"reader-recovery").canonicalFile
             check(file.canonicalFile==file.absoluteFile && file.parentFile.parentFile==root &&
                 file.name.matches(Regex("working-[0-9a-f-]{36}\\.stage")) && !file.exists()) {
@@ -315,14 +338,19 @@ class NotebookRepository private constructor(
          * ownership on this writer thread. Never accepts archives or new files. */
         fun openSelectedRecoveryForQualification(context: Context, file: File, bootstrap: Boolean = true): NotebookRepository {
             val app=context.applicationContext
-            check(app.packageName=="com.aragonite.alexandria.qualification" &&
-                app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+            check(recoveryPackageAllowed(app))
             val root=File(app.filesDir,"reader-recovery").canonicalFile
             check(file.canonicalFile==file.absoluteFile && file.parentFile.parentFile==root &&
                 file.name=="working.forestnote" && file.isFile)
             return openAndroidDatabase(ExternalStorageContext(app,file.parentFile),file.name,System::currentTimeMillis,true,
                 bootstrap=bootstrap)
         }
+
+        /** Recovery files live under this package's private `filesDir`, so Android's per-package
+         * sandbox isolates them; the qualification APK must still be debuggable. */
+        private fun recoveryPackageAllowed(app: Context) = LibraryPackages.isProduction(app.packageName) ||
+            (app.packageName == LibraryPackages.QUALIFICATION &&
+                app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
 
         private fun openAndroidDatabase(dbContext: Context, filename: String, now: () -> Long,
             allowStorageExtension: Boolean, qualifyWriterUpgrade:Boolean = false,
