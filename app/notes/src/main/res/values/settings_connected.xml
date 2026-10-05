@@ -18,6 +18,7 @@
     <string name="settings_reader_word_spacing">Word Spacing (0–12)</string>
     <string name="settings_reader_paragraph_spacing">Paragraph Spacing (0–3)</string>
     <string name="settings_reader_annotation_lines">Initial Writing Space In Lines (1–20)</string>
+    <string name="settings_full_refresh_every">Full Screen Refresh Every N Pages (0–20, 0 = Never)</string>
     <string name="settings_reader_font">Font Family</string>
     <string name="settings_font_serif">Serif</string>
     <string name="settings_font_sans">Sans Serif</string>

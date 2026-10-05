@@ -32,7 +32,7 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     val web=WebView(context)
     // TouchHelper is bound to a SurfaceView identity. Reuse that same capture surface when
     // moving between annotation slices; only its parent/rectangle and StrokeSink change.
-    private val inkInput=if(inkBackend?.requiresInputSurface()==true) android.view.SurfaceView(context) else null
+    private val inkInput=if(inkBackend?.requiresInputSurface()==true) inkBackend.createInputSurface(context) else null
     @Volatile internal var documentInk:ReaderDocumentInkView?=null
         private set
     @Volatile private var editingToken:String?=null

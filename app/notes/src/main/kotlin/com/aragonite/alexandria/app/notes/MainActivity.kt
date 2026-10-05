@@ -410,7 +410,7 @@ open class MainActivity : Activity() {
             // preview still writes directly to the panel during contact, but its SurfaceView never
             // becomes the retained renderer (important on Kaleido, where that path tints grays).
             drawView.setBackgroundColor(Color.WHITE)
-            val onyxSurface = SurfaceView(this)
+            val onyxSurface = backend.createInputSurface(this)
             canvasContainer.addView(
                 onyxSurface,
                 0, // behind DrawView
@@ -491,6 +491,7 @@ open class MainActivity : Activity() {
         store.loadSettings { settings ->
             if (libraryOpenFailed) return@loadSettings
             backend.setVendorNativePreviewEnabled(settings.viwoodsNativePreview)
+            backend.setFullRefreshInterval(settings.fullRefreshEvery)
             backend.setInputSuspended(anyEditorObscuringOverlayShowing())
             // A10: seed per-variant pen widths from settings, then prime the canvas with the
             // active variant's width. (toolBar is assigned below in onCreate; this async

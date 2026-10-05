@@ -102,7 +102,7 @@ class ReaderLabActivity : AppCompatActivity() {
         backend = ReaderPreviewBackend(BackendDetector.detect(this).backend)
         inkHost = FrameLayout(this).apply { visibility = View.GONE }
         if (backend.requiresInputSurface()) {
-            surface = SurfaceView(this)
+            surface = backend.createInputSurface(this)
             inkHost.addView(surface, FrameLayout.LayoutParams(-1, -1))
         }
         ink = ReaderInkSurface(this, backend)

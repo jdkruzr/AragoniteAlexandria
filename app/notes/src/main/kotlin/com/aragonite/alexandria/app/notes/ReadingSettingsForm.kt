@@ -32,6 +32,9 @@ internal class ReadingSettingsForm(context:Context,private val store:NotebookSto
                 listOf(context.getString(R.string.settings_font_serif),context.getString(R.string.settings_font_sans),context.getString(R.string.settings_font_mono)))
             setSelection(families.indexOf(original["fontFamily"]?.jsonPrimitive?.contentOrNull).coerceAtLeast(0))
         }.also {typography.addView(it)}
+        // Only panels whose firmware distinguishes partial and full refreshes (iReader) honor it.
+        val fullRefresh=if(com.aragonite.alexandria.core.ink.IReaderInkBackend().isAvailable())
+            input(R.string.settings_full_refresh_every,"fullRefreshEvery",settings.fullRefreshEvery.toString(),numeric=true,parent=typography) else null
         val annotations=group(R.string.settings_plan_annotations_title,"annotationDefaults")
         label(R.string.settings_reader_pen,annotations)
         val pens=PenVariant.entries
@@ -42,13 +45,16 @@ internal class ReadingSettingsForm(context:Context,private val store:NotebookSto
         action(R.string.settings_apply_reading,"readingApply") {
             val raw=inputs.mapValues {it.value.text.toString()};val family=families[font.selectedItemPosition]
             val variant=pens[pen.selectedItemPosition];val thickness=width.text.toString();val dark=darker.isChecked
+            val fullEvery=fullRefresh?.text?.toString()
             work({
                 val values=ReadingDefaults.validate(raw);val thicknessValue=thickness.toInt();require(thicknessValue in 7..250)
+                val fullEveryValue=fullEvery?.toInt()?.also {require(it in 0..20)}
                 val json=JsonObject(original.toMutableMap().apply {
                     put("version",JsonPrimitive(1));values.forEach {(k,v)->put(k,JsonPrimitive(v))};put("fontFamily",JsonPrimitive(family));put("darkHighlights",JsonPrimitive(dark))
                 })
                 books.applyPreferences(null,VersionedJson(json.toString()))
-                store.changeSettings {it.copy(writerPenVariant=variant.name,penWidthValues=it.penWidthValues+(variant.name to thicknessValue))}
+                store.changeSettings {it.copy(writerPenVariant=variant.name,penWidthValues=it.penWidthValues+(variant.name to thicknessValue),
+                    fullRefreshEvery=fullEveryValue ?: it.fullRefreshEvery)}
                 books.editorTools=books.editorTools.copy(pen=variant.name,width=thicknessValue,erasing=false);books.editorWidths[variant.name]=thicknessValue
             })
         }

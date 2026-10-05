@@ -21,6 +21,7 @@ import android.view.View
 import com.aragonite.alexandria.core.format.PageTemplate
 import com.aragonite.alexandria.core.ink.BrushAppearance
 import com.aragonite.alexandria.core.ink.DisplayMode
+import com.aragonite.alexandria.core.ink.StylusButtonMode
 import com.aragonite.alexandria.core.ink.CanonicalBrushRenderer
 import com.aragonite.alexandria.core.ink.InkBackend
 import com.aragonite.alexandria.core.ink.InkPhase
@@ -240,6 +241,9 @@ class DrawView @JvmOverloads constructor(
     private var lastFingerY = 0f
     private var fingerBoxGesture = false
     private var dismissSelectionContact = false
+
+    /** A firmware-owned pen contact that began with the side button held and is erasing instead. */
+    private var firmwareButtonErasing = false
     private var dismissInlineContact = false
     private var dismissBoxContact = false
     @Volatile private var lastPenContact = Long.MIN_VALUE
@@ -1021,7 +1025,20 @@ class DrawView @JvmOverloads constructor(
         // duplicate copy of that stylus motion, so swallow it — otherwise the pen draws/persists
         // twice. Non-pen tools fall through: for them the backend releases raw drawing, so these
         // handlers are the real (and only) input path. No-op gate on Viwoods/Generic.
-        if (backend?.ownsInput() == true && activeTool is Tool.Pen) return true
+        if (backend?.ownsInput() == true && activeTool is Tool.Pen) {
+            // iReader: with the system pen button set to Eraser, the firmware withholds ink for a
+            // button-held contact, so this MotionEvent is the only path and it means erase.
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                firmwareButtonErasing = event.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY) &&
+                    backend?.stylusButtonMode() == StylusButtonMode.HOST_ERASES
+            }
+            if (!firmwareButtonErasing) return true
+            val handled = handleEraser(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                firmwareButtonErasing = false
+            }
+            return handled
+        }
         return when (activeTool) {
             is Tool.Pen -> handleDraw(event)
             is Tool.StrokeEraser, is Tool.PixelEraser -> handleErase(event)
@@ -1844,9 +1861,9 @@ class DrawView @JvmOverloads constructor(
                         // from being tinted by SurfaceView-specific refreshes.
                         commitFirmwareStroke(canonicalDirty)
                     }
-                    // The retained bitmap is already canonical; publish only the touched area.
-                    // Sole-display backends skip the bitmap in onDraw, so this stays harmless there.
-                    invalidate(canonicalDirty)
+                    // The retained bitmap is already canonical; publish only the touched area. The
+                    // backend may defer this while the firmware is still writing (iReader).
+                    backend?.publishCommittedInk(this@DrawView, canonicalDirty) ?: invalidate(canonicalDirty)
                 }
             }
         }
