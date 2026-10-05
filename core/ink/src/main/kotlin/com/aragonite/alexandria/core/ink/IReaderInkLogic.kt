@@ -33,6 +33,9 @@ internal object IReaderInkLogic {
      */
     const val FULL_GC16 = 34
 
+    /** `EinkMode.EINK_EPDC_IGNORE_REFRESH`: post the frame to the buffer, skip the panel update. */
+    const val IGNORE_REFRESH = 0x400000
+
     /** Partial GC16: only changed pixels update, so no whole-screen inversion. */
     const val PARTIAL_GC16 = 2
 

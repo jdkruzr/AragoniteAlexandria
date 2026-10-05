@@ -2,6 +2,9 @@ package com.aragonite.alexandria.core.ink
 
 import android.content.Context
 import android.eink.EPDCDevice
+import android.eink.api.ViewAPI
+import android.graphics.Rect
+import android.view.View
 import android.eink.view.FBHandSurface
 import android.eink.view.HWSurfaceView
 import android.eink.view.IAhwTouchListenerV2
@@ -91,6 +94,14 @@ internal class VendorAhwPort : IReaderAhwPort {
         } catch (t: Throwable) {
             Log.w(TAG, "setPen failed", t)
         }
+    }
+
+    override fun invalidateQuietly(view: View, dirty: Rect): Boolean = try {
+        ViewAPI.invalidate(view, dirty, ViewAPI.getUpdateMode(view) or IReaderInkLogic.IGNORE_REFRESH)
+        true
+    } catch (t: Throwable) {
+        Log.w(TAG, "quiet invalidate failed", t)
+        false
     }
 
     override fun refresh(mode: Int) {

@@ -62,10 +62,24 @@ Launch: `adb shell am start -n com.aragonite.alexandria.qualification/com.aragon
    set, the firmware draws **no ink and reports no points** while the button is held, so the host
    erases from MotionEvents (`StylusButtonMode.HOST_ERASES`). With any other setting the firmware
    inks normally, and hosts must not also erase (`FIRMWARE_INKS`).
-3. **Live ink stalls during host commit repaints.** Publishing each stroke at pen-up started a
-   16-gray panel update that overlapping live ink had to wait for: fast writing stalled, then
-   caught up. `publishCommittedInk` now coalesces commit repaints until the pen has rested
-   1000 ms. The stock notebook uses about 1.2 s. User-confirmed better.
+3. **Committing strokes: how the publish evolved (most recent last).** Every visible app repaint
+   near a pen-down aborts that stroke's start (see 5), but the ROM also refreshes our window from
+   its buffer about 300 ms after handwriting stops. Strokes missing from that buffer vanish until
+   we publish.
+   - Immediate `invalidate` at pen-up: stalls whenever the next stroke started during it.
+   - Deferred and coalesced 1 s after the last stroke: better, but a resumed pen sometimes landed
+     on the publish (publish at t, pen-down at t+18–30 ms, aborted).
+   - Hover-gated: 1.5 s after hover exit, 8 s cap. **Reverted**: it stretched the vanish window
+     to seconds, and the writer lost all but the first stroke until the publish.
+   - **Current** (2026-10-05): `publishCommittedInk` puts strokes into the window buffer at pen-up
+     *without* a panel update (`ViewAPI.invalidate(view, dirty, mode | EINK_EPDC_IGNORE_REFRESH)`).
+     The ROM's own post-handwriting refresh then shows the canonical pixels. The timed visible
+     publish stays only as a fallback if the vendor call fails.
+     Result: nothing vanishes, and continuous writing is clean. Still open: the first stroke after
+     a pause of about 0.3–1 s is sometimes aborted. A full-window update runs about 300 ms after
+     each pause (`area_check_valid … 0 0 1264 1680`), and a pen-down during it aborts. It is
+     unclear whether that update is the composition of our quiet frame or the ROM's own refresh.
+     **The stock notebook does not show this hesitation** (user-verified 2026-10-05).
 4. **Hardware keys.** The right-edge hardware keys (`mtk-kpd`, which includes `KEY_HOME`) fire
    under a resting palm. Apps cannot intercept HOME. The user flips the device (180° works).
 5. **Any panel update in flight aborts the start of the next stroke.** The firmware reports it as
@@ -80,9 +94,6 @@ Launch: `adb shell am start -n com.aragonite.alexandria.qualification/com.aragon
      "Ink saved"). Routine status now settles 1.5 s after the last change
      (`forestReadEditStatus`); failures and warnings stay immediate.
    Measured after the fix: 8 strokes, 0 aborted (previously 2–5 per short phrase).
-   - **Commit repaints, refined.** Deferred commit repaints now also wait for stylus hover to end.
-     The hover range is short, so the flush runs 1.5 s after hover exit, falls back to 1 s idle
-     without hover, and has an 8 s cap while the pen hovers.
 6. **The log buffer is too small for diagnosis.** It is 256 KiB, and SurfaceFlinger logs
    `FBINPUTSERVICE notifyMotion` at error level for every pen point. Enlarge it with
    `adb logcat -G 16M` before chasing timing issues.
@@ -95,6 +106,43 @@ Launch: `adb shell am start -n com.aragonite.alexandria.qualification/com.aragon
    WebView stayed blank until a full reboot.
 8. **After a reboot, adb is absent.** The device enumerates as file-transfer only (`0e8d:2008`).
    Toggle Developer options → USB debugging off and on to get adb back.
+
+## Why the stock notebook doesn't hesitate (analysis, 2026-10-05)
+
+From `~/ocean-re/decompiled/apps/com.zhangyue.iReader.Eink` (`HWNoteView`, `render/action/e.java`,
+`render/utils/CanvasHelperKt`):
+
+1. **No new window frames while writing.** Committed strokes are drawn into the ink surface's
+   *already-posted* buffer (`SurfaceViewAPI.lockActiveCanvas` / `unlockActiveCanvas`, with no
+   `queueBuffer`), which SurfaceFlinger does not recompose. The panel refresh is requested from
+   the ink surface itself (`FBHandSurface.invalidate(2)`), through a queue disabled while the pen
+   moves and flushed 1200 ms after the last `onAhwAddTrack`. We draw into an ordinary host View,
+   which always posts a frame.
+2. **Topology.** A transparent `HWSurfaceView` sits *on top*, with
+   `setZOrderMediaOverlay(true)`, `setFormat(RGBA_8888)` and a clear first frame. A second
+   `HWSurfaceView` (`HWNoteViewBG`, AHW disabled) holds the background, and ordinary Views
+   (`HWNoteCoverView`) sit above for editors. Our probe's "topology B" went black; it lacked the
+   background surface and used TRANSLUCENT, so it isn't yet a fair test.
+3. **Redraws are bracketed** with `EPDCDevice.nativePostCommand("epdc-fb <name> lock")` /
+   `"epdc-fb <name> unlock"`. The semantics are unknown; plausibly "hold presentation during a
+   multi-step update". We never send it.
+4. **Not a factor:** `EPDCDevice.setDelayRefreshInterval` is used only by the audio and
+   float-window features, never the notebook writing path.
+
+## Next experiments (in order, measured with the abort counter, not by feel)
+
+Abort counter: count `FBHandGlobalClip: handleRefresh onPenAddPoint down` → `up` pairs under 5 ms.
+
+1. **Probe, controlled sources.** Extend `IReaderProbeActivity` with modes: no app frames at all;
+   quiet (IGNORE_REFRESH) frames per stroke; visible frames per stroke. Write with pauses. This
+   tells us whether the ~300 ms post-pause update is ours or the ROM's.
+2. **`epdc-fb` lock/unlock** around our commit invalidate. It's a cheap test in the real backend.
+3. **Stock topology.** Background surface plus a transparent ink `HWSurfaceView` on top, with
+   committed strokes drawn via `lockActiveCanvas` into the ink surface's posted buffer and
+   refreshed with `FBHandSurface.invalidate` after idle. This is an architecture change: the
+   committed page would move from the host View onto the vendor surfaces (writer and reader
+   slices). Weigh it against Boox's "host View owns committed pixels" rule; the Kaleido tint
+   concern doesn't apply to this mono panel.
 
 ## Code map
 

@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -104,33 +103,7 @@ class IReaderInkBackend internal constructor(
     }
 
     override fun attachHost(host: View) {
-        if (hostView !== host) hostView?.setOnHoverListener(null)
         hostView = host
-        // Nothing else in the app consumes hover; returning false keeps normal dispatch intact.
-        host.setOnHoverListener(hoverListener)
-    }
-
-    /**
-     * Stylus proximity gates deferred commit repaints. Between words the pen hovers; a repaint that
-     * lands as the pen touches down makes the firmware abort that stroke's start (2026-10-04, Ocean:
-     * publish at t, pen-down at t+30 ms, firmware down/up within 2 ms). So hold publishes while the
-     * pen is near and flush shortly after it leaves. A device with no hover keeps the idle timer.
-     */
-    private var penNear = false
-    private val hoverListener = View.OnHoverListener { _, event ->
-        val tool = event.getToolType(0)
-        if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) {
-            when (event.actionMasked) {
-                MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
-                    if (!penNear) { penNear = true; Log.d(TAG, "hover enter"); schedulePublish() }
-                }
-                // Also sent just before a touch-down; the firmware DOWN then reschedules. The hover
-                // range is short (~0.5 s after an ordinary lift the pen is out of it), so wait long
-                // enough to cover a pause between words before repainting.
-                MotionEvent.ACTION_HOVER_EXIT -> { penNear = false; Log.d(TAG, "hover exit"); schedulePublish(PUBLISH_AFTER_HOVER_MS) }
-            }
-        }
-        false
     }
 
     override fun setTransform(transform: PageTransform) {
@@ -314,14 +287,17 @@ class IReaderInkBackend internal constructor(
     override fun commitInkStroke(bitmap: Bitmap, viewLocation: IntArray, dirtyRect: Rect) {}
 
     /**
-     * Defer and coalesce commit repaints until the pen rests. A host repaint is a 16-gray panel update
-     * of a few hundred ms, and firmware live ink overlapping it waits for it, so publishing at every
-     * pen-up made fast writing stall then catch up (2026-10-04, Ocean). The stock notebook defers its
-     * own commits ~1.2 s past the last stroke for the same reason. Firmware ink stays on screen until
-     * the canonical pixels replace it.
+     * Publish committed ink into the window buffer WITHOUT a panel update. Any panel update in flight
+     * aborts the start of the next firmware stroke (seen as a hesitating letter), so neither
+     * immediate nor timed visible repaints work: every timed delay eventually lands on a resumed
+     * pen (2026-10-04/05, Ocean). Meanwhile the ROM refreshes the window from its buffer shortly
+     * after handwriting stops; with the strokes already in that buffer, that refresh is what swaps
+     * firmware ink for the canonical pixels. Without the strokes it erased the writing. A deferred
+     * visible publish remains only as the fallback when the vendor call is unavailable.
      */
     override fun publishCommittedInk(host: View, dirty: Rect) {
         if (dirty.isEmpty) return
+        if (port.invalidateQuietly(host, dirty)) return
         pendingPublish.getOrPut(host) { Rect() }.union(dirty)
         schedulePublish()
     }
@@ -329,7 +305,7 @@ class IReaderInkBackend internal constructor(
     private val pendingPublish = LinkedHashMap<View, Rect>()
     private val publishRunnable = Runnable { flushPublish(force = false) }
 
-    private fun schedulePublish(delayMs: Long = if (penNear) PUBLISH_HOVER_FALLBACK_MS else PUBLISH_IDLE_MS) {
+    private fun schedulePublish(delayMs: Long = PUBLISH_IDLE_MS) {
         if (pendingPublish.isEmpty()) return
         mainHandler.removeCallbacks(publishRunnable)
         mainHandler.postDelayed(publishRunnable, delayMs)
@@ -343,7 +319,7 @@ class IReaderInkBackend internal constructor(
         mainHandler.removeCallbacks(publishRunnable)
         val pending = ArrayList(pendingPublish.entries)
         pendingPublish.clear()
-        if (pending.isNotEmpty()) Log.d(TAG, "publish penNear=$penNear ${pending.joinToString { "${it.key.javaClass.simpleName}${it.value}" }}")
+        if (pending.isNotEmpty()) Log.d(TAG, "publish ${pending.joinToString { "${it.key.javaClass.simpleName}${it.value}" }}")
         pending.forEach { (host, rect) -> host.invalidate(rect) }
     }
 
@@ -421,14 +397,13 @@ class IReaderInkBackend internal constructor(
         /** Window that merges the reader's back-to-back refresh requests. */
         const val UI_REFRESH_COALESCE_MS = 250L
 
-        /** Pen rest before deferred commit repaints publish when hover is unavailable (stock: ~1.2 s). */
+        /**
+         * Pen rest before deferred commit repaints publish (stock: ~1.2 s). Keep it short: the ROM
+         * refreshes the window from its buffer ~300 ms after handwriting stops, which hides firmware
+         * ink until our canonical pixels are in that buffer. Gating on hover (2026-10-04) stretched
+         * that gap to seconds and visibly "lost" writing.
+         */
         const val PUBLISH_IDLE_MS = 1000L
-
-        /** After the pen leaves proximity (300 ms collided with resuming the next word). */
-        const val PUBLISH_AFTER_HOVER_MS = 1500L
-
-        /** Safety net while the pen just hovers without writing. */
-        const val PUBLISH_HOVER_FALLBACK_MS = 8000L
 
         /** Give the invalidated host View a frame before the requested full GC. */
         const val HOST_REPAINT_SETTLE_MS = 32L

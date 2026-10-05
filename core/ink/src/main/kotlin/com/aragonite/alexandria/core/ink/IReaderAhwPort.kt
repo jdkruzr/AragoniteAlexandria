@@ -1,6 +1,8 @@
 package com.aragonite.alexandria.core.ink
 
 import android.content.Context
+import android.graphics.Rect
+import android.view.View
 import android.view.SurfaceView
 
 /**
@@ -28,6 +30,12 @@ internal interface IReaderAhwPort {
     fun setLive(live: Boolean)
 
     fun setPen(type: Int, widthPx: Float, color: Int)
+
+    /**
+     * Invalidate [dirty] in [view] so its pixels reach the window buffer WITHOUT a panel update
+     * (`EINK_EPDC_IGNORE_REFRESH`). False when the vendor call is unavailable.
+     */
+    fun invalidateQuietly(view: View, dirty: Rect): Boolean
 
     /** Display-wide non-blocking refresh with an `EinkMode` value (`EPDCDevice.forceRefresh`). */
     fun refresh(mode: Int)
