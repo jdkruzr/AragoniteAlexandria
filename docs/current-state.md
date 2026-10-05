@@ -50,15 +50,10 @@ Settings overlay and `.forestnote-backup` restore are deleted.
 State at the end of the production-activation session. Check `git status` and `git log` first; this
 lists what isn't obvious from them.
 
-- **Unpushed on `main`** (the user approves pushes): `7bec15a` (an enrollment that the server
-  definitely refused no longer fixes the library to a mistyped server or username), `3706686`
-  (writer's unattached branches removed), `51e84cd`/`fda053c`/`85f2f69` (Ocean qualification test
-  fixes and notes).
-- **Branch `ireader-sdk`, not merged:** core:ink uses the new sibling SDK
-  `../ireader_ink_sdk_unofficial` (local git repo, tag `v0.1.0`, **no remote yet**) instead of
-  `:core:ink-ireader-stubs`, and CI gains a checkout step. Verified on the Ocean. To land: the user
-  creates `jdkruzr/ireader_ink_sdk_unofficial` on GitHub (or approves creating it), then push the SDK
-  and its tag, then merge the branch.
+- **Pushed 2026-10-05:** `main` through `6ff4397`, then the `ireader-sdk` merge. core:ink now uses
+  the sibling SDK `../ireader_ink_sdk_unofficial` (public at `jdkruzr/ireader_ink_sdk_unofficial`, tag
+  `v0.1.0`, included build like the Viwoods SDK) instead of the in-repo `:core:ink-ireader-stubs`, and
+  CI checks it out. Verified on the Ocean before the merge.
 - **UltraBridge** (`/home/jtd/ultrabridge-alexandria`, branch `alexandria-naming-and-books`, local):
   - Alexandria naming in the UI;
   - read-only Books and annotation pages plus a book download;
@@ -67,15 +62,13 @@ lists what isn't obvious from them.
   Not pushed or deployed. The production server cutover is the user's step: final legacy sync, back
   up the server, set `shared_library: true`, then install Alexandria on each device and connect.
 - **Next, in order:**
-  1. Push the commits above.
-  2. Land `ireader-sdk`.
-  3. Remaining C2b follow-ups in [remaining steps](remaining-steps.md):
+  1. Remaining C2b follow-ups in [remaining steps](remaining-steps.md):
      - dead in-writer Library overlay code;
      - production wording on `LibrarySetupView`;
      - sync status timestamp kept only per session;
      - sticky-note ink on the Ocean untested.
-  4. The open Ocean qualification test (`WriterHost…sharedFolderAndPropertiesDialogs…`).
-  5. Then C4 (final device pass) and the UltraBridge cutover runbook.
+  2. The open Ocean qualification test (`WriterHost…sharedFolderAndPropertiesDialogs…`).
+  3. Then C4 (final device pass) and the UltraBridge cutover runbook.
 - **Device/testing tools:**
   - `productionLab` for production rehearsals;
   - a disposable shared-mode `assetlab` plus a trycloudflare tunnel for sync tests (start it with
