@@ -1,5 +1,6 @@
 package com.aragonite.alexandria.app.notes
 
+import kotlinx.coroutines.flow.combine
 import android.app.AlertDialog
 import android.content.Context
 import android.view.Gravity
@@ -20,6 +21,14 @@ internal object SharedSyncDialog {
             else -> R.string.shared_sync_blocked
         }
         ForegroundSyncStatus.Closed -> R.string.shared_sync_closed
+    }
+
+    /** Status line, plus when the library was last up to date (local time) while waiting. */
+    fun text(context:Context,status:ForegroundSyncStatus,upToDateAt:Long?):String {
+        val base=context.getString(message(status))
+        if(upToDateAt==null || status !is ForegroundSyncStatus.Waiting) return base
+        val time=android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(upToDateAt))
+        return context.getString(R.string.shared_sync_up_to_date,base,time)
     }
 
     fun show(context:Context,controls:SharedSyncControls,onRecovery:(()->Unit)?,onDismiss:()->Unit):AlertDialog {
@@ -58,9 +67,9 @@ internal object SharedSyncDialog {
         recovery?.setOnClickListener {dialog.dismiss();onRecovery?.invoke()}
         dialog.show();NotebookLibraryDialogs.style(dialog)
         scope.launch {
-            controls.status.collect {value ->
+            controls.status.combine(controls.upToDateAt) {value,at -> value to at}.collect {(value,at) ->
                 if(!dialog.isShowing) return@collect
-                status.setText(message(value))
+                status.text=text(context,value,at)
                 detail.setText(when(value) {
                     ForegroundSyncStatus.NotConfigured -> R.string.shared_sync_unconfigured_detail
                     ForegroundSyncStatus.Closed -> R.string.shared_sync_closed_detail

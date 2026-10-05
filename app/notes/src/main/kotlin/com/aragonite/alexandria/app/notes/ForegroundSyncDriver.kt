@@ -36,6 +36,9 @@ internal class ForegroundSyncDriver(
     private var admissionRetryDelay=1000L
     private val mutableStatus=MutableStateFlow<ForegroundSyncStatus>(ForegroundSyncStatus.Paused)
     val status=mutableStatus.asStateFlow()
+    private val mutableUpToDate=MutableStateFlow<Long?>(null)
+    /** Wall time this session last finished exchanging with nothing left pending (null: not yet). */
+    val upToDateAt=mutableUpToDate.asStateFlow()
     @Synchronized fun acceptsAssetRetry() = !closed && control.value.enabled && control.value.foreground
     private val worker=scope.launch {
         control.collectLatest { state ->
@@ -102,7 +105,11 @@ internal class ForegroundSyncDriver(
                 is MixedSyncOutcome.Scheduled -> outcome.step
             }
             when(result) {
-                is LibraryStep.Idle -> {admissionRetryAt=0;admissionRetryDelay=1000;metadataOpportunity=true;waitUntil(result.wakeAt)}
+                is LibraryStep.Idle -> {
+                    admissionRetryAt=0;admissionRetryDelay=1000;metadataOpportunity=true
+                    mutableUpToDate.value=now()
+                    waitUntil(result.wakeAt)
+                }
                 is LibraryStep.Paused -> {
                     val deadline=result.retryAt ?: blocked(result.reason)
                     metadataOpportunity=true;waitUntil(deadline,false)

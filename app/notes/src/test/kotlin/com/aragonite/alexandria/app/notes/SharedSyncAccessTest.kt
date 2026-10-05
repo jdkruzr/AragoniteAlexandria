@@ -17,13 +17,15 @@ class SharedSyncAccessTest {
         val observer=launch {access.status.toList(seen)}
         runCurrent()
         var steps=0
-        val driver=ForegroundSyncDriver({steps++;MixedSyncOutcome.Scheduled(LibraryStep.Idle(null))},StandardTestDispatcher(testScheduler))
+        val driver=ForegroundSyncDriver({steps++;MixedSyncOutcome.Scheduled(LibraryStep.Idle(null))},StandardTestDispatcher(testScheduler),now={4242L})
         access.attach(driver);runCurrent()
+        assertNull(access.upToDateAt.first()) // Nothing exchanged yet this session.
         assertEquals(ForegroundSyncStatus.Paused,seen.last());assertFalse(access.retry());assertEquals(0,steps)
         driver.foreground(true);runCurrent()
         assertEquals(ForegroundSyncStatus.Offline,seen.last());assertFalse(access.retry())
         driver.online(true);runCurrent()
         assertEquals(ForegroundSyncStatus.Waiting(null),seen.last());assertEquals(1,steps)
+        assertEquals(4242L,access.upToDateAt.first()) // Idle after a step: up to date as of now.
         assertTrue(access.retry());runCurrent();assertEquals(2,steps)
         observer.cancelAndJoin() // Closing UI is not worker shutdown.
         driver.changed();runCurrent();assertEquals(3,steps)

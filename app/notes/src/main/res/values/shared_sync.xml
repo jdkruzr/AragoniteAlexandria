@@ -10,6 +10,8 @@
     <string name="shared_sync_running">Sync in progress</string>
     <string name="shared_sync_waiting">Waiting for the next sync</string>
     <string name="shared_sync_idle">Waiting for changes</string>
+    <!-- %1$s: status line; %2$s: local time sync last finished with nothing pending. -->
+    <string name="shared_sync_up_to_date">%1$s · Up to date as of %2$s</string>
     <string name="shared_sync_blocked">Sync needs attention</string>
     <string name="shared_sync_binding">Private device binding required</string>
     <string name="shared_sync_admission">Server compatibility or authorization needs attention</string>

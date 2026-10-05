@@ -1,5 +1,6 @@
 package com.aragonite.alexandria.app.notes
 
+import kotlinx.coroutines.flow.combine
 import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
@@ -114,8 +115,8 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                 label(R.string.shared_sync_retry_detail,parent=group)
                 val retry=actionIn(group,R.string.shared_sync_retry,"sharedSyncRetry") {store.sharedSyncControls.retry()}.apply {isEnabled=false}
                 onRecovery?.let {actionIn(group,R.string.shared_sync_recovery,"sharedSyncRecovery",it)}
-                job=scope.launch {store.sharedSyncControls.status.collect {value ->
-                    message.setText(SharedSyncDialog.message(value))
+                job=scope.launch {store.sharedSyncControls.status.combine(store.sharedSyncControls.upToDateAt) {value,at -> value to at}.collect {(value,at) ->
+                    message.text=SharedSyncDialog.text(context,value,at)
                     retry.isEnabled=SharedSyncAccess.canRetry(value);retry.alpha=if(retry.isEnabled) 1f else .4f
                     detail.setText(when(value) {ForegroundSyncStatus.NotConfigured -> R.string.shared_sync_unconfigured_detail
                         ForegroundSyncStatus.Closed -> R.string.shared_sync_closed_detail;else -> R.string.shared_sync_active_detail})

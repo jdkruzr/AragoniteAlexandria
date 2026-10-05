@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.*
  */
 internal interface SharedSyncControls {
     val status: Flow<ForegroundSyncStatus>
+    /** Last time sync finished with nothing pending; null until it has this session. */
+    val upToDateAt: Flow<Long?> get() = flowOf(null)
     fun retry(): Boolean
 }
 
@@ -19,6 +21,8 @@ internal class SharedSyncAccess: SharedSyncControls {
         if(it.closed) flowOf(ForegroundSyncStatus.Closed)
         else it.driver?.status ?: flowOf(ForegroundSyncStatus.NotConfigured)
     }.distinctUntilChanged()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val upToDateAt:Flow<Long?> = binding.flatMapLatest {it.driver?.upToDateAt ?: flowOf(null)}.distinctUntilChanged()
 
     @Synchronized fun attach(driver:ForegroundSyncDriver) {
         check(!binding.value.closed)
