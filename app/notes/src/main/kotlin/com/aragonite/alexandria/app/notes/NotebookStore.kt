@@ -1382,7 +1382,6 @@ class NotebookStore(
     companion object {
         private const val TAG = "NotebookStore"
         private const val SHUTDOWN_TIMEOUT_SECONDS = 5L
-        private val applicationOwner = StorageOwnerQueue()
 
         /** Same ownership path for production and the isolated device harness. */
         internal fun createOwned(
@@ -1411,25 +1410,5 @@ class NotebookStore(
             }
         }
 
-        /**
-         * Production factory: real single-thread executor, main-thread Handler poster.
-         * [secureCredentials] threads through to the post-migration sync credential
-         * source (see [SyncController]); leaving it null preserves the pre-CalDAV
-         * Settings-only behaviour used by JVM tests.
-         */
-        fun create(
-            context: Context,
-            secureCredentials: SecureCredentialsStore? = null,
-        ): NotebookStore {
-            val appContext = context.applicationContext
-            val mainHandler = Handler(Looper.getMainLooper())
-            return createOwned(
-                owner = applicationOwner,
-                repoProvider = { NotebookRepository.open(appContext) },
-                executor = Executors.newSingleThreadExecutor(),
-                poster = { runnable -> mainHandler.post(runnable) },
-                secureCredentials = secureCredentials,
-            )
-        }
     }
 }

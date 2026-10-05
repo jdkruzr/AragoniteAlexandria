@@ -84,7 +84,13 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                 editor.work({store.syncSettings()}) {settings ->
                     editor.label(R.string.settings_debug_description)
                     val logs=editor.check(R.string.settings_plan_logs_title,"debugLogs",settings.debugLogging)
-                    editor.action(R.string.settings_save,"debugLogsSave") {val enabled=logs.isChecked;editor.work({store.changeSettings {it.copy(debugLogging=enabled)}})}
+                    // Viwoods only: direct SDK ink (the writer applies it when it resumes).
+                    val viwoods=if(com.aragonite.alexandria.core.ink.ViwoodsBackend().isAvailable())
+                        editor.check(R.string.settings_viwoods_preview,"viwoodsNativePreview",settings.viwoodsNativePreview) else null
+                    editor.action(R.string.settings_save,"debugLogsSave") {
+                        val enabled=logs.isChecked;val fast=viwoods?.isChecked
+                        editor.work({store.changeSettings {it.copy(debugLogging=enabled,viwoodsNativePreview=fast ?: it.viwoodsNativePreview)}})
+                    }
                 }
             }
             Section.DEFAULTS -> {

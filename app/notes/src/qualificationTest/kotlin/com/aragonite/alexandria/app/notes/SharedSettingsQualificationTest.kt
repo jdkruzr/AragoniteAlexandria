@@ -123,23 +123,6 @@ class SharedSettingsQualificationTest {
         }
     }
 
-    @Test fun everyOriginalSettingsControlHasAConnectedOrPlannedHome() {
-        instrumentation.runOnMainSync {
-            val legacy=android.view.LayoutInflater.from(android.view.ContextThemeWrapper(context,android.R.style.Theme_Material_Light_NoActionBar))
-                .inflate(R.layout.view_settings,null,false)
-            val covered=SharedSettingsInventory.connectedLegacyIds+SharedSettingsInventory.retiredLegacyIds+SharedSettingsInventory.items.flatMap {it.legacyIds.toList()}
-            fun inspect(view:View) {
-                if(view is android.widget.Button || view is android.widget.EditText) {
-                    if(view.id!=R.id.btn_settings_back) assertTrue("Missing Settings control: ${context.resources.getResourceEntryName(view.id)}",view.id in covered)
-                }
-                if(view is android.view.ViewGroup) repeat(view.childCount) {inspect(view.getChildAt(it))}
-            }
-            inspect(legacy)
-            assertTrue(R.id.container_recognition_models in covered);assertTrue(R.id.container_caldav_queued in covered)
-            assertTrue(R.id.text_app_version in covered)
-        }
-    }
-
     @Test fun languageDraftRequiresSaveSurvivesRecreationAndIsSharedWithReaderEngine()=runBlocking<Unit> {
         val preferences=HandwritingPreferences.shared(context);val before=preferences.current()
         val store=owner();var scenario:ActivityScenario<SettingsQualificationActivity>?=null

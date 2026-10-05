@@ -39,7 +39,6 @@ import com.aragonite.alexandria.app.notes.caldav.ForestNoteLink
 import com.aragonite.alexandria.app.notes.caldav.NetworkAvailabilityMonitor
 import com.aragonite.alexandria.app.notes.caldav.OkHttpCalDavClient
 import com.aragonite.alexandria.app.notes.caldav.SecureCredentialsStore
-import com.aragonite.alexandria.app.notes.caldav.SettingsCredsView
 import com.aragonite.alexandria.app.notes.caldav.TryOutcome
 import com.aragonite.alexandria.app.notes.caldav.VTodoAttachment
 import com.aragonite.alexandria.app.notes.caldav.VTodoProvenance
@@ -99,7 +98,6 @@ open class WriterHostActivity : Activity() {
     // UltraBridge sync (Phase 5). Main-scoped so status collection can touch views directly; the
     // engine's network/DB work hops to IO / the store's executor internally.
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var syncController: SyncController? = null
     private lateinit var fileLogger: FileLogger
     private lateinit var toolBar: ToolBar
     private lateinit var pageIndicator: TextView
@@ -109,7 +107,6 @@ open class WriterHostActivity : Activity() {
     private lateinit var btnRedo: ImageButton
     private var pagesBrowserNeedsReload = false
     private var pendingExport: PendingExport? = null
-    private var storeClosedForRestore = false
     /**
      * Set on the main thread once a validated restore is committed to shutting down this Activity.
      * Android still calls onPause() while the replacement task starts; that dying lifecycle pass
@@ -151,7 +148,6 @@ open class WriterHostActivity : Activity() {
     private var libraryReachedByBack = false
     // Full-screen Settings overlay (B2). Reuses this Activity's single store; shown over
     // the editor and dismissed by its Back header or the system back button.
-    private val settingsView = SettingsView()
     // Full-screen Library overlay (C3a). Like settingsView, reuses this Activity's single
     // store; reached by tapping the notebook label and dismissed by the system back button.
     private val libraryView = LibraryView()
@@ -198,34 +194,20 @@ open class WriterHostActivity : Activity() {
     private var activeNotebookName: String = ""
 
     // All-files-access (MANAGE_EXTERNAL_STORAGE) gates the /sdcard/AragoniteAlexandria datastore location.
-    // hadAllFilesAccessAtOpen is captured just before the store opens, so onResume can notice a
-    // just-granted permission and re-open the store there (via recreate → migration). promptedStorage
-    // keeps the first-launch grant prompt to once per process; storageReopenTriggered guards the
-    // one-shot recreate. See maybePromptForAllFilesAccess / reopenIfStorageJustGranted.
-    private var hadAllFilesAccessAtOpen = false
-    private var promptedStorage = false
-    private var storageReopenTriggered = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         attachment = writerAttachment()
-        if (requiresWriterAttachment && attachment == null) {
+        // Production always borrows the process-wide library owner; there is no standalone writer.
+        if (attachment == null) {
             setContentView(TextView(this).apply { setText(R.string.shared_writer_unavailable) })
             finish()
             return
         }
         installCrashHandler()
 
-        // Read the cached "start in Library" preference SYNCHRONOUSLY before anything
-        // can paint. The authoritative value lives in Settings.startView (a JSON blob
-        // read off-thread), but that two-hop callback is too slow to consult before
-        // setContentView — so we mirror just this one field to plain SharedPreferences
-        // every time the user toggles it (see SettingsView.rgStartView listener). The
-        // worst case (user just toggled and the cache is stale) is a one-launch lag
-        // that self-corrects from the write-back below.
-        val launchPrefs = getSharedPreferences(LAUNCH_PREFS, MODE_PRIVATE)
-        val cachedStartLibrary = attachment == null &&
-            launchPrefs.getString(KEY_START_VIEW, StartView.LAST_NOTEBOOK.name) == StartView.LIBRARY.name
+        // The Library host owns start-up routing; the writer always opens its bound notebook.
+        val cachedStartLibrary = false
 
         // Detect and initialize backend
         val detection = BackendDetector.detect(this)
@@ -265,12 +247,8 @@ open class WriterHostActivity : Activity() {
                 .build(),
         )
 
-        // Open storage. The store opens the repository on its own background thread,
-        // so onCreate never makes a synchronous DB call (AC1.2). Capture whether All-Files-Access
-        // is granted RIGHT NOW: it decides whether the store lands on /sdcard/AragoniteAlexandria or falls
-        // back to private storage, and lets onResume re-open at /sdcard once the user grants it.
-        hadAllFilesAccessAtOpen = hasAllFilesAccess()
-        store = attachment?.store ?: NotebookStore.create(this, secureCreds)
+        // The borrowed owner already opened the library off the main thread.
+        store = requireNotNull(attachment).store
         store.openingResult { result ->
             if (result.isFailure && !isFinishing && !isDestroyed) {
                 libraryOpenFailed = true
@@ -285,11 +263,6 @@ open class WriterHostActivity : Activity() {
                     .show()
             }
         }
-        syncController = if (attachment != null) null else SyncController(
-            store, syncScope,
-            log = { fileLogger.log("Sync", it) },
-            secureCreds = secureCreds,
-        )
         deviceOcrScheduler = DeviceOcrScheduler(
             store = store,
             recognizer = recognizer,
@@ -314,32 +287,11 @@ open class WriterHostActivity : Activity() {
             this,
             log = { fileLogger.log("Net", it) },
         )
-        // Apply the persisted Debug Logs toggle, announce startup, and one-shot migrate the
-        // sync creds out of Settings into ESP (idempotent; subsequent launches no-op).
+        // Apply the persisted Debug Logs toggle and announce startup. The shared owner owns
+        // identity and credentials.
         store.loadSettings { s ->
             fileLogger.enabled = s.debugLogging
-            fileLogger.log("App", "ForestNote launched (debugLogging=${s.debugLogging})")
-            if (attachment != null) return@loadSettings // The shared owner owns identity/credentials.
-            val view = SettingsCredsView(s.syncUsername, s.syncPassword)
-            val (result, after) = secureCreds.migrateSyncCredsFromSettings(view)
-            if (result == SecureCredentialsStore.MigrationResult.Migrated) {
-                fileLogger.log("ESP", "migrated sync creds from Settings → ESP; clearing plaintext")
-                store.updateSettings(transform = { existing ->
-                    existing.copy(
-                        syncUsername = after.syncUsername,
-                        syncPassword = after.syncPassword,
-                    )
-                })
-            }
-        }
-        // Reflect sync status in the Library header caption (no-op while the Library is hidden).
-        // Also re-check the OCR button state when a sync run completes, since the server may
-        // have just delivered new page_text_from_server rows for the active page.
-        syncScope.launch {
-            syncController?.status?.collect { status ->
-                libraryView.setSyncCaption(syncCaption(status))
-                if (status is SyncStatus.Synced) refreshOcrButtonState()
-            }
+            fileLogger.log("App", "Writer launched (debugLogging=${s.debugLogging})")
         }
         // When a sync session applies pulled rows (e.g. a join's full re-pull), refresh the on-screen
         // Library so freshly synced notebooks/folders actually appear — otherwise the rows land in the
@@ -520,9 +472,6 @@ open class WriterHostActivity : Activity() {
                 recompose = !anyEditorObscuringOverlayShowing(),
             )
             drawView.setViewportLocked(settings.viewportLocked)
-            // Refresh the synchronous launch cache so the next cold start makes the right
-            // call without consulting the DB. (Idempotent if unchanged.)
-            launchPrefs.edit().putString(KEY_START_VIEW, settings.startView.name).apply()
             store.listNotebooks { notebooks, activeId ->
                 val startOnLibrary = settings.startView == StartView.LIBRARY
                 if (attachment != null) {
@@ -1431,7 +1380,6 @@ open class WriterHostActivity : Activity() {
     private fun routeToDeepLink(target: ForestNoteLink.Target) {
         fileLogger.log("DeepLink", "route notebook=${target.notebookId} page=${target.pageId}")
         if (libraryView.isShowing) libraryView.hide()
-        if (settingsView.isShowing) settingsView.hide()
         if (recycleBinView.isShowing) recycleBinView.hide()
         goToNotebookPage(target.notebookId, target.pageId)
         // A deep link is a ROOT entry into the editor (the user came from outside the app, not from the
@@ -1871,14 +1819,6 @@ open class WriterHostActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) return
-        if (requestCode == REQUEST_BACKUP) {
-            writeBackup(uri)
-            return
-        }
-        if (requestCode == REQUEST_RESTORE) {
-            confirmRestore(uri)
-            return
-        }
         if (requestCode != REQUEST_EXPORT) return
         val pending = pendingExport.also { pendingExport = null } ?: return
         syncScope.launch {
@@ -1898,121 +1838,6 @@ open class WriterHostActivity : Activity() {
     private fun exportFailed(error: Throwable) {
         fileLogger.log("Export", "failed: ${error.message}")
         Toast.makeText(this, getString(R.string.writer_export_error,error.message ?: getString(R.string.writer_unknown_error)), Toast.LENGTH_LONG).show()
-    }
-
-    private fun createBackup() {
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        startActivityForResult(
-            Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/zip"
-                putExtra(Intent.EXTRA_TITLE, "ForestNote-$stamp${BackupArchive.EXTENSION}")
-            },
-            REQUEST_BACKUP,
-        )
-    }
-
-    private fun chooseBackupToRestore() {
-        startActivityForResult(
-            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/octet-stream"))
-            },
-            REQUEST_RESTORE,
-        )
-    }
-
-    private fun writeBackup(uri: android.net.Uri) {
-        syncScope.launch {
-            val snapshot = File.createTempFile("forestnote-backup-", ".sqlite", cacheDir).apply { delete() }
-            runCatching {
-                store.writeDatabaseSnapshot(snapshot)
-                withContext(Dispatchers.IO) {
-                    BackupArchive.scrubLegacyCredentials(snapshot)
-                    contentResolver.openOutputStream(uri, "w").use { output ->
-                        BackupArchive.write(snapshot, requireNotNull(output))
-                    }
-                }
-            }.onSuccess {
-                Toast.makeText(this@WriterHostActivity, R.string.writer_backup_created, Toast.LENGTH_LONG).show()
-            }.onFailure { exportFailed(it) }
-            snapshot.delete()
-        }
-    }
-
-    private fun confirmRestore(uri: android.net.Uri) {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.writer_replace_this_library)
-            .setMessage(R.string.writer_restore_explanation)
-            .setPositiveButton(R.string.writer_restore) { _, _ -> restoreBackup(uri) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun restoreBackup(uri: android.net.Uri) {
-        check(attachment == null) { "Only the library owner may replace its database" }
-        syncScope.launch {
-            val restored = File.createTempFile("forestnote-restore-", ".sqlite", cacheDir).apply { delete() }
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    contentResolver.openInputStream(uri).use { input ->
-                        BackupArchive.extractDatabase(requireNotNull(input), restored)
-                    }
-                }
-                // From here onward this Activity is only a staging shell for the atomic swap. Keep
-                // its inevitable onPause() from performing one last write/sync after shutdown.
-                restoreRestartPending = true
-                syncController?.stopPeriodic()
-                caldavDrainer.pause()
-                caldavNetworkMonitor.stop()
-                backend.setInputSuspended(true)
-                // Even a timed-out close leaves this Activity unusable. Reopen through
-                // the ordered owner; never install a replacement after a failed barrier.
-                storeClosedForRestore = true
-                withContext(Dispatchers.IO) {
-                    store.shutdown()
-                }
-                withContext(Dispatchers.IO) { installRestoredDatabase(restored) }
-            }.onSuccess {
-                restartAfterRestore()
-            }.onFailure {
-                restored.delete()
-                exportFailed(it)
-                // Once the sole store connection has closed, even a successfully rolled-back
-                // install failure cannot leave this Activity usable. Re-open through a clean task.
-                if (storeClosedForRestore) restartAfterRestore()
-            }
-        }
-    }
-
-    private fun restartAfterRestore() {
-        startActivity(Intent(this@WriterHostActivity, WriterHostActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        })
-        finish()
-    }
-
-    /** Atomic-ish swap after the single DB owner has closed. The old file remains recoverable. */
-    private fun installRestoredDatabase(restored: File) {
-        val dbContext = StorageLocation.resolve(applicationContext, DATABASE_FILENAME)
-        val target = dbContext.getDatabasePath(DATABASE_FILENAME)
-        target.parentFile?.mkdirs()
-        val replacement = File(target.parentFile, "${target.name}.restore-new")
-        val previous = File(target.parentFile, "${target.name}.pre-restore-${System.currentTimeMillis()}")
-        restored.inputStream().use { input ->
-            FileOutputStream(replacement).use { output -> input.copyTo(output); output.fd.sync() }
-        }
-        if (target.exists() && !target.renameTo(previous)) {
-            replacement.delete()
-            error("could not preserve the current library before restore")
-        }
-        for (suffix in listOf("-wal", "-shm", "-journal")) File(target.absolutePath + suffix).delete()
-        if (!replacement.renameTo(target)) {
-            if (previous.exists()) previous.renameTo(target)
-            error("could not install the restored library")
-        }
-        restored.delete()
     }
 
     /**
@@ -2226,55 +2051,9 @@ open class WriterHostActivity : Activity() {
             .show()
     }
 
-    /** Show the full-screen Settings overlay over the editor (B2). */
+    /** Shared Settings is its own Activity; the writer resumes over the same owner afterwards. */
     private fun openSettings() {
-        attachment?.let {binding ->
-            binding.openSettings?.let {open -> returningFromSharedSettings=true;open()}
-            return
-        }
-        if (settingsView.isShowing) return
-        if (backend.usesFirmwareInk()) backend.setInputSuspended(true)
-        val content = findViewById<android.view.ViewGroup>(android.R.id.content)
-        settingsView.show(
-            content,
-            store,
-            modelManager,
-            secureCreds,
-            caldavDrainer,
-            showViwoodsNativePreview = backend is ViwoodsBackend,
-            onViwoodsNativePreviewChanged = { enabled ->
-                // The Settings overlay is still covering the editor. Keep preview disarmed until
-                // closeSettings() reveals the page, even when the user just opted in.
-                backend.setInputSuspended(true)
-                backend.setVendorNativePreviewEnabled(enabled)
-            },
-            onBackup = { createBackup() },
-            onRestore = { chooseBackupToRestore() },
-        ) { closeSettings() }
-        refreshUiTransition()
-    }
-
-    /** Dismiss the Settings overlay and return to the editor. */
-    private fun closeSettings() {
-        settingsView.hide()
-        if (backend.usesFirmwareInk() && !libraryView.isShowing && !recycleBinView.isShowing) {
-            backend.setInputSuspended(false)
-        }
-        refreshVisibleTransition()
-        // Re-resolve + repaint the active page's template in case the default changed (B3).
-        refreshPageIndicator()
-        // Pick up a flipped Debug Logs toggle without needing a relaunch.
-        store.loadSettings { s ->
-            fileLogger.enabled = s.debugLogging
-            fileLogger.log("App", "settings closed (debugLogging=${s.debugLogging})")
-        }
-        // Credentials/URL may have just been entered — `resume()` runs a fresh session
-        // immediately (idempotent join-or-runSession) AND restarts the timer, which already
-        // pushes anything pending in the outbox. So no `syncIfDirty()` here: this close
-        // path is the one place the user is explicitly in sync-config land, and a double
-        // round-trip would be wasteful. The standalone overlay closes (Library, Recycle Bin)
-        // still gate behind `syncOnClose`; touching Settings is its own ceremony.
-        syncController?.resume()
+        attachment?.openSettings?.let {open -> returningFromSharedSettings=true;open()}
     }
 
     /** Preview is draft-only; Apply commits the concrete page-owned background recipe. */
@@ -2352,10 +2131,6 @@ open class WriterHostActivity : Activity() {
         }
         if (recycleBinView.isShowing) {
             closeRecycleBin()
-            return
-        }
-        if (settingsView.isShowing) {
-            closeSettings()
             return
         }
         if (libraryView.isShowing) {
@@ -2559,8 +2334,6 @@ open class WriterHostActivity : Activity() {
         searchDialog.dismiss()
         ocrTextDialog.dismiss()
         if (!restoreRestartPending) {
-            // Stop the periodic timer and flush pending changes to UltraBridge.
-            syncController?.pause()
             // Stop the CalDAV drainer's periodic timer (in-flight PUT is allowed to finish).
             caldavDrainer.pause()
         }
@@ -2647,7 +2420,7 @@ open class WriterHostActivity : Activity() {
      * closes.
      */
     private fun anyEditorObscuringOverlayShowing(): Boolean =
-        !attachedWriterMayPaint() || libraryOpenFailed || libraryView.isShowing || settingsView.isShowing || recycleBinView.isShowing ||
+        !attachedWriterMayPaint() || libraryOpenFailed || libraryView.isShowing || recycleBinView.isShowing ||
             pagesView.isShowing || textBoxEditOverlay.isShowing || caldavTaskSheet.isShowing
 
     override fun onResume() {
@@ -2662,11 +2435,12 @@ open class WriterHostActivity : Activity() {
         if (::backend.isInitialized) StatusBarPolicy.apply(this, backend)
         if (!::store.isInitialized) return
         if (::store.isInitialized) store.resumeReaderWork()
-        if(attachment!=null)store.loadSettings {fileLogger.enabled=it.debugLogging}
-        // If the user just granted All-Files-Access, re-open the datastore at /sdcard (via recreate)
-        // and skip the rest — this Activity instance is being torn down, so don't spin up sync/drainer
-        // work on it (the store is about to shut down).
-        if (reopenIfStorageJustGranted()) return
+        // Shared Settings is a separate Activity: re-apply what it can change when the writer returns.
+        if(attachment!=null)store.loadSettings {
+            fileLogger.enabled=it.debugLogging
+            backend.setVendorNativePreviewEnabled(it.viwoodsNativePreview)
+            backend.setFullRefreshInterval(it.fullRefreshEvery)
+        }
         if (isEInk) {
             // Re-acquire the device ink resource (Viwoods: WritingBufferQueue; Boox: raw drawing).
             // onResumeReacquire is on the InkBackend interface now, retiring the old
@@ -2674,82 +2448,8 @@ open class WriterHostActivity : Activity() {
             backend.onResumeReacquire()
             drawView.resetBitmap()
         }
-        // Enable+join on first run, or sync + restart the timer (no-op if sync is unconfigured).
-        syncController?.resume()
-        // Try to drain any queued CalDAV tasks + restart the periodic timer. Safe to call before
-        // the user has configured CalDAV — the drainer aborts cleanly when there are no creds.
-        if (attachment == null) caldavDrainer.resume()
-        // First launch without the permission: prompt once to move the datastore to /sdcard.
-        maybePromptForAllFilesAccess()
         deferredAttachedNotebook?.let { deferredAttachedNotebook = null; goToNotebook(it) }
         if(returningFromSharedSettings) {returningFromSharedSettings=false;refreshPageIndicator()}
-    }
-
-    /** True when the app holds MANAGE_EXTERNAL_STORAGE ("All files access"). Never throws. */
-    private fun hasAllFilesAccess(): Boolean = try {
-        android.os.Environment.isExternalStorageManager()
-    } catch (t: Throwable) {
-        false
-    }
-
-    /**
-     * First-launch nudge to grant All-Files-Access so the datastore can move to /sdcard/AragoniteAlexandria.
-     * Once per process (declining just falls back to private storage — the app works either way).
-     */
-    private fun maybePromptForAllFilesAccess() {
-        if (attachment != null) return
-        if (promptedStorage || hasAllFilesAccess() ||
-            getSharedPreferences(STORAGE_PREFS, MODE_PRIVATE).getBoolean(KEY_KEEP_PRIVATE, false)) return
-        promptedStorage = true
-        try {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.writer_allow_storage_access)
-                .setMessage(
-                    getString(R.string.writer_storage_explanation,"/sdcard/AragoniteAlexandria"),
-                )
-                .setPositiveButton(R.string.writer_grant) { _, _ -> openAllFilesAccessSettings() }
-                .setNegativeButton(R.string.writer_keep_private) { _, _ ->
-                    getSharedPreferences(STORAGE_PREFS, MODE_PRIVATE).edit()
-                        .putBoolean(KEY_KEEP_PRIVATE, true)
-                        .apply()
-                }
-                .show()
-        } catch (t: Throwable) {
-            fileLogger.log("Storage", "grant prompt failed: ${t.message}")
-        }
-    }
-
-    /** Open the system "All files access" screen for this app (falls back to the global list). */
-    private fun openAllFilesAccessSettings() {
-        try {
-            startActivity(
-                Intent(
-                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    android.net.Uri.parse("package:$packageName"),
-                ),
-            )
-        } catch (t: Throwable) {
-            try {
-                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-            } catch (t2: Throwable) {
-                fileLogger.log("Storage", "cannot open all-files settings: ${t2.message}")
-            }
-        }
-    }
-
-    /**
-     * If All-Files-Access was granted AFTER the store already opened (on private storage), re-launch
-     * the Activity so onCreate re-resolves the datastore location — migrating the private DB out to
-     * /sdcard/AragoniteAlexandria. One-shot; store.shutdown() in onDestroy drains + closes the old handle first.
-     * Returns true if it triggered a recreate (so onResume can skip the rest of its work).
-     */
-    private fun reopenIfStorageJustGranted(): Boolean {
-        if (attachment != null) return false
-        if (storageReopenTriggered || hadAllFilesAccessAtOpen || !hasAllFilesAccess()) return false
-        storageReopenTriggered = true
-        fileLogger.log("Storage", "all-files access granted; reopening datastore at /sdcard/AragoniteAlexandria")
-        recreate()
-        return true
     }
 
     override fun onDestroy() {
@@ -2764,23 +2464,12 @@ open class WriterHostActivity : Activity() {
             if (::backend.isInitialized) backend.release()
         } catch (_: Throwable) {
             // Ignore cleanup errors
-        } finally {
-            // The application-wide owner prevents recreation from racing this drain.
-            // Never wait for SQLite or worker cancellation on Android's main thread.
-            if (::store.isInitialized && !storeClosedForRestore && attachment == null) store.shutdownAsync()
         }
+        // The borrowed store belongs to the library owner; the writer never shuts it down.
     }
 
     private fun requestWriterSync() {
-        if (attachment != null) store.wakeExistingSharedSync() else syncController?.syncNow()
-    }
-
-    /** Short Library-header caption for the current sync status. */
-    private fun syncCaption(status: SyncStatus): String = when (status) {
-        is SyncStatus.Idle -> "Local"
-        is SyncStatus.Syncing -> "Syncing…"
-        is SyncStatus.Synced -> "Synced"
-        is SyncStatus.Error -> "Sync ✕"
+        store.wakeExistingSharedSync()
     }
 
     /**
@@ -2828,20 +2517,7 @@ open class WriterHostActivity : Activity() {
         // Frozen contract with UltraBridge (filterable as ?source=lasso).
         const val TASK_SOURCE_LASSO = "lasso"
 
-        // Synchronous launch-preference cache. Mirrors Settings.startView only — the
-        // authoritative blob is too slow to consult before setContentView, so we read
-        // this on the UI thread to decide LIBRARY-vs-editor and avoid the empty-editor
-        // flash. SettingsView writes this through whenever the user toggles the radio,
-        // and the post-loadSettings callback in onCreate refreshes it. Must stay in
-        // lockstep with the same constants in SettingsView (intentionally duplicated;
-        // this is a one-key cache and the two callers don't share any other code).
-        const val LAUNCH_PREFS = "forestnote_launch"
-        const val KEY_START_VIEW = "start_view"
-        const val STORAGE_PREFS = "forestnote_storage"
-        const val KEY_KEEP_PRIVATE = "keep_private"
         const val REQUEST_EXPORT = 0xF20
-        const val REQUEST_BACKUP = 0xF21
-        const val REQUEST_RESTORE = 0xF22
         const val DATABASE_FILENAME = "default.forestnote"
     }
 }

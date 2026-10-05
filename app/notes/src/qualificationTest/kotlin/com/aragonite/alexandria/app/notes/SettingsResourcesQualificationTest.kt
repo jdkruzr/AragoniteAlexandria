@@ -39,16 +39,6 @@ class SettingsResourcesQualificationTest {
         }
     }
 
-    @Test fun settingsLayoutInflatesWithResourceLabels() {
-        instrumentation.runOnMainSync {
-            val themed=ContextThemeWrapper(context,android.R.style.Theme_Material_Light_NoActionBar)
-            val view=LayoutInflater.from(themed).inflate(R.layout.view_settings,null,false)
-            assertEquals(context.getString(R.string.settings_save_credentials),view.findViewById<TextView>(R.id.btn_sync_save).text)
-            assertEquals(context.getString(R.string.settings_download_model),view.findViewById<TextView>(R.id.btn_download_recognition_model).text)
-            assertEquals(context.getString(R.string.settings_notebook_defaults),view.findViewById<TextView>(R.id.btn_notebook_defaults).text)
-        }
-    }
-
     @Test fun formattedMessagesKeepUserTextAndChoosePluralForms() {
         val config=android.content.res.Configuration(context.resources.configuration).apply {setLocale(java.util.Locale.ENGLISH)}
         val english=context.createConfigurationContext(config)
