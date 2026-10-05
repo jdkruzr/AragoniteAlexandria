@@ -78,6 +78,43 @@ pins are explicit, and the evidence identifies the tested source/artifacts.
   [Settings](design-plans/2026-09-16-settings-completion.md) and
   [recognition/library follow-up](design-plans/2026-09-16-reader-library-recognition.md).
 
+## C2b. Production activation — next, right after the Musnap/iReader ink port
+
+User request 2026-10-04: make Alexandria behave like a regular application. Today the
+integrated experience (shared Library, reader, shared Settings, restore, recognition
+queue) runs only in the qualification build, behind the "create library" setup
+screen; the production launcher `MainActivity` is still the writer-only ForestNote
+host (`NotebookStore.create`, `qualifyReaderStorage=false`).
+
+- [ ] Production launcher opens straight into the shared Library on a normal
+  install. There is no create/select-library setup screen; the default library is
+  created silently on first run. Restore and replace stay available, but in
+  Settings, not as a gate.
+- [ ] Move the integrated hosts (Library-as-home, reader, shared Settings,
+  recognition queue, restore) from `src/qualification` into the production
+  build. Keep qualification as an isolated test harness only.
+- [ ] Sync as a **fresh installation against an existing UltraBridge server**
+  using the ForestNote-compatible protocol. Verify before claiming it, because
+  these are known divergences:
+  - The legacy `SyncController` uses the ForestNote registry hash. The shared
+    owner (`MixedSyncCoordinator`) uses the combined ForestNote + `ReaderSchema`
+    hash and bearer-token enrollment. Decide which handshake a stock UB server
+    admits, and confirm with a real join from an empty install.
+  - Duplicate backup formats need one answer: `.forestnote-backup` vs
+    `.alexandria-backup`, and the `archive.forestnote` recovery name.
+- [ ] Upgrade path: existing production installs keep their
+  `/sdcard/AragoniteAlexandria/default.forestnote` library and credentials across
+  the switch. Certificate-matched in-place upgrade; never clear data.
+- [ ] Name the production writer and reader host Activity classes so they contain
+  `ActivityNote` / `ActivityRead`. The iReader ROM's `IreaderEdgeGesture` ignores
+  stylus edge swipes only when the focused class name matches; otherwise a pen
+  near the left margin fires "back". Keep `.MainActivity` as an `activity-alias`
+  for launcher shortcuts and deep links (an alias resolves to its target class,
+  which is the name the ROM checks). The qualification hosts already use
+  `WriterQualificationActivityNote` / `ReaderQualificationActivityRead`.
+- This is UltraBridge sync, not the paused C3 cloud Server deployment. Don't
+  advance C3 as part of this.
+
 ## C3. Coordinated cloud client integration — PAUSED
 
 Depends on [Server S2–S3](../../AragoniteAlexandriaServer/docs/remaining-steps.md).
@@ -100,12 +137,24 @@ missing; their remaining gap is the actual cloud/tablet combination.
 ## C4. Final device pass — next-to-last
 
 - [ ] After functional changes settle, run the release matrix on the small Go 6 II,
-  larger Boox, Viwoods alternate ink stack and generic Android/TCL fallback as
+  larger Boox, Viwoods alternate ink stack, Musnap Ocean (iReader firmware ink, see
+  [findings](research/ireader-ahw-2026-10.md)) and generic Android/TCL fallback as
   available. Preserve installed data and use exact selected device identities.
 - [ ] Cover menus/overflow, narrow layouts, templates/aspect ratios, PDF zoom and
   password cancel/retry, tall writing regions, erasing, Fountain taper, selection,
   text editing, lifecycle and first-transition refresh. Request human pen/ghosting
   observations separately from instrumentation/screenshots.
+- [ ] Boox pause/resume reconcile (suspected, unconfirmed, 2026-10-04 code reading):
+  `MainActivity.onPause` calls `backend.release()` when `isEInk`, and
+  `BooxInkBackend.release()` nulls `hostView`, which only `DrawView.setBackend` sets
+  (onCreate). After a resume, the post-stroke unfreeze and reconcile `host.invalidate()`
+  may silently do nothing and leave firmware-ink ghosting. Check on a Boox: lock and
+  unlock (or switch apps), then write and erase. If confirmed, re-attach the host on
+  resume or stop nulling it in `release()`.
+- [ ] `app:readerlab` no longer compiles (found 2026-10-04): it compiles the notes
+  `recognize/` sources directly, and since `b3da21d` `MlKitAccess` imports
+  `app.notes.R` and `MlKitRecognizer` requires a `Context`. Give the shared
+  recognize sources a resource-free seam, or pass the message in from each app.
 - [ ] Exercise pseudo-locales/expanded text and scope any physical RTL limitations.
   Do not claim complete translations or RTL support based on string extraction.
 

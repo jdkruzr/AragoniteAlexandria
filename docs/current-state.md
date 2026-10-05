@@ -27,7 +27,9 @@ dependencies and explicitly paused/deferred work.
    historical log; its 2026-09-29 status note maps it onto the remaining steps.
 3. [Device harness](test-plans/forestread-device/README.md) and
    [headless integration harness](test-plans/forestread-stage-2/README.md).
-4. [Fountain taper](development/fountain-taper.md), [UI copy](development/ui-copy.md)
+4. [iReader/Musnap Ocean firmware ink](research/ireader-ahw-2026-10.md) (2026-10-04):
+   fourth live-ink backend, `IReaderInkBackend`, with the probe findings and device gotchas.
+5. [Fountain taper](development/fountain-taper.md), [UI copy](development/ui-copy.md)
    and [EInkWise findings](research/boox-einkwise-2026-09.md) when touching those areas.
 
 ## Recorded verification, not rerun during this documentation split
