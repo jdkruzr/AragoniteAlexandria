@@ -391,11 +391,13 @@ class NotebookStore(
                 override suspend fun acceptResponse(response:io.rhizome.core.SyncResponse) {
                     val request=currentCoroutineContext()
                     onDb {request.ensureActive();it.acceptMixedResponse(response)}
+                    // Shared sync landed rows (notebooks, books, annotations): let visible shelves re-query.
+                    if(response.ops.isNotEmpty()) _remoteApplied.value += 1
                 }
             }
             MixedSyncCoordinator({networkIdentity()},requireNotNull(secureCredentials).replicas,local,
                 {actor -> val request=currentCoroutineContext();onDb {request.ensureActive();it.prepareMixedSync(actor,hash)}},hash,
-                {val request=currentCoroutineContext();onDb {request.ensureActive();it.finishMixedJoin()}},
+                {val request=currentCoroutineContext();onDb {request.ensureActive();it.finishMixedJoin()};_remoteApplied.value += 1},
                 {withReader {it}},transport,limits,assetTransport,policy,sharedSyncObservation).also {mixedSync=it}
         }
     }

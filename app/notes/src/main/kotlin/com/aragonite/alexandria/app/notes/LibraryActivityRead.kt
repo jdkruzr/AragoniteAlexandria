@@ -99,6 +99,11 @@ open class LibraryActivityRead:ComponentActivity() {
                     }
                 }
                 if(resumed) restoreWatcher?.resume()
+                // Pulled rows never re-query a showing shelf on their own; a new device would sit on
+                // an empty Books shelf after its first sync. Conflated: one reload per burst.
+                ui.launch {owner.remoteApplied.collect {rev ->
+                    if(rev>0L && libraryView?.visibility==android.view.View.VISIBLE) {libraryView?.changed();libraryView?.notebookChanged()}
+                }}
                 if(AlexandriaHosts.harness==null) {
                     if(!routeDeepLink(intent)) showLegacyNoticeOnce()
                 }
