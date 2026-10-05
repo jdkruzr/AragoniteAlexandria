@@ -112,6 +112,14 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
   for launcher shortcuts and deep links (an alias resolves to its target class,
   which is the name the ROM checks). The qualification hosts already use
   `WriterQualificationActivityNote` / `ReaderQualificationActivityRead`.
+- [ ] The production reader host must call `StatusBarPolicy.apply` like
+  `ReaderQualificationActivityRead` does (the writer, `MainActivity`, already does). On
+  iReader a visible status bar repaints during handwriting and makes firmware ink vanish
+  (`docs/research/ireader-ahw-2026-10.md`, "The hesitation, solved").
+- [ ] Fullscreen on every device (user request, 2026-10-05): offer hiding the status bar
+  while writing/reading as a setting on all devices, defaulting on where
+  `prefersHiddenStatusBar()` is true. Check Boox and Viwoods for the same class of
+  foreign-repaint interference before choosing defaults.
 - This is UltraBridge sync, not the paused C3 cloud Server deployment. Don't
   advance C3 as part of this.
 
@@ -144,6 +152,10 @@ missing; their remaining gap is the actual cloud/tablet combination.
   password cancel/retry, tall writing regions, erasing, Fountain taper, selection,
   text editing, lifecycle and first-transition refresh. Request human pen/ghosting
   observations separately from instrumentation/screenshots.
+- [ ] Reader: detect a dead WebView renderer (`onRenderProcessGone`, or a renderer that never
+  starts because ActivityManager marked it "process is bad" after a kill) and show an
+  explanation with a way back to the Library, instead of a blank page. Seen twice on the Ocean
+  (2026-10-04/05); only a reboot recovers.
 - [ ] Boox pause/resume reconcile (suspected, unconfirmed, 2026-10-04 code reading):
   `MainActivity.onPause` calls `backend.release()` when `isEInk`, and
   `BooxInkBackend.release()` nulls `hostView`, which only `DrawView.setBackend` sets

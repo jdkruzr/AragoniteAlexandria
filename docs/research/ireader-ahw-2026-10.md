@@ -71,7 +71,7 @@ Launch: `adb shell am start -n com.aragonite.alexandria.qualification/com.aragon
      on the publish (publish at t, pen-down at t+18–30 ms, aborted).
    - Hover-gated: 1.5 s after hover exit, 8 s cap. **Reverted**: it stretched the vanish window
      to seconds, and the writer lost all but the first stroke until the publish.
-   - **Current** (2026-10-05): `publishCommittedInk` puts strokes into the window buffer at pen-up
+   - Quiet publish (2026-10-05 morning): `publishCommittedInk` put strokes into the window buffer at pen-up
      *without* a panel update (`ViewAPI.invalidate(view, dirty, mode | EINK_EPDC_IGNORE_REFRESH)`).
      The ROM's own post-handwriting refresh then shows the canonical pixels. The timed visible
      publish stays only as a fallback if the vendor call fails.
@@ -80,6 +80,11 @@ Launch: `adb shell am start -n com.aragonite.alexandria.qualification/com.aragon
      each pause (`area_check_valid … 0 0 1264 1680`), and a pen-down during it aborts. It is
      unclear whether that update is the composition of our quiet frame or the ROM's own refresh.
      **The stock notebook does not show this hesitation** (user-verified 2026-10-05).
+   - **Current** (2026-10-05, resolved; see "The hesitation, solved" below): no frame of any
+     kind while the pen is active. Committed ink and deferred UI updates (`runWhenPenRests`)
+     publish together 1.2 s after the last point, and hosts hide the status bar
+     (`prefersHiddenStatusBar`). Human check: writer "perfect", four lines, no vanishing;
+     reader inline annotation "working perfectly" (2026-10-05).
 4. **Hardware keys.** The right-edge hardware keys (`mtk-kpd`, which includes `KEY_HOME`) fire
    under a resting palm. Apps cannot intercept HOME. The user flips the device (180° works).
 5. **Any panel update in flight aborts the start of the next stroke.** The firmware reports it as
@@ -102,8 +107,12 @@ Launch: `adb shell am start -n com.aragonite.alexandria.qualification/com.aragon
    Tags containing `/` can't be enabled this way.
 7. **Never use `sys.debug.eink.invalidate=true`.** It is the ROM's system-wide View-invalidate
    tracer, and on 2026-10-04 its log flood crashed `system_server`. It also survived the
-   soft restart. The WebView renderer crash-looped and was marked "process is bad", so every
-   WebView stayed blank until a full reboot.
+   soft restart.
+   **Blank reader = renderer marked "process is bad".** Corrected 2026-10-05: the trigger is
+   killing the app (`am force-stop`) while the reader's sandboxed WebView renderer is live, not
+   the tracer. ActivityManager then refuses to start the renderer (`Unable to launch … 
+   SandboxedProcessService… process is bad`) and every WebView stays blank until a reboot. Don't
+   force-stop the app with a book open; upgrade with `install -r` from a non-reader screen.
 8. **After a reboot, adb is absent.** The device enumerates as file-transfer only (`0e8d:2008`).
    Toggle Developer options → USB debugging off and on to get adb back.
 
@@ -129,20 +138,35 @@ From `~/ocean-re/decompiled/apps/com.zhangyue.iReader.Eink` (`HWNoteView`, `rend
 4. **Not a factor:** `EPDCDevice.setDelayRefreshInterval` is used only by the audio and
    float-window features, never the notebook writing path.
 
-## Next experiments (in order, measured with the abort counter, not by feel)
+## The hesitation, solved (2026-10-05)
 
-Abort counter: count `FBHandGlobalClip: handleRefresh onPenAddPoint down` → `up` pairs under 5 ms.
+Measured with the probe's commit modes, the stock notebook's logs (its logger honours
+`setprop log.tag.<tag> D`) and per-layer frame times (`dumpsys SurfaceFlinger --latency '<layer>'`):
 
-1. **Probe, controlled sources.** Extend `IReaderProbeActivity` with modes: no app frames at all;
-   quiet (IGNORE_REFRESH) frames per stroke; visible frames per stroke. Write with pauses. This
-   tells us whether the ~300 ms post-pause update is ours or the ROM's.
-2. **`epdc-fb` lock/unlock** around our commit invalidate. It's a cheap test in the real backend.
-3. **Stock topology.** Background surface plus a transparent ink `HWSurfaceView` on top, with
-   committed strokes drawn via `lockActiveCanvas` into the ink surface's posted buffer and
-   refreshed with `FBHandSurface.invalidate` after idle. This is an architecture change: the
-   committed page would move from the host View onto the vendor surfaces (writer and reader
-   slices). Weigh it against Boox's "host View owns committed pixels" rule; the Kaleido tint
-   concern doesn't apply to this mono panel.
+- **What the "hesitation" is.** Not an aborted stroke: the firmware *stalls* live ink and then
+  delivers the held strokes in a burst (several `onAhwAddTrack`s within ~30 ms). It stalls when a
+  pen-down lands during a full-window refresh.
+- **Where those refreshes come from.** The ROM defers every window frame posted while
+  handwriting is active ("handleRefresh in handwriting, delay refresh" in `libeinksfpatch.so`)
+  and flushes them as a full-window refresh ~300 ms after pen-up. *Any* frame counts: our commit
+  invalidate, `EINK_EPDC_IGNORE_REFRESH` frames, a status line, the undo button turning on, or
+  another window (the status bar repaints every few seconds during writing and on the minute).
+  With no frames posted, nothing refreshes and firmware ink simply stays on the panel.
+- **Why ink "vanished".** A refresh triggered by someone else repaints our window from its buffer,
+  which doesn't hold strokes we haven't published yet.
+- **The stock notebook** posts nothing while writing, draws committed strokes into its surface's
+  already-posted front buffer (`lockActiveCanvas`, no new frame), and refreshes once ~1.25 s after
+  the last pen-up. It still hesitates when the pen resumes just as that refresh runs (two bursts in
+  one user session); it simply happens less often. Its surface is opaque (it paints the whole
+  page). A transparent `HWSurfaceView` over our page renders **black** (probe topologies B/C), so a
+  stock-style ink overlay isn't available without moving the page onto the surface.
+- **Our fix** (writer verified): defer publish and cosmetic UI to the pen rest
+  (`PUBLISH_IDLE_MS = 1200`), and hide the status bar. Our window then posts exactly one frame per
+  pause, and the panel shows only those refreshes. The debug diagnostic
+  (`setprop log.tag.IReaderInkBackend D`) logs `frame while writing: <dirty Views>` for any
+  new offender.
+- **Not useful:** `epdc-fb <name> lock/unlock` and the stock `setDelayRefreshInterval`;
+  `cmd statusbar send-disable-flag` (the iReader status bar ignores it).
 
 ## Code map
 
@@ -154,7 +178,8 @@ Abort counter: count `FBHandGlobalClip: handleRefresh onPenAddPoint down` → `u
 - `IReaderInkBackend`: detection (vendor classes plus `ro.eink.screen.type`), bind, gate, ingest,
   deferred publish, and reconcile, which is a host invalidate plus an optional
   `EPDCDevice.forceRefresh(34)`.
-- New `InkBackend` seams: `createInputSurface`, `stylusButtonMode`, `publishCommittedInk`. All
+- New `InkBackend` seams: `createInputSurface`, `stylusButtonMode`, `publishCommittedInk`,
+  `runWhenPenRests`, `prefersHiddenStatusBar` (applied by `app:notes` `StatusBarPolicy`). All
   default to the old behaviour.
 - Follow-up: the port, the stubs and the logic are vendor-only. Lift them into a standalone
   library, as with `vw_ink_sdk_unofficial`, once production activation settles.
@@ -162,7 +187,11 @@ Abort counter: count `FBHandGlobalClip: handleRefresh onPenAddPoint down` → `u
 ## Not yet verified / open
 
 - The automated qualification suite on the Ocean.
-- The reader's inline and sticky ink on the Ocean (in progress at the time of writing).
+- Reader sticky-note ink on the Ocean (inline annotation verified 2026-10-05).
+- A reader open on 2026-10-05 reported it couldn't open the book, then opened it; Mali `BAD ALLOC`
+  plus ~30 s of `ResizeObserver loop` warnings followed. Not reproduced on retry, and a clean
+  open logs the same `BAD ALLOC`/`ResizeObserver` noise, so neither explains it. Capture the exact
+  message and where it appears if it recurs.
 - Long sessions, and the intermittent glitch seen once at the start of a writing session,
   which could not be diagnosed because the log buffer had rolled over.
 - Some EPUB images did not render in the reader on the Ocean ("ACOTAR 03"). The WebView logged
