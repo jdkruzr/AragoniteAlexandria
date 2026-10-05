@@ -79,7 +79,9 @@ class SharedSyncQualificationTest {
         }
     }
 
-    @Test fun shelfStatusAndRecoveryReturnToTheExistingSetupOwnerWithoutPreparingOrEnrolling()=runBlocking<Unit> {
+    /** Since 2026-09-14 sync status lives in Settings → Sync (the shelf dialog and its recovery
+     * button were retired). Observing it must never enroll, prepare or replace the owner. */
+    @Test fun settingsSyncStatusObservesTheExistingOwnerWithoutPreparingOrEnrolling()=runBlocking<Unit> {
         val previous=SetupQualificationSession.host
         val controller=QualificationSetupController(context,"sync-${UUID.randomUUID().toString().take(24)}")
         var setup:ActivityScenario<SetupQualificationActivity>?=null
@@ -105,15 +107,12 @@ class SharedSyncQualificationTest {
                 instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(context.getString(id))
                     ?.firstOrNull {it.isClickable}?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)==true
             }}
-            choose(R.string.shared_sync_title)
+            choose(R.string.sync_setup_page_title)
             waitUntil {instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(context.getString(R.string.shared_sync_unconfigured))?.isNotEmpty()==true}
             assertEquals(ForegroundSyncStatus.NotConfigured,store.sharedSyncControls.status.first())
-            choose(R.string.shared_sync_recovery)
-            waitUntil {ReaderHostQualificationSession.view==null && reader!!.isDestroyed}
+            assertTrue(instrumentation.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText(
+                context.getString(R.string.shared_sync_recovery)).isNullOrEmpty())
             assertSame(store,controller.readerStore());assertEquals(identity,store.readerIdentity());assertEquals(state,controller.state.value)
-            assertEquals(ForegroundSyncStatus.NotConfigured,store.sharedSyncControls.status.first())
-            setup.recreate()
-            assertSame(store,controller.readerStore());assertEquals(state,controller.state.value)
         } finally {
             instrumentation.removeMonitor(monitor)
             withContext(Dispatchers.Main) {reader?.finish()}

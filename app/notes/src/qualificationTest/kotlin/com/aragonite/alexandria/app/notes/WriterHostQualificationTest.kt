@@ -367,14 +367,17 @@ class WriterHostQualificationTest {
                         if(toolType==android.view.MotionEvent.TOOL_TYPE_STYLUS) android.view.InputDevice.SOURCE_STYLUS else android.view.InputDevice.SOURCE_TOUCHSCREEN,0)
                     try {assertTrue(instrumentation.uiAutomation.injectInputEvent(event,true))} finally {event.recycle()}
                 }
-                send(android.view.MotionEvent.ACTION_DOWN,80f);delay(100)
-                send(android.view.MotionEvent.ACTION_MOVE,130f);delay(100)
+                // Stay clear of screen edges: some ROMs (iReader) turn a contact near the left edge
+                // into Back, which would dismiss the chooser before UP for reasons unrelated to it.
+                val x0=context.resources.displayMetrics.widthPixels*.3f
+                send(android.view.MotionEvent.ACTION_DOWN,x0);delay(100)
+                send(android.view.MotionEvent.ACTION_MOVE,x0+50f);delay(100)
                 withContext(Dispatchers.Main) {
                     assertTrue("Chooser must retain the dismissal contact until UP",opened.isShowing)
                     if(backend is BooxInkBackend) assertEquals(true,
                         BooxInkBackend::class.java.getDeclaredField("inputSuspended").apply {isAccessible=true}.get(backend))
                 }
-                send(android.view.MotionEvent.ACTION_UP,180f)
+                send(android.view.MotionEvent.ACTION_UP,x0+100f)
                 waitUntil("Dismissed After Contact") {withContext(Dispatchers.Main) {!opened.isShowing && writer.hasWindowFocus()}}
                 if(backend is BooxInkBackend) waitUntil("Firmware Armed For Next Contact") {withContext(Dispatchers.Main) {
                     BooxInkBackend::class.java.getDeclaredField("inputSuspended").apply {isAccessible=true}.get(backend)==false

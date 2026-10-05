@@ -77,8 +77,13 @@ class SharedLibrarySearchQualificationTest {
                 val field=query();val source=library.findViewWithTag<View>("notebookSearchScope")
                 val view=library.findViewWithTag<View>("notebookView")
                 assertTrue("Keep room to type on phone-width readers",field.width>=70*context.resources.displayMetrics.density)
-                assertTrue(field.right<=source.left);assertTrue(source.right<=view.left)
-                assertTrue(view.right<=(view.parent as View).width)
+                val row="field=${field.left}..${field.right} scope=${source.left}..${source.right} view=${view.left}..${view.right} parent=${(view.parent as View).width}"
+                // The search row holds the field and its scope; the view choice sits on the
+                // breadcrumb row below, so each only has to fit its own row.
+                assertTrue(row,field.right<=source.left)
+                assertTrue(row,source.right<=(source.parent as View).width)
+                assertTrue(row,view.right<=(view.parent as View).width)
+                assertTrue(row,source.parent!==view.parent)
                 library.layoutParams=library.layoutParams.apply {width=-1}
             }
         } finally {
