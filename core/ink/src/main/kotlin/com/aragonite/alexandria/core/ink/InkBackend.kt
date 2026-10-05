@@ -37,11 +37,39 @@ interface InkBackend {
     fun requiresInputSurface(): Boolean = false
 
     /**
+     * Create the sibling input surface a host places behind its canvas when [requiresInputSurface].
+     * A plain SurfaceView by default; iReader needs the vendor's `HWSurfaceView`, whose holder binds
+     * the firmware ink layer.
+     */
+    fun createInputSurface(context: Context): android.view.SurfaceView = android.view.SurfaceView(context)
+
+    /**
      * True when firmware is drawing any live stylus preview that must be disabled while the editor
      * is covered. Input-owning backends imply this; Viwoods overrides it for its independent MIPI
      * preview while continuing to ingest ordinary Android MotionEvents.
      */
     fun usesFirmwareInk(): Boolean = ownsInput()
+
+    /**
+     * How an input-owning firmware treats the stylus primary (side) button. [StylusButtonMode.UNMANAGED]
+     * leaves each host's existing behavior alone (Boox erases through its own raw-erasing callbacks).
+     */
+    fun stylusButtonMode(): StylusButtonMode = StylusButtonMode.UNMANAGED
+
+    /**
+     * Publish just-committed canonical ink in [host] (host-local [dirty] px). Immediate by default.
+     * A firmware whose live ink stalls while the panel runs a host update may defer and coalesce.
+     */
+    fun publishCommittedInk(host: View, dirty: Rect) = host.invalidate(dirty)
+
+    /**
+     * Every [every]th [refreshUiFrame] is a full ghost-clearing flash, the rest partial; 0 = never.
+     * Only backends whose panel distinguishes the two honor it ([supportsFullRefreshInterval]).
+     */
+    fun setFullRefreshInterval(every: Int) {}
+
+    /** Whether [setFullRefreshInterval] has any effect; hosts hide the setting otherwise. */
+    fun supportsFullRefreshInterval(): Boolean = false
 
     /** Enable an optional vendor-native live preview path, when the backend exposes one. */
     fun setVendorNativePreviewEnabled(enabled: Boolean) {}
@@ -218,4 +246,16 @@ interface InkBackend {
      * Viwoods/Generic (they clear ghosting through their own gcRefresh path).
      */
     fun cleanNextReconcile() {}
+}
+
+/** See [InkBackend.stylusButtonMode]. */
+enum class StylusButtonMode {
+    /** No firmware-specific rule; hosts keep their existing side-button behavior. */
+    UNMANAGED,
+
+    /** The firmware draws no ink and reports no points while the button is held: the host must erase. */
+    HOST_ERASES,
+
+    /** The firmware inks and reports the stroke as usual: the host must not also erase. */
+    FIRMWARE_INKS,
 }

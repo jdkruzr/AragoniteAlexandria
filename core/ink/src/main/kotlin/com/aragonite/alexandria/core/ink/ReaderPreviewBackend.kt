@@ -8,7 +8,7 @@ import com.aragonite.alexandria.core.ink.*
 /** Explicit preview routing for the shared reader surface; ordinary writer routing is unchanged. */
 class ReaderPreviewBackend(
     private val native: InkBackend,
-    private val canSwitch: Boolean = native is BooxInkBackend,
+    private val canSwitch: Boolean = native is BooxInkBackend || native is IReaderInkBackend,
     private val vendorDirect: Boolean = native is ViwoodsBackend,
 ) : InkBackend by native {
     init {
@@ -42,6 +42,10 @@ class ReaderPreviewBackend(
     override fun ownsInput() = !matched && native.ownsInput()
     val ownsHardwareErase get() = vendorDirect && ownsInput()
     override fun usesFirmwareInk() = !matched && native.usesFirmwareInk()
+    override fun publishCommittedInk(host: View, dirty: Rect) =
+        if (matched) host.invalidate(dirty) else native.publishCommittedInk(host, dirty)
+    // Matched input has detached the firmware, so its side-button rule no longer applies.
+    override fun stylusButtonMode() = if (matched) StylusButtonMode.UNMANAGED else native.stylusButtonMode()
     override fun setInputSuspended(suspended: Boolean) { this.suspended = suspended; applySuspension() }
     private fun applySuspension() = native.setInputSuspended(suspended || matched)
     override fun updatePen(penParams: PenParams) {

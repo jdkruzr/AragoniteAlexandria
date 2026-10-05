@@ -110,6 +110,11 @@ data class Settings(
      * MotionEvent plus WritingSurface renderer.
      */
     val viwoodsNativePreview: Boolean = true,
+    /**
+     * Per-device: on panels whose backend supports it (iReader/Musnap), every Nth reader/UI refresh
+     * is a full ghost-clearing flash and the rest are partial. 0 = never full; 1 = always full.
+     */
+    val fullRefreshEvery: Int = 5,
 ) {
     fun isSyncEnabled(hasCompleteConfiguration: Boolean): Boolean =
         syncEnabled ?: hasCompleteConfiguration

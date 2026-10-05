@@ -55,6 +55,7 @@ dependencyResolutionManagement {
 rootProject.name = "AragoniteAlexandria"
 
 include(":core:ink")
+include(":core:ink-ireader-stubs")
 include(":core:format")
 include(":core:reader")
 project(":core:reader").buildFileName = "android.gradle.kts"

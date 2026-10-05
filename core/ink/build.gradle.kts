@@ -34,4 +34,8 @@ dependencies {
         exclude(group = "com.android.support", module = "appcompat-v7")
     }
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+
+    // iReader/Musnap firmware ink (android.eink.*): signatures only. The device's boot classpath
+    // provides the real classes; compileOnly keeps them out of every APK. Only VendorAhwPort uses them.
+    compileOnly(project(":core:ink-ireader-stubs"))
 }

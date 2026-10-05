@@ -181,7 +181,7 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
         CanonicalBrushRenderer.drawStroke(canvas, stroke, transform, brushPaint)
         val dirty = strokeDirtyRect(stroke)
         bitmap = updated; paintedRevision = inkRevision; paintedGeometry = configuredGeometry; paintedSession = session
-        invalidate(dirty)
+        backend.publishCommittedInk(this, dirty)
         return dirty
     }
     private fun strokeDirtyRect(stroke: Stroke): Rect {
@@ -379,7 +379,11 @@ class ReaderInkSurface(context: Context, private val backend: InkBackend,
         val isPen = event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
         if (!isPen) return false
         if(!inputEnabled()) {if(inStroke) cancel();return true}
-        val erasing = tool == Tool.StrokeEraser || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER || event.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY)
+        // When the firmware inks button-held strokes (iReader with a non-eraser button setting), the
+        // button must not also erase what it is drawing.
+        val buttonErases = event.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY) &&
+            backend.stylusButtonMode() != StylusButtonMode.FIRMWARE_INKS
+        val erasing = tool == Tool.StrokeEraser || event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER || buttonErases
         if(erasing && !eraseEnabled) return true
         // Direct Viwoods now feeds hardware erasing too; don't ingest duplicate MotionEvents.
         if (backend.ownsInput() && tool == Tool.Pen && (!erasing ||

@@ -22,7 +22,6 @@ import com.onyx.android.sdk.pen.data.TouchPointList
 import com.onyx.android.sdk.pen.style.StrokeStyle
 import com.onyx.android.sdk.rx.RxManager
 import com.onyx.android.sdk.utils.DeviceInfoUtil
-import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -217,11 +216,7 @@ class BooxInkBackend(private val appContext: Context?) : InkBackend {
         // API 28+, so exemptions must be installed before any SDK call. RxManager.initAppContext
         // primes the SDK's Rx plumbing. Both are defensive — a failure here still lets the app run
         // (raw drawing simply won't engage), it just must not crash.
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HiddenApiBypass.addHiddenApiExemptions("")
-        } catch (t: Throwable) {
-            Log.w(TAG, "hiddenapibypass exemption failed", t)
-        }
+        HiddenApiAccess.ensure()
         try {
             appContext?.let { RxManager.Builder.initAppContext(it) }
         } catch (t: Throwable) {
