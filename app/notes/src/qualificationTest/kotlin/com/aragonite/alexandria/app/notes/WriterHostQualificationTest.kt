@@ -437,8 +437,7 @@ class WriterHostQualificationTest {
             assertEquals(creatorGeometry.width,measuredNotebook.pageWidth)
             assertEquals(creatorGeometry.height,measuredNotebook.pageHeight)
             withContext(Dispatchers.Main) {
-                assertSame(store,field(writer,"store"));assertNull(field(writer,"syncController"))
-                assertEquals(false,field(writer,"promptedStorage"))
+                assertSame(store,field(writer,"store")) // Borrowed owner; the writer has no sync or storage paths of its own.
                 val sink=writer.findViewById<DrawView>(R.id.draw_view).inputStrokeSink()
                 sink.begin(Tool.Pen,PenParams.of(PenVariant.FOUNTAIN,PenWidthLevel.DEFAULT))
                 sink.accept(InkSample(1500,2000,300,1000),InkPhase.DOWN)
@@ -457,7 +456,7 @@ class WriterHostQualificationTest {
             assertEquals(listOf(saved),ink());assertEquals(identity,store.readerIdentity());assertEquals(1,opens.get())
             assertVisiblePaper(writer)
             withContext(Dispatchers.Main) {
-                assertSame(store,field(writer,"store"));assertNull(field(writer,"syncController"))
+                assertSame(store,field(writer,"store")) // Borrowed owner; the writer has no sync or storage paths of its own.
                 writer.findViewById<View>(R.id.btn_notebooks).performClick()
             }
             awaitActivity(ReaderQualificationActivityRead::class.java)
@@ -666,8 +665,16 @@ class WriterHostQualificationTest {
             accept("Profoundly Unserious")
             assertEquals("Profoundly Unserious",rows("SELECT name FROM notebook WHERE id='$notebookId'").single().single())
             val finalOps=rows("SELECT * FROM rhizome_outbox ORDER BY op_seq")
-            card("Profoundly Unserious",true);accept(null)
-            card("Profoundly Unserious",true);accept("Nope",positive=false)
+            card("Profoundly Unserious",options=true);accept(null)
+            card("Profoundly Unserious",options=true);accept("Nope",positive=false)
+            // On the shared shelf a notebook long-press starts selection (since c00e756), not Properties.
+            card("Profoundly Unserious",true)
+            waitUntil("Notebook Selection") {withContext(Dispatchers.Main) {
+                reader.window.decorView.findViewWithTag<View>("notebookSelection")?.isShown==true
+            }}
+            withContext(Dispatchers.Main) {
+                assertNull(SharedLibraryView::class.java.getDeclaredField("prompt").apply {isAccessible=true}.get(shelf()))
+            }
             assertEquals(finalOps,rows("SELECT * FROM rhizome_outbox ORDER BY op_seq"))
             assertEquals(initialOps.size+4,finalOps.size) // two creates, folder rename, notebook rename
             assertEquals(geometryBefore,rows("SELECT aspect_long_axis,page_width,page_height FROM notebook"))

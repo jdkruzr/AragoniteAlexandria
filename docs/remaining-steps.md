@@ -101,7 +101,7 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
   related qualification subset (11 classes, 33 tests) on the Ocean has no regressions after test
   reflection fixes: the remaining failures fail identically on the pre-activation build 382cc6a.
   Settings → Sync prefill from legacy credentials deliberately skipped (no legacy installs matter).
-- [ ] Pre-existing Ocean qualification failures (also failed on 382cc6a). 2026-10-05 follow-up:
+- [x] Pre-existing Ocean qualification failures (also failed on 382cc6a). 2026-10-05 follow-up:
   - fixed (stale tests): `SharedSyncQualificationTest` now checks Settings → Sync (the shelf dialog
     was retired 2026-09-14); `SharedLibrarySearch…NarrowRowUsable` (the view choice moved to the
     breadcrumb row); `WriterHost…writerPenuKeepsExactWidths…` (its injected contact sat in the
@@ -110,8 +110,12 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
     `refreshDrawableState` (no pressed flash on e-ink); the test now refreshes explicitly. Passes.
   - `RestoreFlowQualificationTest` is runner-driven: `restore-run.mjs --serial … --ub-repo ../ultrabridge`
     passed all five phases on the Ocean (2026-10-05). Bare `am instrument` always fails its argument check.
-  - open: `WriterHost…sharedFolderAndPropertiesDialogs…` times out on "Notebook Dialog" after a
-    long-press on the just-renamed notebook card (likely a recycled card view after re-sort).
+  - fixed (stale test, 2026-10-05): `WriterHost…sharedFolderAndPropertiesDialogs…` long-pressed a
+    *notebook* card for Properties, but on the shared shelf that starts selection (since `c00e756`);
+    it now uses the card's ⋯ action and asserts that long-press selects without writes. Also dropped
+    reflection on the deleted writer fields `syncController`/`promptedStorage`. Whole class on the
+    Ocean: `OK (6 tests)`. One earlier class run failed `sharedSelectionMoves…` once (error not
+    captured; passes alone and in the rerun). Watch for it.
 - [x] Production launcher opens straight into the shared Library on a normal
   install. There is no create/select-library setup screen; the default library is
   created silently on first run. Restore and replace stay available, but in
