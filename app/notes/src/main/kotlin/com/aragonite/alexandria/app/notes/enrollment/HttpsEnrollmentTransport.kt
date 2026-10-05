@@ -59,6 +59,10 @@ internal class HttpsEnrollmentTransport(
             }
         } catch (e: CancellationException) { throw e }
         catch (_: SSLException) { EnrollmentResult.SECURE_CONNECTION_REQUIRED }
+        // Failed before any byte reached a server (name lookup, refused, no route).
+        catch (_: java.net.UnknownHostException) { EnrollmentResult.UNREACHABLE }
+        catch (_: java.net.ConnectException) { EnrollmentResult.UNREACHABLE }
+        catch (_: java.net.NoRouteToHostException) { EnrollmentResult.UNREACHABLE }
         catch (_: IOException) { EnrollmentResult.RETRYABLE }
         finally { connection?.disconnect() }
     }

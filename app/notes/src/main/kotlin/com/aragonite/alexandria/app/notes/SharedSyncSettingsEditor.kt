@@ -157,6 +157,7 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
             EnrollmentResult.RETRYABLE -> R.string.sync_setup_retryable
             EnrollmentResult.SECURE_CONNECTION_REQUIRED -> R.string.sync_setup_tls
             EnrollmentResult.REQUEST_REJECTED -> R.string.sync_setup_request
+            EnrollmentResult.UNREACHABLE -> R.string.sync_setup_unreachable
             EnrollmentResult.PRIVATE_STORAGE_UNAVAILABLE -> R.string.sync_setup_private
             EnrollmentResult.RESTORED_LOCAL_ONLY -> R.string.library_restore_sync_paused
         }

@@ -12,7 +12,7 @@
     <string name="sync_setup_account">Server Username</string>
     <string name="sync_setup_password">Server Password (Not Saved)</string>
     <string name="sync_setup_connect">Connect Device</string>
-    <string name="sync_setup_bound">The first connection attempt fixes this library’s server and username. Retries reuse the same device identity. Changing servers requires recovery. Reconnecting after a backup restore is separate and requires explicit confirmation before replacing the shared library.</string>
+    <string name="sync_setup_bound">Once a server accepts this device, the library stays connected to that server and username; changing them later requires recovery. If the server can’t be reached or rejects the details, nothing is kept and you can correct them. Retries after an interrupted connection reuse the same device identity. Reconnecting after a backup restore is separate and requires explicit confirmation before replacing the shared library.</string>
     <string name="sync_setup_enable">Enable Sync</string>
     <string name="sync_setup_minutes">Check Other Devices Every (Minutes)</string>
     <string name="sync_setup_schedule">While the app is open, saved edits already queue sync automatically. This interval also checks for changes from other devices. 0 disables periodic checks; 1–1440 minutes is supported. Sync pauses when the app is not in the foreground. Disabling sync keeps local data and queued changes.</string>
@@ -25,11 +25,12 @@
     <string name="sync_setup_confirmed">Device connection saved. This is not a backup completion status.</string>
     <string name="sync_setup_recovery">Private device identity needs recovery. No replacement identity was created.</string>
     <string name="sync_setup_target">This library is already bound to a different server or username.</string>
-    <string name="sync_setup_rejected">Server Rejected The Username Or Password.</string>
+    <string name="sync_setup_rejected">The server rejected the username or password. Nothing was saved; correct them and connect again.</string>
     <string name="sync_setup_conflict">Server library binding conflicts. No existing library was adopted.</string>
     <string name="sync_setup_unsupported">Server does not support device enrollment.</string>
     <string name="sync_setup_retryable">Connection did not complete. Check the network and retry.</string>
     <string name="sync_setup_tls">A trusted HTTPS connection is required.</string>
+    <string name="sync_setup_unreachable">The server could not be reached. Check the address; nothing was saved.</string>
     <string name="sync_setup_request">Server did not accept the enrollment request.</string>
     <string name="sync_setup_private">Private settings could not be verified or saved. Sync is paused. Restart to check storage before retrying.</string>
 </resources>

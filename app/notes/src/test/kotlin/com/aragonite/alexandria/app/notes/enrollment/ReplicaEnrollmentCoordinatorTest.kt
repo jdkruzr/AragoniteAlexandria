@@ -51,6 +51,40 @@ class ReplicaEnrollmentCoordinatorTest {
         assertFalse(approval.toString().contains(approval.password))
     }
 
+    @Test fun aDefinitelyRefusedOrUnreachableFirstAttemptDoesNotFixTheServer()=runBlocking {
+        for(failure in ReplicaEnrollmentCoordinator.DEFINITELY_NOT_ENROLLED) {
+            val backend=Backend();val vault=ReplicaCredentialsStore(backend)
+            vault.claimLocal(target.library,target.replica)
+            val typo="https://ub.exmaple"
+            val sent=mutableListOf<String>()
+            val c=controller(vault,EnrollmentTransport {scope,_,_ -> sent.add(scope.server)
+                if(scope.server==typo) failure else EnrollmentResult.CONFIRMED})
+            assertEquals(failure,c.approve(typo,approval),"$failure")
+            assertEquals(EnrollmentResult.LOCAL_ONLY,c.inspect(target.server,target.account),"$failure")
+            assertEquals(EnrollmentResult.CONFIRMED,c.approve(target.server,approval),"$failure") // correct details now accepted
+            assertEquals(listOf(typo,target.server),sent)
+        }
+    }
+
+    @Test fun anAmbiguousFailureKeepsTheBindingForASameIdentityRetry()=runBlocking {
+        val backend=Backend();val vault=ReplicaCredentialsStore(backend)
+        vault.claimLocal(target.library,target.replica)
+        val c=controller(vault,EnrollmentTransport {_,_,_ -> EnrollmentResult.RETRYABLE})
+        assertEquals(EnrollmentResult.RETRYABLE,c.approve(target.server,approval))
+        // The server may have committed: another target is refused, the same one stays pending.
+        assertEquals(EnrollmentResult.DIFFERENT_TARGET,c.approve("https://other.example",approval))
+        assertEquals(EnrollmentResult.PREPARED,c.inspect(target.server,target.account))
+    }
+
+    @Test fun aConfirmedBindingIsNeverAbandoned()=runBlocking {
+        val backend=Backend();val vault=ReplicaCredentialsStore(backend)
+        vault.claimLocal(target.library,target.replica)
+        assertEquals(EnrollmentResult.CONFIRMED,controller(vault,EnrollmentTransport {_,_,_ -> EnrollmentResult.CONFIRMED}).approve(target.server,approval))
+        val hash=vault.read(target)!!.tokenHash
+        assertFailsWith<IllegalStateException> {vault.abandonPreparedEnrollment(target,hash)}
+        assertTrue(vault.read(target)!!.enrolled)
+    }
+
     @Test fun missingCorruptOrUnavailablePrivateStateNeverSendsOrMints()=runBlocking {
         val backend=Backend();val vault=ReplicaCredentialsStore(backend)
         val c=controller(vault,EnrollmentTransport {_,_,_->error("No network permitted")})
@@ -71,21 +105,27 @@ class ReplicaEnrollmentCoordinatorTest {
     @Test fun changedTargetAndBindingRejectionsNeverAdoptRotateOrFallBack()=runBlocking {
         val backend=Backend();val vault=ReplicaCredentialsStore(backend)
         vault.claimLocal(target.library,target.replica)
-        var response=EnrollmentResult.ADMIN_REJECTED
+        var response=EnrollmentResult.RETRYABLE
         var calls=0
         val c=controller(vault,EnrollmentTransport {_,_,admin ->
             assertFalse(admin.adoptLegacy);calls++;response
         })
+        // An attempt the server may have committed fixes the target and its token.
         assertEquals(response,c.approve(target.server,approval))
         val token=vault.read(target)!!.token
         assertEquals(EnrollmentResult.DIFFERENT_TARGET,c.approve("https://another.example",approval))
         assertEquals(1,calls)
-        for(result in listOf(EnrollmentResult.BINDING_CONFLICT,EnrollmentResult.SERVER_UNSUPPORTED,
-            EnrollmentResult.RETRYABLE,EnrollmentResult.SECURE_CONNECTION_REQUIRED)) {
+        for(result in listOf(EnrollmentResult.BINDING_CONFLICT,EnrollmentResult.RETRYABLE)) {
             response=result
             assertEquals(result,c.approve(target.server,approval))
             assertEquals(token,vault.read(target)!!.token)
             assertFalse(vault.read(target)!!.enrolled)
+        }
+        // A refusal on a retry never drops a binding an earlier ambiguous attempt may have committed.
+        for(result in ReplicaEnrollmentCoordinator.DEFINITELY_NOT_ENROLLED) {
+            response=result
+            assertEquals(result,c.approve(target.server,approval))
+            assertEquals(token,vault.read(target)!!.token)
         }
     }
 

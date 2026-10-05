@@ -108,6 +108,16 @@ class ReplicaCredentialsStore(private val backend: KeyValueBackend) {
         credential // Durability precedes every network attempt, including retry.
     }
 
+    /** Undo [prepareEnrollment] after an attempt the server certainly did not accept. Only the
+     * exact unconfirmed binding just prepared is cleared; a confirmed or different one never is. */
+    fun abandonPreparedEnrollment(scope: ReplicaCredentialScope, expectedTokenHash: String) = synchronized(backend.strictLock) {
+        val record = checkNotNull(load(scope.library)) { "Private replica credential missing; recovery required" }
+        checkTarget(record, scope)
+        val old = record.credential ?: return@synchronized
+        check(!old.enrolled && old.tokenHash == expectedTokenHash) { "Only an unconfirmed attempt can be abandoned" }
+        save(Record(record.library, record.replica, null, null))
+    }
+
     fun markEnrolled(scope: ReplicaCredentialScope,expectedTokenHash: String): ReplicaCredential = synchronized(backend.strictLock) {
         val record=checkNotNull(load(scope.library)) { "Private replica credential missing; recovery required" }
         checkTarget(record, scope)

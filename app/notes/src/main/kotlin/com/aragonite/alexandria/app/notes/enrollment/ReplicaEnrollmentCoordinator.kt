@@ -12,6 +12,8 @@ enum class EnrollmentResult {
     LOCAL_ONLY, PREPARED, CONFIRMED, RECOVERY_REQUIRED, DIFFERENT_TARGET,
     ADMIN_REJECTED, BINDING_CONFLICT, SERVER_UNSUPPORTED, RETRYABLE,
     SECURE_CONNECTION_REQUIRED, REQUEST_REJECTED,
+    /** Host not found / connection refused: nothing was sent, so the server cannot have enrolled us. */
+    UNREACHABLE,
     PRIVATE_STORAGE_UNAVAILABLE, RESTORED_LOCAL_ONLY,
 }
 
@@ -69,6 +71,15 @@ internal class ReplicaEnrollmentCoordinator(
 
         // No DB executor/transaction is held during DNS, TLS, upload or response wait.
         val response = withContext(io) { transport.enroll(scope, credential.tokenHash, approval) }
+        if (before == EnrollmentResult.LOCAL_ONLY && response in DEFINITELY_NOT_ENROLLED) {
+            // This attempt minted the binding and the server certainly holds none (it refused, isn't
+            // an UltraBridge, or was never reached), so a mistyped server or username must not stay
+            // fixed to this library. Ambiguous outcomes (timeouts, 5xx), or a binding left by an
+            // earlier ambiguous attempt, are kept: the server may have committed that token.
+            try { withContext(io) { credentials.abandonPreparedEnrollment(scope, credential.tokenHash) } }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { return@withLock EnrollmentResult.PRIVATE_STORAGE_UNAVAILABLE }
+        }
         if (response != EnrollmentResult.CONFIRMED) return@withLock response
         // A closed/replaced owner cannot consume this result. Response loss/cancellation
         // leaves PREPARED intact; explicit retry uses exactly the same site and token hash.
@@ -78,5 +89,11 @@ internal class ReplicaEnrollmentCoordinator(
             EnrollmentResult.CONFIRMED
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { EnrollmentResult.PRIVATE_STORAGE_UNAVAILABLE }
+    }
+
+    internal companion object {
+        /** Outcomes after which the server cannot have recorded this device. */
+        val DEFINITELY_NOT_ENROLLED = setOf(EnrollmentResult.ADMIN_REJECTED, EnrollmentResult.SERVER_UNSUPPORTED,
+            EnrollmentResult.SECURE_CONNECTION_REQUIRED, EnrollmentResult.REQUEST_REJECTED, EnrollmentResult.UNREACHABLE)
     }
 }

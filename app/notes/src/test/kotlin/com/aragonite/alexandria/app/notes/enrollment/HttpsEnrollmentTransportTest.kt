@@ -62,6 +62,14 @@ class HttpsEnrollmentTransportTest {
         } }
     }
 
+    @Test fun aServerThatWasNeverReachedIsUnreachableNotRetryable()=runBlocking {
+        // A closed port: the connection is refused before any request bytes are sent.
+        val closed=server().also {it.shutdown()}
+        assertEquals(EnrollmentResult.UNREACHABLE,transport().enroll(scope(closed),"a".repeat(64),approval))
+        val unknown=ReplicaCredentialScope("https://no-such-host.invalid/",approval.account,"library","01ARZ3NDEKTSV4RRFFQ69G5FAV")
+        assertEquals(EnrollmentResult.UNREACHABLE,transport().enroll(unknown,"a".repeat(64),approval))
+    }
+
     @Test fun defaultTrustRejectsUntrustedCertificateAndCleartextScope()=runBlocking {
         assertFailsWith<IllegalArgumentException> {ReplicaCredentialScope("http://localhost","author","library","replica")}
         server().use {server ->
