@@ -86,7 +86,7 @@ queue) runs only in the qualification build, behind the "create library" setup
 screen; the production launcher `MainActivity` is still the writer-only ForestNote
 host (`NotebookStore.create`, `qualifyReaderStorage=false`).
 
-- Progress 2026-10-05 (commits 5fecb6c..3b41ebd): production now launches `LibraryActivityRead`
+- Progress 2026-10-05 (commits 5fecb6c..6ab3354; legacy paths retired in 6ab3354): production now launches `LibraryActivityRead`
   over a process-wide `LibraryController` (`LibraryHost`); the qualification classes are thin
   subclasses. Device check on the Ocean, `productionLab` package only:
   - fresh install → storage choice → library created silently → Library; pen edge swipes are a
@@ -112,10 +112,11 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
   install. There is no create/select-library setup screen; the default library is
   created silently on first run. Restore and replace stay available, but in
   Settings, not as a gate.
-- [ ] Move the integrated hosts (Library-as-home, reader, shared Settings,
+- [x] Move the integrated hosts (Library-as-home, reader, shared Settings,
   recognition queue, restore) from `src/qualification` into the production
   build. Keep qualification as an isolated test harness only.
-- [ ] Sync as a **fresh installation against an existing UltraBridge server**
+- [x] (Shared mode chosen; verified against a disposable shared-mode `assetlab`. The real
+  server cutover is the user's step, per UltraBridge's cutover doc.) Sync as a **fresh installation against an existing UltraBridge server**
   using the ForestNote-compatible protocol. Verify before claiming it, because
   these are known divergences:
   - The legacy `SyncController` uses the ForestNote registry hash. The shared
@@ -124,17 +125,18 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
     admits, and confirm with a real join from an empty install.
   - Duplicate backup formats need one answer: `.forestnote-backup` vs
     `.alexandria-backup`, and the `archive.forestnote` recovery name.
-- [ ] Upgrade path: existing production installs keep their
+- [x] (Superseded 2026-10-05: devices get Alexandria fresh and sync; a legacy-synced
+  production library is left untouched beside a new one.) Upgrade path: existing production installs keep their
   `/sdcard/AragoniteAlexandria/default.forestnote` library and credentials across
   the switch. Certificate-matched in-place upgrade; never clear data.
-- [ ] Name the production writer and reader host Activity classes so they contain
+- [x] Name the production writer and reader host Activity classes so they contain
   `ActivityNote` / `ActivityRead`. The iReader ROM's `IreaderEdgeGesture` ignores
   stylus edge swipes only when the focused class name matches; otherwise a pen
   near the left margin fires "back". Keep `.MainActivity` as an `activity-alias`
   for launcher shortcuts and deep links (an alias resolves to its target class,
   which is the name the ROM checks). The qualification hosts already use
   `WriterQualificationActivityNote` / `ReaderQualificationActivityRead`.
-- [ ] The production reader host must call `StatusBarPolicy.apply` like
+- [x] The production reader host must call `StatusBarPolicy.apply` like
   `ReaderQualificationActivityRead` does (the writer, `MainActivity`, already does). On
   iReader a visible status bar repaints during handwriting and makes firmware ink vanish
   (`docs/research/ireader-ahw-2026-10.md`, "The hesitation, solved").
@@ -142,6 +144,10 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
   while writing/reading as a setting on all devices, defaulting on where
   `prefersHiddenStatusBar()` is true. Check Boox and Viwoods for the same class of
   foreign-repaint interference before choosing defaults.
+- [ ] Follow-ups: the writer's `onCreate` still carries dead launch-routing branches for an
+  unattached writer (`LaunchLogic`, start-view caching paths); `LibrarySetupView` wording is
+  lab-flavoured for production recovery states; book shelf ↔ sticky-note ink on the Ocean
+  untested; sync status timestamp is per session only.
 - This is UltraBridge sync, not the paused C3 cloud Server deployment. Don't
   advance C3 as part of this.
 

@@ -19,6 +19,32 @@ dependencies and explicitly paused/deferred work.
 - Package base is `com.aragonite.alexandria`. Qualification uses a separate package
   and test APK; do not infer the installed package or signature from old commands.
 
+## Production activation (C2b, 2026-10-05)
+
+The production app **is now the integrated Alexandria app**. `LibraryActivityRead` is the
+launcher (Library with Notebooks + Books, reader); `NotebookActivityNote` (writer) and
+`SettingsActivity` borrow one process-wide owner, `LibraryController` via `LibraryHost`
+(`recovery/`). There is no setup screen: first run asks where the library lives (All files
+access → `/sdcard/AragoniteAlexandria`, or app storage), then creates it silently. Sync is
+shared-mode only (enrollment + bearer token + combined hash) against UltraBridge built from
+`integration/forestread` with `shared_library: true`; the legacy `SyncController`, legacy
+Settings overlay and `.forestnote-backup` restore are deleted.
+
+- The production library file is chosen from read-only probes (`ProductionLibraryResolver`):
+  a never-synced writer library upgrades in place after a confirmation; a legacy-synced
+  `default.forestnote` stays untouched and `alexandria.forestnote` is created beside it.
+  Devices are expected to get Alexandria fresh and sync down (ForestNote is a separate
+  package and stays as the safety net).
+- `productionLab` (`com.aragonite.alexandria.productionlab`, `/sdcard/AragoniteAlexandriaLab`)
+  rehearses production on real devices without touching the user's library.
+- Qualification classes are thin subclasses of the production hosts (`QualificationHarness`
+  via `AlexandriaHosts`); their names, isolated workspaces and setup screen are unchanged.
+- Verified on the Musnap Ocean: fresh install, set-aside upgrade, and a notebook + book +
+  highlight + EPUB round trip through a disposable shared-mode `assetlab`. Details and open
+  items: C2b in [remaining steps](remaining-steps.md).
+- UltraBridge side (sibling repo): branch `alexandria-naming-and-books` (Alexandria naming,
+  read-only Books/annotations pages, book download), local only.
+
 ## Current plans, in reading order
 
 1. [PDF/stickies/corrections](design-plans/2026-09-20-pdf-sticky-annotations.md):
@@ -94,8 +120,9 @@ old SSH addresses and wake/unlock state are not current facts.
 
 **User paused Alexandria/Rhizome cloud deployment/porting before this context split.**
 Do not deploy, enroll tablets or advance that step without a new request. The
-C1 (checkpoint and verification) was completed on 2026-09-29; the next client work is
-C2 in [remaining steps](remaining-steps.md), or whatever task the user chooses. Final small-device/cross-device release
+C1 (checkpoint and verification) was completed on 2026-09-29 and C2b production activation
+landed 2026-10-05; see [remaining steps](remaining-steps.md) for what is open, or whatever task the
+user chooses. Final small-device/cross-device release
 acceptance belongs near the end, packaging/signing last, README/branding polish
 after functional work; don't turn deferred features into surprise release blockers.
 
