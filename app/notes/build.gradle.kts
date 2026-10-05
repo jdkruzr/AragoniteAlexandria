@@ -16,6 +16,14 @@ android {
             applicationIdSuffix = ".qualification"
             matchingFallbacks += "debug"
         }
+        // Production-shaped package for rehearsing upgrades on real devices without touching the
+        // user's library: its own package data and its own /sdcard folder (StorageLocation).
+        create("productionLab") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".productionlab"
+            matchingFallbacks += "debug"
+            resValue("string", "alexandria_name", "Alexandria Lab")
+        }
     }
     // Manifest merger directives cannot contain placeholders. Keep the small network
     // overlay separately; a host test pins Internet + connectivity-state permissions.
@@ -45,8 +53,9 @@ android {
         // warning). Return defaults instead of throwing "not mocked".
         unitTests.isReturnDefaultValues = true
     }
-    // Reuse checked renderer sources; do not ship the lab's IndexedDB app/fixtures.
-    sourceSets.getByName("qualification").assets.srcDir(layout.buildDirectory.dir("generated/sharedReaderAssets"))
+    // Reuse checked renderer sources; do not ship the lab's IndexedDB app/fixtures. Every variant
+    // ships the reader (production activation), so builds need Node for :app:readerlab assets.
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/sharedReaderAssets"))
 
     // Three Onyx native artifacts (onyxsdk-pen, onyxsdk-pennative, mmkv) each bundle their own
     // libc++_shared.so — take the first and move on (matches the proven `notable` packaging).
@@ -75,7 +84,7 @@ val prepareSharedReaderAssets by tasks.registering(Sync::class) {
     }
     from("../readerlab/build/generated/readerAssets") {include("readerlab/vendor/**","readerlab/reader-strings.js","readerlab/reader-strings.json")}
 }
-tasks.matching {it.name=="preQualificationBuild"}.configureEach {dependsOn(prepareSharedReaderAssets)}
+tasks.matching {it.name.startsWith("pre") && it.name.endsWith("Build")}.configureEach {dependsOn(prepareSharedReaderAssets)}
 
 dependencies {
     implementation(libs.findLibrary("androidx-compose-foundation").get())

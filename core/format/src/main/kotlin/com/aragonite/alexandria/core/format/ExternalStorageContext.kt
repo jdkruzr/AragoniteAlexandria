@@ -80,6 +80,14 @@ class ExternalStorageContext(base: Context, private val dbDir: File) : ContextWr
 object StorageLocation {
     private const val TAG = "StorageLocation"
     internal const val EXTERNAL_DIR_NAME = "AragoniteAlexandria"
+    internal const val LAB_DIR_NAME = "AragoniteAlexandriaLab"
+
+    /**
+     * The `/sdcard` folder for [packageName]. The `.productionlab` build rehearses production
+     * upgrades on real devices, so it must never share the production library folder.
+     */
+    fun externalDirName(packageName: String): String =
+        if (packageName.endsWith(".productionlab")) LAB_DIR_NAME else EXTERNAL_DIR_NAME
 
     /** Sidecar files SQLite keeps next to the main DB; migrated alongside it. */
     private val SIDECAR_SUFFIXES = listOf("-wal", "-shm", "-journal")
@@ -92,7 +100,7 @@ object StorageLocation {
      */
     fun resolve(context: Context, dbFilename: String): Context {
         return try {
-            val dbDir = File(externalRoot(), EXTERNAL_DIR_NAME)
+            val dbDir = File(externalRoot(), externalDirName(context.packageName))
             val externalDb = File(dbDir, dbFilename)
             val privateDb = context.getDatabasePath(dbFilename)
 

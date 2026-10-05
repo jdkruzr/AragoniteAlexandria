@@ -13,6 +13,12 @@ class StorageLocationLogicTest {
         assertEquals("AragoniteAlexandria",StorageLocation.EXTERNAL_DIR_NAME)
     }
 
+    @Test fun `the production lab package never shares the production library folder`() {
+        assertEquals("AragoniteAlexandria", StorageLocation.externalDirName("com.aragonite.alexandria"))
+        assertEquals("AragoniteAlexandriaLab", StorageLocation.externalDirName("com.aragonite.alexandria.productionlab"))
+        assertEquals("AragoniteAlexandria", StorageLocation.externalDirName("com.aragonite.alexandria.qualification"))
+    }
+
     @Test
     fun `external unwritable always falls back to private`() {
         // Whatever the DB-existence state, an unusable /sdcard must never dead-end the app.
