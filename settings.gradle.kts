@@ -18,6 +18,16 @@ includeBuild("../vw_ink_sdk_unofficial") {
     }
 }
 
+// iReader/Zhangyue firmware ink (Musnap Ocean): unofficial SDK plus never-packaged android.eink.* stubs.
+includeBuild("../ireader_ink_sdk_unofficial") {
+    dependencySubstitution {
+        substitute(module("io.github.ireaderunofficial:ireader-ink"))
+            .using(project(":ireader-ink"))
+        substitute(module("io.github.ireaderunofficial:ireader-ink-stubs"))
+            .using(project(":ireader-ink-stubs"))
+    }
+}
+
 // D22: compile the integration dependency from a verified source revision, never
 // overwrite the published 0.8.2 artifacts in mavenLocal with unpublished code.
 val rhizomeRoot = file("../rhizome")
@@ -55,7 +65,6 @@ dependencyResolutionManagement {
 rootProject.name = "AragoniteAlexandria"
 
 include(":core:ink")
-include(":core:ink-ireader-stubs")
 include(":core:format")
 include(":core:reader")
 project(":core:reader").buildFileName = "android.gradle.kts"

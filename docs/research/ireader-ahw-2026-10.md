@@ -170,19 +170,19 @@ Measured with the probe's commit modes, the stock notebook's logs (its logger ho
 
 ## Code map
 
-- `core/ink-ireader-stubs`: `compileOnly` signatures for `android.eink.*`. Never packaged; the
-  qualification APK was verified to contain zero `android.eink` classes.
-- `IReaderAhwPort` is the only vendor seam. `VendorAhwPort` is the device implementation.
-  `IReaderInkLogic` holds the pure policy and is unit-tested, including the stock framework's
-  real 12-point fixture.
-- `IReaderInkBackend`: detection (vendor classes plus `ro.eink.screen.type`), bind, gate, ingest,
-  deferred publish, and reconcile, which is a host invalidate plus an optional
-  `EPDCDevice.forceRefresh(34)`.
-- New `InkBackend` seams: `createInputSurface`, `stylusButtonMode`, `publishCommittedInk`,
-  `runWhenPenRests`, `prefersHiddenStatusBar` (applied by `app:notes` `StatusBarPolicy`). All
-  default to the old behaviour.
-- Follow-up: the port, the stubs and the logic are vendor-only. Lift them into a standalone
-  library, as with `vw_ink_sdk_unofficial`, once production activation settles.
+- **Vendor access lives in the unofficial SDK**, sibling repo `../ireader_ink_sdk_unofficial` (included
+  build, like the Viwoods SDK). `IReaderInk` covers detection and properties and references no vendor
+  types. `AhwSession` covers `createSurface`, `refresh`, connect/gate/pen and the `AhwListener`.
+  `ireader-ink-stubs` holds the `compileOnly` `android.eink.*` signatures; dexdump confirms zero
+  `android.eink` class definitions in the APKs.
+- `IReaderAhwPort` is the backend's only vendor seam. `VendorAhwPort` is a thin adapter over the SDK.
+  `IReaderInkLogic` holds the pure policy and is unit-tested, including the stock framework's real
+  12-point fixture.
+- `IReaderInkBackend`: binding, gating, ingest, deferred publish (`publishCommittedInk`,
+  `runWhenPenRests`), and reconcile, which is a host invalidate plus an optional full GC16.
+- `InkBackend` seams: `createInputSurface`, `stylusButtonMode`, `publishCommittedInk`,
+  `runWhenPenRests`, `prefersHiddenStatusBar` (applied by `app:notes` `StatusBarPolicy`). All default
+  to the old behaviour.
 
 ## Not yet verified / open
 
