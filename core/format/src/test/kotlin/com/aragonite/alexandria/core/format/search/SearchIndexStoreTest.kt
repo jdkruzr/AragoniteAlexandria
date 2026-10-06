@@ -144,4 +144,21 @@ class SearchIndexStoreTest {
         assertTrue(s.setOutline("b", listOf(2 to "Later")))
         assertNull(s.chapter("b", 1)); assertEquals("Later", s.chapter("b", 2))
     }
+
+    @Test fun folderScopeAndTypedVersusHandwritingSources() = bothModes { s ->
+        s.upsert(listOf(
+            doc(SearchDocKind.PAGE, "typed", body = "orchard plans").copy(folderId = "garden"),
+            doc(SearchDocKind.PAGE, "written").copy(folderId = "garden", ink = "orchard sketch"),
+            doc(SearchDocKind.PAGE, "root", body = "orchard notes"),
+            doc(SearchDocKind.FOLDER, "garden", title = "Orchard Folder").copy(folderId = null)))
+        assertEquals(setOf("page:typed", "page:written", "page:root", "folder:garden"), keys(s.search(SearchQuery("orchard"))).toSet())
+        assertEquals(setOf("page:typed", "page:written"), keys(s.search(SearchQuery("orchard", folderId = "garden"))).toSet())
+        assertEquals(setOf("page:root", "folder:garden"), keys(s.search(SearchQuery("orchard", folderId = ""))).toSet())
+        assertEquals(setOf("page:typed", "page:root", "folder:garden"), keys(s.search(SearchQuery("orchard", source = SearchQuery.Source.TYPED))).toSet())
+        assertEquals(listOf("page:written"), keys(s.search(SearchQuery("orchard", source = SearchQuery.Source.HANDWRITING))))
+        // Every term must match inside the chosen source.
+        assertTrue(s.search(SearchQuery("orchard plans", source = SearchQuery.Source.HANDWRITING)).results.isEmpty())
+        assertEquals("orchard sketch", s.get("page:written")!!.ink)
+        assertEquals("garden", s.get("page:written")!!.folderId)
+    }
 }

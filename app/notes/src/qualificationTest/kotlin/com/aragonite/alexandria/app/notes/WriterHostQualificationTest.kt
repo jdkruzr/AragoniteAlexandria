@@ -614,6 +614,7 @@ class WriterHostQualificationTest {
                 barrier()
             }
             suspend fun card(name:String,longPress:Boolean=false,options:Boolean=false) {
+                var notebookCard=false
                 waitUntil("Card $name") {withContext(Dispatchers.Main) {
                     val grid=reader.findViewById<RecyclerView>(R.id.library_grid) ?: return@withContext false
                     val child=(0 until grid.childCount).map {grid.getChildAt(it)}.firstOrNull {
@@ -631,8 +632,17 @@ class WriterHostQualificationTest {
                     }
                     assertEquals(3,(child.findViewById<android.widget.TextView>(R.id.card_name)
                         ?: child.findViewById(R.id.folder_name)).maxLines)
+                    notebookCard=child.findViewById<android.widget.TextView>(R.id.card_name)!=null
                     if(options) menu.performClick() else if(longPress) child.performLongClick() else child.performClick()
                 }}
+                // A notebook card's ⋯ lists Properties, Star and Tags (C2c); folders open properties directly.
+                if(options && notebookCard) {
+                    var list:android.widget.ListView?=null
+                    waitUntil("Notebook Options") {withContext(Dispatchers.Main) {
+                        list=dialog().listView?.takeIf {it.childCount>0};list!=null
+                    }}
+                    withContext(Dispatchers.Main) {list!!.performItemClick(list!!.getChildAt(0),0,0)}
+                }
             }
             tagged("shelf:NOTEBOOKS")
             val initialOps=rows("SELECT * FROM rhizome_outbox ORDER BY op_seq")

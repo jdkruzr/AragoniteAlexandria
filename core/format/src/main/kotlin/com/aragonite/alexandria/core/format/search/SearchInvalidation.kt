@@ -8,7 +8,7 @@ import io.rhizome.sqlite.SqliteHandle
  * local-only `search_dirty` queue (C2c). Local commands, Rhizome sync applies and restores all
  * fire them alike. The indexer drains the queue off the hot path.
  *
- * Keys: `notebook:<id>` (the notebook and every page, since names and numbering show on pages),
+ * Keys: `folder:<id>` (the folder and the notebooks filed in it), `notebook:<id>` (the notebook and every page, since names and numbering show on pages),
  * `page:<id>`, `book:<id>` (the book and every annotation), `annotation:<id>`, and
  * `member:<content_reference id>` (a tag/star toggle; the indexer resolves its target).
  *
@@ -28,6 +28,11 @@ object SearchInvalidation {
         "DELETE FROM $TABLE WHERE key=$key; INSERT INTO $TABLE(key) SELECT $key WHERE $key IS NOT NULL;"
 
     private val writerTriggers = listOf(
+        "folder_insert" to "AFTER INSERT ON folder BEGIN ${mark("'folder:'||NEW.id")} END",
+        "folder_update" to """AFTER UPDATE OF name, parent_folder_id, deleted_at ON folder
+            WHEN OLD.name IS NOT NEW.name OR OLD.parent_folder_id IS NOT NEW.parent_folder_id OR OLD.deleted_at IS NOT NEW.deleted_at
+            BEGIN ${mark("'folder:'||NEW.id")} END""",
+        "folder_delete" to "AFTER DELETE ON folder BEGIN ${mark("'folder:'||OLD.id")} END",
         "notebook_insert" to "AFTER INSERT ON notebook BEGIN ${mark("'notebook:'||NEW.id")} END",
         "notebook_update" to """AFTER UPDATE OF name, folder_id, deleted_at ON notebook
             WHEN OLD.name IS NOT NEW.name OR OLD.folder_id IS NOT NEW.folder_id OR OLD.deleted_at IS NOT NEW.deleted_at
@@ -103,8 +108,9 @@ object SearchInvalidation {
         keys.forEach { db.execute("INSERT OR REPLACE INTO $TABLE(key) VALUES(?)", listOf(it)) }
     }
 
-    /** Queue every notebook and book; they expand to their pages and annotations. */
+    /** Queue every folder, notebook and book; they expand to their notebooks, pages and annotations. */
     fun markEverything(db: SqliteHandle, reader: Boolean) = db.transaction {
+        db.execute("INSERT OR REPLACE INTO $TABLE(key) SELECT 'folder:'||id FROM folder")
         db.execute("INSERT OR REPLACE INTO $TABLE(key) SELECT 'notebook:'||id FROM notebook")
         if (reader) db.execute("INSERT OR REPLACE INTO $TABLE(key) SELECT 'book:'||id FROM reader_book")
     }

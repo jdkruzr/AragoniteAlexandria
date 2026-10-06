@@ -101,7 +101,7 @@ class ReaderAnnotationRenderingTest {
         } finally {scenario?.close();ReaderHostQualificationSession.cleanup?.join();ReaderHostQualificationSession.store=null;ReaderHostQualificationSession.sharedLibrary=false;ReaderHostQualificationSession.writer=false;store.shutdown()}
     }
 
-    @Test fun sharedLibraryKeepsNotebookContextAndBookSearchAcrossTabsAndRecreation()=runBlocking<Unit> {
+    @Test fun sharedLibraryKeepsNotebookContextAndViewChoicesAcrossTabsAndRecreation()=runBlocking<Unit> {
         val preference=DeviceUiDensityPreference(context)
         val savedDensity=CompletableDeferred<UiDensity>().also {result->preference.load {result.complete(it)}}.await()
         val savedNotebookView=CompletableDeferred<LibraryShelfView>().also {result->preference.loadNotebookView {result.complete(it)}}.await()
@@ -162,15 +162,10 @@ class ReaderAnnotationRenderingTest {
                 val title=root.findViewWithTag<android.widget.Button>("book:$book")
                 assertEquals(3,title.maxLines)
                 assertNull(title.backgroundTintList)
-                val search=root.findViewWithTag<android.widget.EditText>("bookQuery")
-                assertNotNull(search.compoundDrawablesRelative[0])
-                val choice=root.findViewWithTag<android.widget.Button>("bookView")
-                assertTrue(kotlin.math.abs(search.top+search.height/2-choice.top-choice.height/2)<=1)
-                assertEquals(context.resources.getDimension(R.dimen.library_surface_radius),
-                    (search.background as android.graphics.drawable.GradientDrawable).cornerRadius,.1f)
+                // Shelf search moved to Search Everywhere; the view choice joins the actions row.
+                assertNull(root.findViewWithTag<android.view.View>("bookQuery"))
+                assertSame(root.findViewWithTag<android.view.View>("bookFilter").parent,root.findViewWithTag<android.view.View>("bookView").parent)
             }
-            native {a->a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.widget.EditText>("bookQuery").setText("unfindable")}
-            delay(250)
             ComposeChromeTest.node("shelf:BOOKS",selected=true)
             ComposeChromeTest.tap("shelf:NOTEBOOKS")
             ComposeChromeTest.node("shelf:NOTEBOOKS",selected=true)
@@ -181,15 +176,13 @@ class ReaderAnnotationRenderingTest {
             waitNative {a->a.findViewById<android.widget.TextView>(R.id.folder_name)?.text==folderTitle}
             native {a ->
                 val root=a.findViewById<android.view.View>(android.R.id.content)
-                val search=root.findViewWithTag<android.widget.EditText>("notebookQuery")
+                assertNull(root.findViewWithTag<android.view.View>("notebookQuery"))
                 val choice=root.findViewWithTag<android.widget.Button>("notebookView")
                 assertSame(root.findViewById<android.view.View>(R.id.library_breadcrumb_row),choice.parent)
                 assertEquals(42f*context.resources.displayMetrics.density,choice.minimumHeight.toFloat(),1f)
-                search.setText("missing folder")
             }
-            waitNative {a->a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.library_grid).adapter!!.itemCount==0}
-            native {a ->a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.widget.EditText>("notebookQuery").setText("long library")}
-            waitNative {a->a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.library_grid).adapter!!.itemCount==1}
+            // The folder and the bootstrap notebook; the folder sorts first.
+            waitNative {a->a.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.library_grid).adapter!!.itemCount==2}
             // Exercise narrow-host layout without changing the tablet's display settings.
             native {a ->
                 val chrome=a.findViewById<android.view.View>(android.R.id.content)
@@ -250,8 +243,7 @@ class ReaderAnnotationRenderingTest {
             native {a->a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.view.View>("notebookView").performClick()}
             clickLabel(context.getString(R.string.library_book_list))
             ComposeChromeTest.click("shelf:BOOKS")
-            native {a->assertEquals("unfindable",a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.widget.EditText>("bookQuery").text.toString())}
-            activity.recreate();visible("bookQuery")
+            activity.recreate();visible("bookFilter")
             withTimeout(10000) {
                 while(ComposeChromeTest.labels("libraryDensity").none {it.contains(context.getString(R.string.library_density_comfortable))}) delay(50)
             }
@@ -259,12 +251,9 @@ class ReaderAnnotationRenderingTest {
             waitNative {a->a.findViewById<android.view.View>(R.id.btn_library_back)?.isShown==true}
             native {a ->
                 val root=a.findViewById<android.view.View>(android.R.id.content)
-                assertEquals("long library",root.findViewWithTag<android.widget.EditText>("notebookQuery").text.toString())
                 assertTrue(root.findViewWithTag<android.widget.Button>("notebookView").text.startsWith(context.getString(R.string.library_book_list)))
             }
             ComposeChromeTest.click("shelf:BOOKS")
-            native {a->val q=a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.widget.EditText>("bookQuery")
-                assertEquals("unfindable",q.text.toString());q.setText("")}
             visible("book:$book")
             native {a->a.findViewById<android.view.View>(android.R.id.content).findViewWithTag<android.view.View>("book:$book").performClick()}
             waitFor("forestReadState().book===${JSONObject.quote(book)} && !forestReadState().opening")

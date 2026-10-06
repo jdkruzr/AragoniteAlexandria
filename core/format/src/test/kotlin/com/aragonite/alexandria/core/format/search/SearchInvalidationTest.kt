@@ -44,8 +44,13 @@ class SearchInvalidationTest {
         SearchInvalidation.acknowledge(db, seen)
         assertEquals(1L, SearchInvalidation.count(db))
 
+        SearchInvalidation.acknowledge(db, SearchInvalidation.pending(db, 1000))
+        val folder = repo.createFolder("Box", null)
+        repo.renameFolder(folder, "Crate")
+        assertEquals(setOf("folder:$folder"), drain())
+
         repo.deleteNotebook(notebook)
         SearchInvalidation.markEverything(db, reader = false)
-        assertTrue(drain().contains("notebook:$notebook"))
+        assertTrue(drain().containsAll(listOf("notebook:$notebook", "folder:$folder")))
     }
 }

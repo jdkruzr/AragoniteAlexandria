@@ -18,6 +18,8 @@ internal interface SearchSources {
     suspend fun acknowledge(done: List<SearchInvalidation.Dirty>)
     suspend fun mark(keys: Collection<String>)
     suspend fun markAll()
+    suspend fun folders(ids: Collection<String>): List<com.aragonite.alexandria.core.format.NotebookRepository.FolderSearchSource>
+    suspend fun notebookIdsInFolder(folder: String): List<String>
     suspend fun notebooks(ids: Collection<String>): List<NotebookSearchSource>
     suspend fun pages(ids: Collection<String>): List<PageSearchSource>
     suspend fun pageIds(notebook: String): List<String>
@@ -123,6 +125,7 @@ internal class SearchIndexer(
     private suspend fun process(keys: List<String>) {
         // Expansions re-enter the queue as concrete keys; processed later in their own batches.
         val expanded = mutableSetOf<String>()
+        for (folder in ids(keys, "folder")) expanded += sources.notebookIdsInFolder(folder).map { "notebook:$it" }
         for (notebook in ids(keys, "notebook")) {
             expanded += sources.pageIds(notebook).map { "page:$it" }
             expanded += withContext(indexDispatcher) { index.keysIn(notebook) }
@@ -140,12 +143,16 @@ internal class SearchIndexer(
             val live = found.associateBy(id)
             for (w in wanted) live[w]?.let { docs += doc(it) } ?: run { gone += SearchDoc.key(kind, w) }
         }
+        ids(keys, "folder").let { w -> collect(SearchDocKind.FOLDER, w, if (w.isEmpty()) emptyList() else sources.folders(w), { it.id }) {
+            SearchDoc(SearchDocKind.FOLDER, it.id, null, "", "", it.name, it.createdAt, "", title = it.name, folderId = it.parentId)
+        } }
         ids(keys, "notebook").let { w -> collect(SearchDocKind.NOTEBOOK, w, if (w.isEmpty()) emptyList() else sources.notebooks(w), { it.id }) {
-            SearchDoc(SearchDocKind.NOTEBOOK, it.id, null, "", "", it.name, it.createdAt, "", title = it.name)
+            SearchDoc(SearchDocKind.NOTEBOOK, it.id, null, "", "", it.name, it.createdAt, "", title = it.name, folderId = it.folderId)
         } }
         ids(keys, "page").let { w -> collect(SearchDocKind.PAGE, w, if (w.isEmpty()) emptyList() else sources.pages(w), { it.id }) {
             SearchDoc(SearchDocKind.PAGE, it.id, it.notebookId, it.notebookName, labels.page(it.pageNumber),
-                "%08d".format(it.pageNumber), it.createdAt, "", body = it.texts.joinToString("\n"))
+                "%08d".format(it.pageNumber), it.createdAt, "", body = it.texts.joinToString("\n"),
+                ink = it.handwriting.joinToString("\n"), folderId = it.folderId)
         } }
         ids(keys, "book").let { w -> collect(SearchDocKind.BOOK, w, if (w.isEmpty()) emptyList() else sources.books(w), { it.id }) {
             SearchDoc(SearchDocKind.BOOK, it.id, null, "", "", it.title, it.createdAt, "", title = it.title)
@@ -174,12 +181,13 @@ internal class SearchIndexer(
         }
     }
 
+    /** Folders carry no stars or tags; their target never matches a membership. */
     private fun target(d: SearchDoc) = ReaderCollections.Target(when (d.kind) {
-        SearchDocKind.NOTEBOOK -> ReaderCollections.Kind.NOTEBOOK
+        SearchDocKind.FOLDER, SearchDocKind.NOTEBOOK -> ReaderCollections.Kind.NOTEBOOK
         SearchDocKind.PAGE -> ReaderCollections.Kind.NOTEBOOK_PAGE
         SearchDocKind.BOOK -> ReaderCollections.Kind.READER_BOOK
         SearchDocKind.ANNOTATION -> ReaderCollections.Kind.READER_ANNOTATION
-    }, d.itemId)
+    }, if (d.kind == SearchDocKind.FOLDER) "folder:${d.itemId}" else d.itemId)
 
     private fun key(t: ReaderCollections.Target) = when (t.kind) {
         ReaderCollections.Kind.NOTEBOOK -> "notebook:${t.id}"

@@ -6,14 +6,16 @@ import io.rhizome.sqlite.SqliteHandle
 
 /** What a search document is about. Annotation docs also carry [SearchDoc.subkind]. */
 enum class SearchDocKind(val wire: String) {
-    NOTEBOOK("notebook"), PAGE("page"), BOOK("book"), ANNOTATION("annotation");
+    FOLDER("folder"), NOTEBOOK("notebook"), PAGE("page"), BOOK("book"), ANNOTATION("annotation");
     companion object { fun of(wire: String) = entries.first { it.wire == wire } }
 }
 
 /**
- * One indexed thing. [key] is `<kind>:<id>`. [title]/[quote]/[body] are display text (folded
- * only inside the index). [orderKey] sorts within a container (page order, reading order);
- * [signature] fingerprints the source rows so a reconcile sweep can skip unchanged docs.
+ * One indexed thing. [key] is `<kind>:<id>`. [title]/[quote]/[body]/[ink] are display text (folded
+ * only inside the index): [body] is typed or recognized-and-corrected text, [ink] is machine
+ * handwriting recognition kept apart so a search can be limited to typed text or handwriting.
+ * [folderId] is the notebook folder an item sits directly in (folders: their parent).
+ * [orderKey] sorts within a container (page order, reading order); [signature] fingerprints it.
  */
 data class SearchDoc(
     val kind: SearchDocKind,
@@ -30,6 +32,8 @@ data class SearchDoc(
     val subkind: String = "",
     val starred: Boolean = false,
     val tags: Set<String> = emptySet(),
+    val folderId: String? = null,
+    val ink: String = "",
 ) {
     val key get() = key(kind, itemId)
     companion object { fun key(kind: SearchDocKind, id: String) = "${kind.wire}:$id" }
@@ -45,7 +49,13 @@ data class SearchQuery(
     val containerId: String? = null,
     /** Only documents without any tag (the Annotations view's Untagged group). */
     val untagged: Boolean = false,
-)
+    /** Only items directly inside this notebook folder ("" = the root). */
+    val folderId: String? = null,
+    /** Which text a match may come from; titles always count except for HANDWRITING. */
+    val source: Source = Source.ALL,
+) {
+    enum class Source { ALL, TYPED, HANDWRITING }
+}
 
 data class SearchResult(val doc: SearchDoc, val score: Int)
 /** [next] is an opaque cursor for the following page. [truncated]: more matches than ranked. */
@@ -66,7 +76,7 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
     enum class Mode { FTS4_UNICODE61, FTS4_SIMPLE, LIKE }
 
     companion object {
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
         const val MAX_RANKED = 5000
         private const val WEIGHT_TITLE = 4
         private const val WEIGHT_QUOTE = 2
@@ -83,7 +93,9 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
             db.execute("""CREATE TABLE IF NOT EXISTS doc(rowid INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
                 subkind TEXT NOT NULL, item_id TEXT NOT NULL, container_id TEXT, container_title TEXT NOT NULL,
                 location_label TEXT NOT NULL, order_key TEXT NOT NULL, created_at INTEGER NOT NULL, signature TEXT NOT NULL,
-                title TEXT NOT NULL, body TEXT NOT NULL, quote TEXT NOT NULL, folded TEXT NOT NULL, starred INTEGER NOT NULL)""")
+                title TEXT NOT NULL, body TEXT NOT NULL, quote TEXT NOT NULL, ink TEXT NOT NULL, folder_id TEXT,
+                folded TEXT NOT NULL, starred INTEGER NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS doc_folder ON doc(folder_id)")
             db.execute("CREATE INDEX IF NOT EXISTS doc_recent ON doc(created_at DESC, key)")
             db.execute("CREATE INDEX IF NOT EXISTS doc_container ON doc(container_id, order_key)")
             db.execute("CREATE TABLE IF NOT EXISTS doc_tag(doc INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(doc, tag)) WITHOUT ROWID")
@@ -101,8 +113,8 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
             if (!allowFts) return Mode.LIKE
             for ((mode, tokenizer) in listOf(Mode.FTS4_UNICODE61 to "unicode61", Mode.FTS4_SIMPLE to "simple")) {
                 val created = runCatching {
-                    db.execute("CREATE VIRTUAL TABLE doc_fts USING fts4(title, quote, body, tokenize=$tokenizer, prefix=\"2,3\")")
-                    db.execute("INSERT INTO doc_fts(rowid,title,quote,body) VALUES(1,'probe','','')")
+                    db.execute("CREATE VIRTUAL TABLE doc_fts USING fts4(title, quote, body, ink, tokenize=$tokenizer, prefix=\"2,3\")")
+                    db.execute("INSERT INTO doc_fts(rowid,title,quote,body,ink) VALUES(1,'probe','','','')")
                     check(db.query("SELECT rowid FROM doc_fts WHERE doc_fts MATCH ?", listOf("\"pro*\"")) { it.getLong("rowid") } == listOf(1L))
                     db.execute("DELETE FROM doc_fts")
                 }.isSuccess
@@ -143,15 +155,15 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
     fun upsert(docs: List<SearchDoc>) = db.transaction {
         for (d in docs) {
             delete(d.key)
-            val folded = listOf(d.title, d.quote, d.body).joinToString("\n", transform = TextFold::fold)
+            val folded = listOf(d.title, d.quote, d.body, d.ink).joinToString("\n", transform = TextFold::fold)
             db.execute("""INSERT INTO doc(key,kind,subkind,item_id,container_id,container_title,location_label,order_key,created_at,
-                signature,title,body,quote,folded,starred) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                signature,title,body,quote,ink,folder_id,folded,starred) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 listOf(d.key, d.kind.wire, d.subkind, d.itemId, d.containerId, d.containerTitle, d.locationLabel, d.orderKey,
-                    d.createdAt, d.signature, d.title, d.body, d.quote, folded, if (d.starred) 1L else 0L))
+                    d.createdAt, d.signature, d.title, d.body, d.quote, d.ink, d.folderId, folded, if (d.starred) 1L else 0L))
             val row = rowid(d.key)!!
             for (tag in d.tags) db.execute("INSERT INTO doc_tag(doc,tag) VALUES(?,?)", listOf(row, tag))
-            if (fts) db.execute("INSERT INTO doc_fts(rowid,title,quote,body) VALUES(?,?,?,?)",
-                listOf(row, TextFold.fold(d.title), TextFold.fold(d.quote), TextFold.fold(d.body)))
+            if (fts) db.execute("INSERT INTO doc_fts(rowid,title,quote,body,ink) VALUES(?,?,?,?,?)",
+                listOf(row, TextFold.fold(d.title), TextFold.fold(d.quote), TextFold.fold(d.body), TextFold.fold(d.ink)))
         }
     }
 
@@ -204,16 +216,19 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
         if (query.starredOnly) where += "d.starred=1"
         if (query.containerId != null) { where += "d.container_id=?"; args += query.containerId }
         if (query.untagged) where += "NOT EXISTS(SELECT 1 FROM doc_tag t WHERE t.doc=d.rowid)"
+        if (query.folderId != null) { where += "COALESCE(d.folder_id,'')=?"; args += query.folderId }
         if (terms.isEmpty()) return recent(where, args, cursor, limit)
 
         val rows: List<Pair<SearchDoc, Int>> = if (fts) {
             val sql = "SELECT d.*, matchinfo(doc_fts,'pcx') AS info FROM doc_fts JOIN doc d ON d.rowid=doc_fts.rowid " +
                 "WHERE doc_fts MATCH ?${where.joinToString("") { " AND $it" }} LIMIT ${MAX_RANKED + 1}"
-            db.query(sql, listOf<Any?>(ftsMatch(terms)) + args) { readDoc(it) to ftsScore(it.getBlob("info")!!) }
+            db.query(sql, listOf<Any?>(ftsMatch(terms)) + args) { readDoc(it) to ftsScore(it.getBlob("info")!!, query.source) }
+                .filter { it.second > 0 }
         } else {
             val likes = terms.map { "d.folded LIKE ? ESCAPE '\\'" }
             val sql = "SELECT d.* FROM doc d WHERE ${(likes + where).joinToString(" AND ")} LIMIT ${MAX_RANKED + 1}"
-            db.query(sql, terms.map(LikeEscape::containsPattern) + args) { readDoc(it) }.map { it to likeScore(it, terms) }
+            db.query(sql, terms.map(LikeEscape::containsPattern) + args) { readDoc(it) }.map { it to likeScore(it, terms, query.source) }
+                .filter { it.second > 0 }
         }
         val truncated = rows.size > MAX_RANKED
         val ranked = rows.take(MAX_RANKED).sortedWith(compareByDescending<Pair<SearchDoc, Int>> { it.second }
@@ -237,6 +252,7 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
         if (query.untagged) where += "NOT EXISTS(SELECT 1 FROM doc_tag t WHERE t.doc=d.rowid)"
         if (query.starredOnly) where += "d.starred=1"
         if (query.containerId != null) { where += "d.container_id=?"; args += query.containerId }
+        if (query.folderId != null) { where += "COALESCE(d.folder_id,'')=?"; args += query.folderId }
         val offset = cursor?.toLongOrNull()?.coerceAtLeast(0) ?: 0
         val sort = when (order) {
             Order.BY_CONTAINER -> "d.container_title COLLATE NOCASE, d.container_id, d.order_key, d.key"
@@ -262,26 +278,45 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
 
     /** matchinfo 'pcx': phrase count, column count, then per phrase/column 3 ints (hits here,
      * hits everywhere, docs with hits). Every phrase must already match; weight where it hit. */
-    private fun ftsScore(info: ByteArray): Int {
+    private fun ftsScore(info: ByteArray, source: SearchQuery.Source): Int {
         val ints = IntArray(info.size / 4) { i ->
             (info[i * 4].toInt() and 0xff) or ((info[i * 4 + 1].toInt() and 0xff) shl 8) or
                 ((info[i * 4 + 2].toInt() and 0xff) shl 16) or ((info[i * 4 + 3].toInt() and 0xff) shl 24)
         }
         val phrases = ints[0]; val columns = ints[1]
-        val weights = intArrayOf(WEIGHT_TITLE, WEIGHT_QUOTE, WEIGHT_BODY)
+        val weights = intArrayOf(WEIGHT_TITLE, WEIGHT_QUOTE, WEIGHT_BODY, WEIGHT_BODY)
+        val allowed = allowedColumns(source)
         var score = 0
-        for (p in 0 until phrases) for (c in 0 until columns) {
-            val hits = ints[2 + 3 * (p * columns + c)]
-            if (hits > 0) score += weights.getOrElse(c) { 1 } * minOf(hits, 3)
+        for (p in 0 until phrases) {
+            var phraseScore = 0
+            for (c in 0 until columns) {
+                val hits = ints[2 + 3 * (p * columns + c)]
+                if (hits > 0 && c in allowed) phraseScore += weights.getOrElse(c) { 1 } * minOf(hits, 3)
+            }
+            if (phraseScore == 0) return 0 // every term must match inside the chosen source
+            score += phraseScore
         }
         return score
     }
 
-    private fun likeScore(d: SearchDoc, terms: List<String>): Int {
-        val title = TextFold.fold(d.title); val quote = TextFold.fold(d.quote); val body = TextFold.fold(d.body)
-        return terms.sumOf { t ->
-            (if (title.contains(t)) WEIGHT_TITLE else 0) + (if (quote.contains(t)) WEIGHT_QUOTE else 0) + (if (body.contains(t)) WEIGHT_BODY else 0)
+    /** Column indexes (title, quote, body, ink) a match may use for [source]. */
+    private fun allowedColumns(source: SearchQuery.Source) = when (source) {
+        SearchQuery.Source.ALL -> setOf(0, 1, 2, 3)
+        SearchQuery.Source.TYPED -> setOf(0, 1, 2)
+        SearchQuery.Source.HANDWRITING -> setOf(3)
+    }
+
+    private fun likeScore(d: SearchDoc, terms: List<String>, source: SearchQuery.Source): Int {
+        val fields = listOf(d.title, d.quote, d.body, d.ink).map(TextFold::fold)
+        val weights = intArrayOf(WEIGHT_TITLE, WEIGHT_QUOTE, WEIGHT_BODY, WEIGHT_BODY)
+        val allowed = allowedColumns(source)
+        var score = 0
+        for (t in terms) {
+            val s = fields.indices.filter { it in allowed && fields[it].contains(t) }.sumOf { weights[it] }
+            if (s == 0) return 0
+            score += s
         }
+        return score
     }
 
     private fun readDoc(r: io.rhizome.sqlite.SqliteRow): SearchDoc {
@@ -289,7 +324,8 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
         return SearchDoc(SearchDocKind.of(r.getString("kind")!!), r.getString("item_id")!!, r.getString("container_id"),
             r.getString("container_title")!!, r.getString("location_label")!!, r.getString("order_key")!!,
             r.getLong("created_at")!!, r.getString("signature")!!, r.getString("title")!!, r.getString("body")!!,
-            r.getString("quote")!!, r.getString("subkind")!!, r.getLong("starred") == 1L, tags(key))
+            r.getString("quote")!!, r.getString("subkind")!!, r.getLong("starred") == 1L, tags(key),
+            r.getString("folder_id"), r.getString("ink")!!)
     }
 
     private fun tags(key: String): Set<String> =

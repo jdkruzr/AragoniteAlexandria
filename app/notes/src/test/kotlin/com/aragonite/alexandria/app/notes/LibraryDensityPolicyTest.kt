@@ -15,11 +15,6 @@ class LibraryDensityPolicyTest {
             }
         }
     }
-    @Test fun folderNameFilteringIsAccentInsensitiveAndMatchesAllWords() {
-        assertTrue(SharedBookPresentation.matchesTitle("Café Field Notes", "notes cafe"))
-        assertFalse(SharedBookPresentation.matchesTitle("Café Field Notes", "cafe recipes"))
-        assertTrue(SharedBookPresentation.matchesTitle("Anything", "  "))
-    }
     @Test fun narrowAutoUsesRowsInsteadOfHugeSingleCards() {
         assertEquals(LibraryDensityProfile(true, 1, true), LibraryDensityPolicy.resolve(UiDensity.AUTO, 304f, 1f))
     }

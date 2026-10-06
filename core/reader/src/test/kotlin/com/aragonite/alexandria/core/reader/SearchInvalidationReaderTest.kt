@@ -13,7 +13,8 @@ class SearchInvalidationReaderTest {
     @get:Rule val temp = TemporaryFolder()
     private suspend fun Library.install() = onWriter {
         // Minimal writer tables: this harness has no SQLDelight writer schema.
-        for (sql in listOf("CREATE TABLE IF NOT EXISTS notebook(id TEXT PRIMARY KEY, name TEXT, folder_id TEXT, deleted_at INTEGER)",
+        for (sql in listOf("CREATE TABLE IF NOT EXISTS folder(id TEXT PRIMARY KEY, name TEXT, parent_folder_id TEXT, deleted_at INTEGER)",
+            "CREATE TABLE IF NOT EXISTS notebook(id TEXT PRIMARY KEY, name TEXT, folder_id TEXT, deleted_at INTEGER)",
             "CREATE TABLE IF NOT EXISTS page(id TEXT PRIMARY KEY, notebook_id TEXT, sort_order INTEGER, deleted_at INTEGER)",
             "CREATE TABLE IF NOT EXISTS text_box(id TEXT PRIMARY KEY, page_id TEXT, text TEXT, deleted_at INTEGER)",
             "CREATE TABLE IF NOT EXISTS page_text_from_server(id TEXT PRIMARY KEY, text TEXT, deleted_at INTEGER)",

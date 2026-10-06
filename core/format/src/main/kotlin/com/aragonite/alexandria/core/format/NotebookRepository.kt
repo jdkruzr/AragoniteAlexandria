@@ -523,6 +523,17 @@ class NotebookRepository private constructor(
             .map { NotebookCard(it.id, it.name, it.created_at, it.modified_at, it.page_count) }
 
     /** Folders directly under [parentId] (null = root) with notebook counts, for the Library grid. */
+    /** Live notebook cards among [ids], by name (search matches shown on the shelf). */
+    fun listNotebookCardsByIds(ids: Collection<String>): List<NotebookCard> = ids.chunked(256).flatMap { chunk ->
+        db.notebookQueries.listNotebookCardsByIds(chunk).executeAsList()
+            .map { NotebookCard(it.id, it.name, it.created_at, it.modified_at, it.page_count) }
+    }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it: NotebookCard -> it.name })
+
+    fun listFolderCardsByIds(ids: Collection<String>): List<FolderCard> = ids.chunked(256).flatMap { chunk ->
+        db.notebookQueries.listFolderCardsByIds(chunk).executeAsList()
+            .map { FolderCard(it.id, it.name, it.parent_folder_id, it.notebook_count) }
+    }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it: FolderCard -> it.name })
+
     fun listFolderCardsForParent(parentId: String?): List<FolderCard> =
         db.notebookQueries.listFolderCardsForParent(parentId).executeAsList()
             .map { FolderCard(it.id, it.name, it.parent_folder_id, it.notebook_count) }
@@ -1418,23 +1429,34 @@ class NotebookRepository private constructor(
     }
 
     // ── Search index sources and invalidation queue (C2c) ──────────────────────────────
-    data class NotebookSearchSource(val id: String, val name: String, val createdAt: Long)
-    /** [texts]: live text boxes in paint order, then server and client recognition (distinct, non-blank). */
+    data class NotebookSearchSource(val id: String, val name: String, val createdAt: Long, val folderId: String? = null)
+    data class FolderSearchSource(val id: String, val name: String, val createdAt: Long, val parentId: String?)
+    /** [texts]: live text boxes in paint order; [handwriting]: server and client recognition (distinct, non-blank). */
     data class PageSearchSource(val id: String, val notebookId: String, val notebookName: String, val createdAt: Long,
-                                val pageNumber: Int, val texts: List<String>)
+                                val pageNumber: Int, val texts: List<String>, val handwriting: List<String> = emptyList(),
+                                val folderId: String? = null)
 
     /** Live notebooks among [ids]; an absent id is deleted or gone. */
     fun searchNotebookSources(ids: Collection<String>): List<NotebookSearchSource> = ids.chunked(256).flatMap { chunk ->
-        db.notebookQueries.searchSourceNotebooks(chunk).executeAsList().map { NotebookSearchSource(it.id, it.name, it.created_at) }
+        db.notebookQueries.searchSourceNotebooks(chunk).executeAsList().map { NotebookSearchSource(it.id, it.name, it.created_at, it.folder_id) }
     }
+
+    /** Live folders among [ids]. */
+    fun searchFolderSources(ids: Collection<String>): List<FolderSearchSource> = ids.chunked(256).flatMap { chunk ->
+        db.notebookQueries.searchSourceFolders(chunk).executeAsList().map { FolderSearchSource(it.id, it.name, it.created_at, it.parent_folder_id) }
+    }
+
+    /** Notebooks (any state) filed directly in [folderId], for re-indexing after a folder changes. */
+    fun searchNotebookIdsInFolder(folderId: String): List<String> =
+        db.notebookQueries.searchSourceNotebookIdsInFolder(folderId).executeAsList()
 
     /** Live pages of live notebooks among [ids]. */
     fun searchPageSources(ids: Collection<String>): List<PageSearchSource> = ids.chunked(256).flatMap { chunk ->
         val boxes = db.notebookQueries.searchSourceTextBoxes(chunk).executeAsList().groupBy({ it.page_id }, { it.text })
         db.notebookQueries.searchSourcePages(chunk).executeAsList().map {
-            val texts = (boxes[it.id].orEmpty() + listOfNotNull(it.server_text, it.client_text))
-                .map(String::trim).filter(String::isNotEmpty).distinct()
-            PageSearchSource(it.id, it.notebook_id, it.notebook_name, it.created_at, it.page_number.toInt(), texts)
+            fun clean(values: List<String>) = values.map(String::trim).filter(String::isNotEmpty).distinct()
+            PageSearchSource(it.id, it.notebook_id, it.notebook_name, it.created_at, it.page_number.toInt(),
+                clean(boxes[it.id].orEmpty()), clean(listOfNotNull(it.server_text, it.client_text)), it.folder_id)
         }
     }
 

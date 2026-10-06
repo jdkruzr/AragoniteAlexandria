@@ -300,6 +300,8 @@ class NotebookStore(
             override suspend fun acknowledge(done:List<com.aragonite.alexandria.core.format.search.SearchInvalidation.Dirty>)=onDb {it.acknowledgeSearchWork(done)}
             override suspend fun mark(keys:Collection<String>)=onDb {it.markSearchWork(keys)}
             override suspend fun markAll()=onDb {it.markAllSearchWork(reader=true)}
+            override suspend fun folders(ids:Collection<String>)=onDb {it.searchFolderSources(ids)}
+            override suspend fun notebookIdsInFolder(folder:String)=onDb {it.searchNotebookIdsInFolder(folder)}
             override suspend fun notebooks(ids:Collection<String>)=onDb {it.searchNotebookSources(ids)}
             override suspend fun pages(ids:Collection<String>)=onDb {it.searchPageSources(ids)}
             override suspend fun pageIds(notebook:String)=onDb {it.searchPageIds(notebook)}
@@ -742,6 +744,15 @@ class NotebookStore(
     }
 
     /** Folders directly under [parentId] (null = root) with notebook counts, off-thread (AC4.2). */
+    /** Folder and notebook cards for "Show on Shelf" search matches, wherever they are filed. */
+    fun matchCards(folders: Set<String>, notebooks: Set<String>, onResult: (List<FolderCard>, List<NotebookCard>) -> Unit) {
+        executor.execute {
+            val cards = runCatching { repo?.let { it.listFolderCardsByIds(folders) to it.listNotebookCardsByIds(notebooks) } }
+                .onFailure { android.util.Log.e(TAG, "failed to list match cards", it) }.getOrNull()
+            poster { onResult(cards?.first.orEmpty(), cards?.second.orEmpty()) }
+        }
+    }
+
     fun listFolderCardsForParent(parentId: String?, onResult: (List<FolderCard>) -> Unit) {
         executor.execute {
             val cards = runCatching { repo?.listFolderCardsForParent(parentId) ?: emptyList() }
@@ -952,14 +963,6 @@ class NotebookStore(
                 .onFailure { android.util.Log.e(TAG, "failed to search library", it) }
                 .getOrDefault(SearchResults(emptyList(), false))
             poster { onResult(results) }
-        }
-    }
-
-    fun searchNotebookContent(query:String,folderId:String?,scope:com.aragonite.alexandria.core.format.NotebookSearchScope,
-                              onResult:(Result<Set<String>>)->Unit) {
-        executor.execute {
-            val result=runCatching {checkNotNull(repo).searchNotebookContent(query,folderId,scope)}
-            poster {onResult(result)}
         }
     }
 

@@ -82,4 +82,19 @@
         <item quantity="other">%1$d annotations</item>
     </plurals>
     <string name="pages_page_collections">This Page</string>
+    <string name="search_clear_matches">Clear</string>
+    <string name="search_show_on_shelf">Show on Shelf</string>
+    <string name="search_show_notebooks">Notebooks and Folders</string>
+    <string name="search_show_books">Books</string>
+    <string name="search_filter_reading">Books &amp; Annotations</string>
+    <string name="search_kind_folder">Folder</string>
+    <string name="search_in_everywhere">Everywhere</string>
+    <string name="search_in_folder">This Folder</string>
+    <string name="search_source_all">All Content</string>
+    <string name="search_source_typed">Typed Text</string>
+    <string name="search_source_handwriting">Handwriting</string>
+    <plurals name="search_matches_on_shelf">
+        <item quantity="one">%1$d search match</item>
+        <item quantity="other">%1$d search matches</item>
+    </plurals>
 </resources>

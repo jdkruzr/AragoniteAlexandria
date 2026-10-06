@@ -55,73 +55,21 @@ class LibraryView {
     private var restorePosition:LibraryBrowsePosition?=null
     private var densityMode = UiDensity.AUTO
     private var shelfView: LibraryShelfView? = null
-    private var nameQuery = ""
-    private var contentScope:com.aragonite.alexandria.core.format.NotebookSearchScope?=null
-    private var contentIds=emptySet<String>()
-    private var searchGeneration=0L
-    private var pendingSearch:Runnable?=null
-    internal var onSearchStatus:((Int?)->Unit)?=null
+    /** "Show on Shelf" from Search Everywhere: these folders and notebooks, from any folder. */
+    private var matches:Pair<Set<String>,Set<String>>?=null
+    /** Match count while showing search matches, null otherwise (drives the shelf's banner). */
+    internal var onMatches:((Int?)->Unit)?=null
+    val showingMatches get()=matches!=null
+    fun showMatches(folders:Set<String>,notebooks:Set<String>) {
+        if(root==null) return
+        exitSelectMode();matches=folders to notebooks;reload()
+    }
+    fun clearMatches() {if(matches!=null) {exitSelectMode();matches=null;reload()}}
     private var folderItems = emptyList<LibraryItem>()
 
     internal fun setShelfView(mode: LibraryShelfView) {
         shelfView = mode
         root?.findViewById<RecyclerView>(R.id.library_grid)?.let { updateDensity(it) }
-    }
-
-    /** Current-folder name filtering only; full content search remains a separate workflow. */
-    internal fun setNameQuery(value: String) {
-        if (nameQuery == value) return
-        nameQuery = value
-        adapter?.submit(filteredItems())
-        root?.findViewById<RecyclerView>(R.id.library_grid)?.scrollToPosition(0)
-    }
-
-    internal fun setContentQuery(value:String,scope:com.aragonite.alexandria.core.format.NotebookSearchScope) {
-        if(nameQuery==value && contentScope==scope) return
-        nameQuery=value;contentScope=scope
-        refreshContentFilter()
-        root?.findViewById<RecyclerView>(R.id.library_grid)?.scrollToPosition(0)
-    }
-
-    private fun refreshContentFilter() {
-        val epoch=++searchGeneration
-        pendingSearch?.let {root?.removeCallbacks(it)};pendingSearch=null
-        contentIds=emptySet()
-        adapter?.submit(filteredItems())
-        val query=nameQuery.trim()
-        val scope=contentScope
-        if(query.isEmpty() || scope==null) {onSearchStatus?.invoke(null);return}
-        val view=root ?: return
-        val owner=store ?: return
-        val folder=currentFolderId
-        onSearchStatus?.invoke(R.string.library_content_searching)
-        val work=Runnable {
-            pendingSearch=null
-            owner.searchNotebookContent(query,folder,scope) {result ->
-                if(epoch!=searchGeneration || root!==view || currentFolderId!=folder) return@searchNotebookContent
-                contentIds=result.getOrDefault(emptySet())
-                val items=filteredItems()
-                adapter?.submit(items)
-                onSearchStatus?.invoke(when {
-                    result.isFailure -> R.string.library_content_search_failed
-                    items.isEmpty() -> R.string.library_content_search_empty
-                    else -> null
-                })
-            }
-        }
-        pendingSearch=work;view.postDelayed(work,180)
-    }
-
-    private fun filteredItems() = folderItems.filter { item ->
-        if(nameQuery.isBlank()) return@filter true
-        val source=contentScope
-        if(item is LibraryItem.Notebook && item.card.id in contentIds) return@filter true
-        if(source!=null && source!=com.aragonite.alexandria.core.format.NotebookSearchScope.ALL) return@filter false
-        val name = when (item) {
-            is LibraryItem.Folder -> item.card.name
-            is LibraryItem.Notebook -> item.card.name
-        }
-        SharedBookPresentation.matchesTitle(name, nameQuery)
     }
 
     internal fun setDensityMode(mode: UiDensity) {
@@ -206,7 +154,7 @@ class LibraryView {
         grid.adapter = libraryAdapter
 
         breadcrumbView = BreadcrumbView(view.findViewById(R.id.breadcrumb_container)) { folderId ->
-            exitSelectMode()
+            exitSelectMode();matches=null
             currentFolderId = folderId
             reload()
         }
@@ -215,7 +163,7 @@ class LibraryView {
         // (one level up) so a deeply-nested user can jump home in one tap. No-op at root,
         // but the ripple feedback still reads as "this is clickable" which is fine.
         view.findViewById<View>(R.id.text_library_title).setOnClickListener {
-            exitSelectMode()
+            exitSelectMode();matches=null
             currentFolderId = null
             reload()
         }
@@ -238,7 +186,7 @@ class LibraryView {
             setOnClickListener { callbacks.onNewFolder() }
         }
         view.findViewById<View>(R.id.btn_library_back).setOnClickListener {
-            exitSelectMode()
+            exitSelectMode();matches=null
             currentFolderId = backTarget
             reload()
         }
@@ -284,7 +232,7 @@ class LibraryView {
         // result is dropped if the user has since navigated elsewhere (guards against a
         // stale in-flight reload landing after a faster later one — same idea as
         // ThumbnailLoader's view-tag guard).
-        if (folderId == null) {
+        if (folderId == null || matches != null) {
             backTarget = null
             backChevron.visibility = View.GONE
             breadcrumbView?.render(emptyList())
@@ -298,13 +246,22 @@ class LibraryView {
             }
         }
 
-        store.listFolderCardsForParent(folderId) { folders ->
+        matches?.let {(folderIds,notebookIds) ->
+            backTarget=null;backChevron.visibility=View.GONE;breadcrumbView?.render(emptyList())
+            store.matchCards(folderIds,notebookIds) {folders,notebooks ->
+                deliver {
+                    if(matches==null) return@deliver
+                    folderItems=folders.map {LibraryItem.Folder(it)}+notebooks.map {LibraryItem.Notebook(it)}
+                    adapter.submit(folderItems);onMatches?.invoke(folderItems.size)
+                }
+            }
+        } ?: onMatches?.invoke(null)
+        if(matches==null) store.listFolderCardsForParent(folderId) { folders ->
             if (folderId != currentFolderId) return@listFolderCardsForParent
             store.listNotebookCardsInFolder(folderId) { notebooks ->
                 deliver {
                 folderItems = folders.map { LibraryItem.Folder(it) } + notebooks.map { LibraryItem.Notebook(it) }
-                adapter.submit(filteredItems())
-                if(contentScope!=null) refreshContentFilter()
+                adapter.submit(folderItems)
                 restorePosition?.takeIf {it.folder==folderId}?.let {p ->
                     (view.findViewById<RecyclerView>(R.id.library_grid).layoutManager as GridLayoutManager).scrollToPositionWithOffset(p.item,p.offset)
                 }
@@ -332,7 +289,7 @@ class LibraryView {
     }
 
     private fun enterFolder(folderId: String) {
-        exitSelectMode()
+        exitSelectMode();matches=null
         currentFolderId = folderId
         reload()
     }
@@ -344,7 +301,7 @@ class LibraryView {
      */
     fun navigateToFolder(folderId: String?) {
         if (root == null) return
-        exitSelectMode()
+        exitSelectMode();matches=null
         currentFolderId = folderId
         reload()
     }
@@ -402,8 +359,6 @@ class LibraryView {
     }
 
     fun hide() {
-        searchGeneration++
-        pendingSearch?.let {root?.removeCallbacks(it)};pendingSearch=null
         reloadGeneration++
         loader?.shutdown()
         loader = null

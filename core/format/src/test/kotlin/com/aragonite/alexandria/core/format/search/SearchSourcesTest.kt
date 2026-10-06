@@ -22,7 +22,8 @@ class SearchSourcesTest {
         assertEquals(setOf(first, second), sources.keys)
         assertEquals(1, sources.getValue(first).pageNumber)
         assertEquals(2, sources.getValue(second).pageNumber)
-        assertEquals(listOf("typed", "written"), sources.getValue(second).texts)
+        assertEquals(listOf("typed"), sources.getValue(second).texts)
+        assertEquals(listOf("written"), sources.getValue(second).handwriting)
         assertEquals("Field Notes", sources.getValue(second).notebookName)
         assertEquals(listOf(first, second).sorted(), repo.searchPageIds(notebook))
         assertEquals(listOf("Field Notes"), repo.searchNotebookSources(listOf(notebook)).map { it.name })
@@ -30,5 +31,16 @@ class SearchSourcesTest {
         repo.deleteNotebook(notebook)
         assertTrue(repo.searchNotebookSources(listOf(notebook)).isEmpty())
         assertTrue(repo.searchPageSources(listOf(first, second)).isEmpty())
+    }
+
+    @Test fun foldersAndFolderMembershipAreSources() {
+        val folder = repo.createFolder("Garden", null)
+        val notebook = repo.createNotebook("Plans", folder)
+        assertEquals(listOf(NotebookRepository.FolderSearchSource(folder, "Garden", repo.searchFolderSources(listOf(folder)).single().createdAt, null)),
+            repo.searchFolderSources(listOf(folder, "missing")))
+        assertEquals(folder, repo.searchNotebookSources(listOf(notebook)).single().folderId)
+        assertEquals(listOf(notebook), repo.searchNotebookIdsInFolder(folder))
+        repo.switchNotebook(notebook)
+        assertEquals(folder, repo.searchPageSources(listOf(repo.currentPageId())).single().folderId)
     }
 }

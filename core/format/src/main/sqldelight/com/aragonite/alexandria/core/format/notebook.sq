@@ -274,6 +274,29 @@ FROM notebook_live n
 WHERE n.folder_id IS ?
 ORDER BY n.sort_order ASC, n.created_at ASC;
 
+-- Cards for search matches shown on the shelf ("Show on Shelf"), wherever they are filed.
+listNotebookCardsByIds:
+SELECT
+    n.id,
+    n.name,
+    n.created_at,
+    n.modified_at,
+    (SELECT count(*) FROM page WHERE page.notebook_id = n.id AND page.deleted_at IS NULL) AS page_count
+FROM notebook_live n
+WHERE n.id IN ?
+ORDER BY n.name COLLATE NOCASE ASC, n.id ASC;
+
+listFolderCardsByIds:
+SELECT
+    f.id,
+    f.name,
+    f.sort_order,
+    f.parent_folder_id,
+    (SELECT count(*) FROM notebook_live WHERE notebook_live.folder_id = f.id) AS notebook_count
+FROM folder_live f
+WHERE f.id IN ?
+ORDER BY f.name COLLATE NOCASE ASC, f.id ASC;
+
 -- One row per folder under a parent (NULL = root) with the count of notebooks directly
 -- inside it, for the Library folder cards.
 listFolderCardsForParent:
@@ -664,10 +687,16 @@ LIMIT ?;
 -- drops that document. Page numbers are 1-based positions among live siblings.
 
 searchSourceNotebooks:
-SELECT id, name, created_at FROM notebook_live WHERE id IN ?;
+SELECT id, name, created_at, folder_id FROM notebook_live WHERE id IN ?;
+
+searchSourceFolders:
+SELECT id, name, created_at, parent_folder_id FROM folder_live WHERE id IN ?;
+
+searchSourceNotebookIdsInFolder:
+SELECT id FROM notebook WHERE folder_id = ? ORDER BY id;
 
 searchSourcePages:
-SELECT p.id, p.notebook_id, n.name AS notebook_name, p.created_at,
+SELECT p.id, p.notebook_id, n.name AS notebook_name, n.folder_id AS folder_id, p.created_at,
        (SELECT count(*) FROM page q WHERE q.notebook_id = p.notebook_id AND q.deleted_at IS NULL AND
           (q.sort_order < p.sort_order OR (q.sort_order = p.sort_order AND q.created_at <= p.created_at))) AS page_number,
        pfs.text AS server_text, ptc.text AS client_text

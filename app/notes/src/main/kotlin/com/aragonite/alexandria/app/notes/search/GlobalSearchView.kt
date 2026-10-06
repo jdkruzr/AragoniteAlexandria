@@ -30,7 +30,10 @@ internal class GlobalSearchView(
     private val tags: suspend () -> List<ReaderCollections.Tag>,
     private val onOpen: (SearchDoc) -> Unit,
     private val onClose: () -> Unit,
+    private val onShowOnShelf: (GlobalSearchLogic.ShelfMatches) -> Unit = {},
 ) : LinearLayout(context) {
+    /** The folder the dialog was opened in ("" = root), offered as "In: This Folder"; null = none. */
+    private var presetFolder: String? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var filters = GlobalSearchLogic.Filters()
     private var tagNames = emptyMap<String, String>()
@@ -51,6 +54,9 @@ internal class GlobalSearchView(
     }
     private val kind = button("") { kindMenu() }.apply { tag = "globalSearchKind" }
     private val tagChoice = button("") { tagMenu() }.apply { tag = "globalSearchTag" }
+    private val inChoice = button("") { inMenu() }.apply { tag = "globalSearchIn" }
+    private val sourceChoice = button("") { sourceMenu() }.apply { tag = "globalSearchSource" }
+    private val showOnShelf = button(context.getString(R.string.search_show_on_shelf)) { showOnShelf() }.apply { tag = "globalSearchShowOnShelf"; visibility = GONE }
     private val starred = button(context.getString(R.string.search_starred_only)) {
         filters = filters.copy(starred = !filters.starred); paintFilters(); search(0)
     }.apply { tag = "globalSearchStarred" }
@@ -66,13 +72,14 @@ internal class GlobalSearchView(
             gravity = Gravity.CENTER_VERTICAL
             addView(TextView(context).apply { setText(R.string.search_everywhere); EinkUiStyle.text(this, R.dimen.eink_ui_title_text, medium = true) },
                 LayoutParams(0, -2, 1f))
+            addView(showOnShelf, LayoutParams(-2, -2).apply { marginEnd = gap })
             addView(button(context.getString(R.string.search_close)) { close() }.apply { tag = "globalSearchClose" })
         }, LayoutParams(-1, -2))
         addView(field, LayoutParams(-1, -2).apply { topMargin = gap; bottomMargin = gap })
         addView(HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(LinearLayout(context).apply {
-                for (b in listOf(kind, tagChoice, starred)) addView(b, LayoutParams(-2, -2).apply { marginEnd = gap })
+                for (b in listOf(kind, inChoice, sourceChoice, tagChoice, starred)) addView(b, LayoutParams(-2, -2).apply { marginEnd = gap })
             })
         }, LayoutParams(-1, -2))
         addView(LinearLayout(context).apply {
@@ -98,8 +105,11 @@ internal class GlobalSearchView(
         }
     }
 
-    fun show(query: String) {
+    fun show(preset: GlobalSearchLogic.Preset, query: String = "") {
+        presetFolder = preset.folder
+        filters = GlobalSearchLogic.start(preset, query)
         visibility = VISIBLE; field.setText(query); field.setSelection(field.text.length); field.requestFocus()
+        paintFilters()
         scope.launch { tagNames = runCatching { tags() }.getOrDefault(emptyList()).associate { it.id to it.name }; paintFilters() }
         search(0)
     }
@@ -121,7 +131,7 @@ internal class GlobalSearchView(
         val query = GlobalSearchLogic.query(filters)
         val ticket = ++generation
         refresh.visibility = GONE
-        if (!append) { rows.removeAllViews(); cursor = null }
+        if (!append) { rows.removeAllViews(); cursor = null; showOnShelf.visibility = GONE }
         if (query == null) { more.visibility = GONE; status.setText(R.string.search_type_more); return }
         scope.launch {
             status.setText(R.string.search_searching)
@@ -131,6 +141,7 @@ internal class GlobalSearchView(
             val page = result.getOrThrow()
             page.results.forEach { rows.addView(row(it.doc), LayoutParams(-1, -2).apply { bottomMargin = gap / 2 }) }
             cursor = page.next; more.visibility = if (page.next != null) VISIBLE else GONE
+            showOnShelf.visibility = if (rows.childCount > 0) VISIBLE else GONE
             status.text = if (rows.childCount == 0) context.getString(R.string.search_no_results)
                 else context.resources.getQuantityString(R.plurals.search_results_shown, rows.childCount, rows.childCount) +
                     if (page.truncated) " · " + context.getString(R.string.search_truncated) else ""
@@ -139,12 +150,13 @@ internal class GlobalSearchView(
 
     private fun row(d: SearchDoc): View {
         val kindLabel = context.getString(when (d.kind) {
+            SearchDocKind.FOLDER -> R.string.search_kind_folder
             SearchDocKind.NOTEBOOK -> R.string.search_kind_notebook
             SearchDocKind.PAGE -> R.string.search_kind_page
             SearchDocKind.BOOK -> R.string.search_kind_book
             SearchDocKind.ANNOTATION -> when (d.subkind) { "highlight" -> R.string.search_kind_highlight; "sticky" -> R.string.search_kind_sticky; else -> R.string.search_kind_note }
         })
-        val heading = when (d.kind) { SearchDocKind.NOTEBOOK, SearchDocKind.BOOK -> d.title; else -> GlobalSearchLogic.place(d) }
+        val heading = when (d.kind) { SearchDocKind.FOLDER, SearchDocKind.NOTEBOOK, SearchDocKind.BOOK -> d.title; else -> GlobalSearchLogic.place(d) }
         val snippet = GlobalSearchLogic.snippet(d, filters.text)
         val meta = listOfNotNull(kindLabel, if (d.starred) "★" else null,
             d.tags.mapNotNull(tagNames::get).sorted().takeIf { it.isNotEmpty() }?.joinToString(", ")).joinToString(" · ")
@@ -171,6 +183,7 @@ internal class GlobalSearchView(
     private fun kindLabel(k: GlobalSearchLogic.Kind) = context.getString(when (k) {
         GlobalSearchLogic.Kind.ALL -> R.string.search_filter_all
         GlobalSearchLogic.Kind.NOTES -> R.string.search_filter_notes
+        GlobalSearchLogic.Kind.READING -> R.string.search_filter_reading
         GlobalSearchLogic.Kind.ANNOTATIONS -> R.string.search_filter_annotations
         GlobalSearchLogic.Kind.HIGHLIGHTS -> R.string.search_filter_highlights
         GlobalSearchLogic.Kind.BOOKS -> R.string.search_filter_books
@@ -180,7 +193,45 @@ internal class GlobalSearchView(
         kind.text = context.getString(R.string.shared_library_filter, kindLabel(filters.kind))
         tagChoice.text = context.getString(R.string.shared_library_filter, filters.tag?.let(tagNames::get) ?: context.getString(R.string.search_all_tags))
         starred.isSelected = filters.starred
+        inChoice.visibility = if (presetFolder != null) VISIBLE else GONE
+        inChoice.text = context.getString(R.string.shared_library_filter, context.getString(if (filters.folder != null) R.string.search_in_folder else R.string.search_in_everywhere))
+        sourceChoice.visibility = if (GlobalSearchLogic.sourceApplies(filters.kind)) VISIBLE else GONE
+        sourceChoice.text = context.getString(R.string.shared_library_filter, sourceLabel(filters.source))
         LibrarySurfaceStyle.action(starred, primary = filters.starred)
+    }
+
+    private fun sourceLabel(source: com.aragonite.alexandria.core.format.search.SearchQuery.Source) = context.getString(when (source) {
+        com.aragonite.alexandria.core.format.search.SearchQuery.Source.ALL -> R.string.search_source_all
+        com.aragonite.alexandria.core.format.search.SearchQuery.Source.TYPED -> R.string.search_source_typed
+        com.aragonite.alexandria.core.format.search.SearchQuery.Source.HANDWRITING -> R.string.search_source_handwriting
+    })
+
+    private fun inMenu(): Unit = menu(inChoice, listOf(
+        context.getString(R.string.search_in_everywhere) to { filters = filters.copy(folder = null); paintFilters(); search(0) },
+        context.getString(R.string.search_in_folder) to { filters = filters.copy(folder = presetFolder); paintFilters(); search(0) }),
+        context.getString(if (filters.folder != null) R.string.search_in_folder else R.string.search_in_everywhere))
+
+    private fun sourceMenu(): Unit = menu(sourceChoice, com.aragonite.alexandria.core.format.search.SearchQuery.Source.entries.map { source ->
+        sourceLabel(source) to { filters = filters.copy(source = source); paintFilters(); search(0) } }, sourceLabel(filters.source))
+
+    /** Put every match (not just the loaded page) on the shelf, where selection and bulk actions live. */
+    private fun showOnShelf() {
+        val query = GlobalSearchLogic.query(filters) ?: return
+        scope.launch {
+            val docs = mutableListOf<SearchDoc>(); var next: String? = null
+            runCatching {
+                val index = indexer()
+                do { val page = index.search(query, next, 100); docs += page.results.map { it.doc }; next = page.next } while (next != null && docs.size < 500)
+            }.onFailure { status.setText(R.string.search_failed); return@launch }
+            val matches = GlobalSearchLogic.shelfMatches(docs)
+            fun go(m: GlobalSearchLogic.ShelfMatches) { popup?.dismiss(); hideKeyboard(); onShowOnShelf(m) }
+            when {
+                matches.hasNotebooks && matches.books.isNotEmpty() -> menu(showOnShelf, listOf(
+                    context.getString(R.string.search_show_notebooks) to { go(matches.copy(books = emptySet())) },
+                    context.getString(R.string.search_show_books) to { go(matches.copy(folders = emptySet(), notebooks = emptySet())) }), "")
+                matches.hasNotebooks || matches.books.isNotEmpty() -> go(matches)
+            }
+        }
     }
 
     private fun kindMenu(): Unit = menu(kind, GlobalSearchLogic.Kind.entries.map { k -> kindLabel(k) to { filters = filters.copy(kind = k); paintFilters(); search(0) } },

@@ -35,7 +35,7 @@ class SearchIndexerTest {
     /** An in-memory library with its own dirty queue. */
     private class Fake : SearchSources {
         val notebooks = mutableMapOf("nb" to NotebookSearchSource("nb", "Garden Plans", 1))
-        val pages = mutableMapOf("p1" to PageSearchSource("p1", "nb", "Garden Plans", 2, 1, listOf("tomatoes and basil")))
+        val pages = mutableMapOf("p1" to PageSearchSource("p1", "nb", "Garden Plans", 2, 1, listOf("tomatoes"), listOf("basil")))
         val books = mutableMapOf("b" to BookSearchSource("b", "Soil Science", 3, false))
         val annotations = mutableMapOf("a" to AnnotationSearchSource("a", "b", "Soil Science", "0000000002:x", 1, false, "note",
             "loam is lovely", listOf("compost thoughts"), 4))
@@ -48,6 +48,8 @@ class SearchIndexerTest {
         override suspend fun acknowledge(done: List<SearchInvalidation.Dirty>) = done.forEach { if (queue[it.key] == it.seq) queue.remove(it.key) }
         override suspend fun mark(keys: Collection<String>) = keys.forEach { queue[it] = ++seq }
         override suspend fun markAll() = mark(notebooks.keys.map { "notebook:$it" } + books.keys.map { "book:$it" })
+        override suspend fun folders(ids: Collection<String>) = emptyList<com.aragonite.alexandria.core.format.NotebookRepository.FolderSearchSource>()
+        override suspend fun notebookIdsInFolder(folder: String) = notebooks.values.filter { it.folderId == folder }.map { it.id }
         override suspend fun notebooks(ids: Collection<String>) = ids.mapNotNull(notebooks::get)
         override suspend fun pages(ids: Collection<String>) = ids.mapNotNull(pages::get)
         override suspend fun pageIds(notebook: String) = pages.values.filter { it.notebookId == notebook }.map { it.id }
@@ -83,7 +85,7 @@ class SearchIndexerTest {
 
     @Test fun dirtyKeysUpdateDeleteAndExpand() = run { fake, indexer, _ ->
         indexer.settle()
-        fake.pages["p1"] = fake.pages.getValue("p1").copy(texts = listOf("peppers"))
+        fake.pages["p1"] = fake.pages.getValue("p1").copy(texts = listOf("peppers"), handwriting = emptyList())
         fake.mark(listOf("page:p1")); indexer.settle()
         assertTrue(indexer.keys("basil").isEmpty()); assertEquals(listOf("page:p1"), indexer.keys("peppers"))
 

@@ -209,19 +209,24 @@ open class LibraryActivityRead:ComponentActivity() {
     }
     private var globalSearch:com.aragonite.alexandria.app.notes.search.GlobalSearchView?=null
     /** Search Everywhere covers the shelves; opening a notebook keeps it for Back, a book closes it. */
-    private fun showGlobalSearch(query:String) {
+    private fun showGlobalSearch(preset:com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Preset) {
         val owner=store ?: return
         if(host?.editing==true) return
         val view=globalSearch ?: com.aragonite.alexandria.app.notes.search.GlobalSearchView(this,
             {owner.searchIndexer(applicationContext)},{owner.readerLibraryForQualification(applicationContext.cacheDir).tags()},
-            onOpen={doc -> openSearchResult(doc)},onClose={hideGlobalSearch()}).also {
+            onOpen={doc -> openSearchResult(doc)},onClose={hideGlobalSearch()},onShowOnShelf={matches ->
+                hideGlobalSearch()
+                if(matches.hasNotebooks) libraryView?.showNotebookMatches(matches.folders,matches.notebooks)
+                else libraryView?.showBookMatches(matches.books)
+            }).also {
             globalSearch=it;content.addView(it,android.widget.FrameLayout.LayoutParams(-1,-1))
         }
-        view.bringToFront();view.show(query);refreshLibraryAfterDraw()
+        view.bringToFront();view.show(preset);refreshLibraryAfterDraw()
     }
     private fun hideGlobalSearch() {globalSearch?.visibility=android.view.View.GONE;refreshLibraryAfterDraw()}
     private fun openSearchResult(doc:com.aragonite.alexandria.core.format.search.SearchDoc) {
         val opened=when(doc.kind) {
+            com.aragonite.alexandria.core.format.search.SearchDocKind.FOLDER -> {hideGlobalSearch();libraryView?.openFolder(doc.itemId);true}
             com.aragonite.alexandria.core.format.search.SearchDocKind.NOTEBOOK -> openNotebookPage(doc.itemId,null)
             com.aragonite.alexandria.core.format.search.SearchDocKind.PAGE -> doc.containerId?.let {openNotebookPage(it,doc.itemId)} ?: false
             com.aragonite.alexandria.core.format.search.SearchDocKind.BOOK -> {openBook(doc.itemId,false);true}

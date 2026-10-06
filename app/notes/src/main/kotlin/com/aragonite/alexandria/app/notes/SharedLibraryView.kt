@@ -29,7 +29,7 @@ internal class SharedLibraryView(
     private val onCreateNotebook:((String,String?)->Unit)?=null,
     private val onExportNotebooks:((Set<String>,ExportFormat)->Unit)?=null,
     private val onOpenSettings:(()->Unit)?=null,
-    private val onSearchEverywhere:((String)->Unit)?=null,
+    private val onSearchEverywhere:((com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Preset)->Unit)?=null,
     private val onOpenAnnotation:((String,String)->Unit)?=null,
     private val onExportDigest:((com.aragonite.alexandria.core.format.search.SearchQuery,String,com.aragonite.alexandria.app.notes.search.DigestFormat)->Unit)?=null,
 ):LinearLayout(context) {
@@ -57,17 +57,22 @@ internal class SharedLibraryView(
     private val bookAdapter=BookShelfAdapter({bookRow(it)},{view -> view.findViewById<ImageView>(R.id.book_cover_thumbnail)?.let(covers::cancel)})
     private val rows=RecyclerView(context).apply {layoutManager=bookLayout;adapter=bookAdapter;itemAnimator=null}
     private val status=TextView(context)
-    private val query=EditText(context)
-    private val notebookQuery=EditText(context)
-    private val notebookSearchStatus=TextView(context).apply {
-        tag="notebookSearchStatus";visibility=GONE;EinkUiStyle.text(this,R.dimen.eink_ui_meta_text)
+    /** Search Everywhere → Show on Shelf: a banner with the match count and Clear, one per shelf. */
+    private fun matchBanner(tag:String,clear:()->Unit):Pair<LinearLayout,TextView> {
+        val label=TextView(context).apply {EinkUiStyle.text(this,R.dimen.eink_ui_meta_text)}
+        val row=LinearLayout(context).apply {
+            this.tag=tag;gravity=Gravity.CENTER_VERTICAL;visibility=GONE
+            addView(label,LayoutParams(0,-2,1f))
+            addView(button(context.getString(R.string.search_clear_matches)) {clear()}.apply {this.tag="$tag:clear"})
+        }
+        return row to label
     }
-    private val notebookSearchChoice=button("") {notebookSearchMenu()}.apply {
-        tag="notebookSearchScope";contentDescription=context.getString(R.string.library_search_source)
-    }
+    private val notebookMatches=matchBanner("notebookMatches") {notebooks.clearMatches()}
+    private val bookMatchesBanner=matchBanner("bookMatches") {clearBookMatches()}
+    private var bookMatches:Set<String>?=null
     private val chrome=LibraryChromeView(context,state.shelf,onCreateNotebook!=null && notebookCallbacks==null,
         {select(it)},onClose,{newNotebook()},{newFolder()},{densityMenu()},{openSettings()},
-        onSearchEverywhere?.let {search -> {search(if(state.shelf==SharedLibraryState.Shelf.BOOKS) state.query else state.notebookQuery)}})
+        onSearchEverywhere?.let {search -> {search(searchPreset())}})
     private val filter=button("") {}
     private val viewChoice=button("") {bookViewMenu()}.apply {tag="bookView";contentDescription=context.getString(R.string.library_book_view)}
     private val notebookViewChoice=button("") {notebookViewMenu()}.apply {tag="notebookView";contentDescription=context.getString(R.string.library_notebook_view)}
@@ -86,7 +91,6 @@ internal class SharedLibraryView(
     private var loadingNotebookPrompt=false
     private var notebookPromptGeneration=0L
     private var restoreScroll=true
-    private var bookSearchRow:View?=null
     private var annotationsView=false
     private var digest:com.aragonite.alexandria.app.notes.search.DigestView?=null
     private val dp get()=resources.displayMetrics.density
@@ -108,16 +112,15 @@ internal class SharedLibraryView(
             LibrarySurfaceStyle.action(this,primary=true,icon=R.drawable.ic_add)
         },LayoutParams(-2,-2).apply {marginEnd=gap})
         filter.tag="bookFilter";filter.setOnClickListener {menu(filter,listOf(
-            context.getString(R.string.shared_library_books) to {showBookList();state.trash=false;load(true)},
+            context.getString(R.string.shared_library_books) to {showBookList();clearBookMatches(reload=false);state.trash=false;load(true)},
             context.getString(R.string.library_annotations_view) to {showAnnotations()},
-            context.getString(R.string.shared_library_trash) to {showBookList();state.trash=true;load(true)}),R.string.library_filter_menu_heading)}
+            context.getString(R.string.shared_library_trash) to {showBookList();clearBookMatches(reload=false);state.trash=true;load(true)}),R.string.library_filter_menu_heading)}
         actions.addView(filter)
+        actions.addView(viewChoice,LayoutParams(-2,-2).apply {marginStart=gap})
         actions.addView(bookSelection,LayoutParams(-2,-2).apply {marginStart=gap})
         updateBookViewLabel()
-        bookHost.addView(HorizontalScrollView(context).apply {isHorizontalScrollBarEnabled=false;addView(actions)},LayoutParams(-1,-2))
-        configureQuery(query,"bookQuery",R.string.shared_library_search,state.query)
-        bookSearchRow=searchRow(query,viewChoice);bookHost.addView(bookSearchRow,LayoutParams(-1,-2))
-        configureQuery(notebookQuery,"notebookQuery",R.string.library_search_folder_names,state.notebookQuery)
+        bookHost.addView(HorizontalScrollView(context).apply {isHorizontalScrollBarEnabled=false;addView(actions)},LayoutParams(-1,-2).apply {topMargin=gap/2;bottomMargin=gap/2})
+        bookHost.addView(bookMatchesBanner.first,LayoutParams(-1,-2))
         if(onCreateNotebook!=null && notebookCallbacks==null) {
             val actionsRow=LinearLayout(context).apply {
                 gravity=Gravity.CENTER_VERTICAL;setPadding(inset,0,inset,0)
@@ -128,35 +131,18 @@ internal class SharedLibraryView(
                 isHorizontalScrollBarEnabled=false;addView(actionsRow)
             },LayoutParams(-1,-2))
         }
-        notebookPanel.addView(searchRow(notebookQuery,notebookSearchChoice).apply {
-            setPadding(inset,0,inset,0)
-        },LayoutParams(-1,-2))
-        notebookPanel.addView(notebookSearchStatus,LayoutParams(-1,-2).apply {marginStart=inset;marginEnd=inset})
+        notebookPanel.addView(notebookMatches.first,LayoutParams(-1,-2).apply {marginStart=inset;marginEnd=inset;topMargin=gap/2})
         notebookPanel.addView(notebookHost,LayoutParams(-1,0,1f))
-        notebooks.onSearchStatus={message ->
-            notebookSearchStatus.visibility=if(message==null) GONE else VISIBLE
-            if(message!=null) notebookSearchStatus.setText(message)
+        notebooks.onMatches={count ->
+            notebookMatches.first.visibility=if(count==null) GONE else VISIBLE
+            if(count!=null) notebookMatches.second.text=resources.getQuantityString(R.plurals.search_matches_on_shelf,count,count)
         }
-        notebooks.setShelfView(notebookView);notebooks.setContentQuery(state.notebookQuery,state.notebookSearchScope)
-        updateNotebookSearchLabel()
+        notebooks.setShelfView(notebookView)
         updateNotebookViewLabel()
-        notebookQuery.addTextChangedListener(object:TextWatcher {
-            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
-                notebooks.exitSelectMode()
-                state.notebookQuery=s.toString();notebooks.setContentQuery(state.notebookQuery,state.notebookSearchScope)
-            }
-            override fun afterTextChanged(s:Editable?) {}
-        })
         EinkUiStyle.text(status,R.dimen.eink_ui_meta_text);status.setPadding(pixels(8),pixels(3),pixels(8),pixels(3));status.tag="bookStatus"
         bookHost.addView(status);bookHost.addView(rows,LayoutParams(-1,0,1f))
         // Pagination belongs with the results, not beside Import and filtering.
         bookHost.addView(more,LayoutParams(-1,-2).apply {topMargin=gap/2;bottomMargin=gap/2})
-        query.addTextChangedListener(object:TextWatcher {
-            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
-            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {state.query=s.toString();load(true,180)}
-            override fun afterTextChanged(s:Editable?) {}
-        })
         select(state.shelf);load(true,preserveScroll=true)
         val version=densityChoiceVersion
         densityPreference.load {mode ->
@@ -175,32 +161,6 @@ internal class SharedLibraryView(
     }
     private fun notebookActionsAnchor():View=notebookActions
     private fun notebookSelectionAnchor():View=notebookSelection
-    private fun configureQuery(field:EditText,fieldTag:String,hint:Int,value:String) {
-        field.setSingleLine(true);field.hint=context.getString(hint);field.contentDescription=context.getString(hint)
-        field.filters=arrayOf(android.text.InputFilter.LengthFilter(256));field.tag=fieldTag;field.setText(value)
-        LibrarySurfaceStyle.input(field,search=true);field.minimumHeight=controlHeight
-    }
-    private fun searchRow(field:EditText,choice:Button,source:Button?=null)=LinearLayout(context).apply {
-        gravity=Gravity.CENTER_VERTICAL
-        // Equal vertical margins: the menu button and search field share an exact centerline.
-        addView(field,LayoutParams(0,-2,1f).apply {topMargin=gap;bottomMargin=gap;marginEnd=gap})
-        if(source!=null) addView(source,LayoutParams(-2,-2).apply {marginEnd=gap})
-        addView(choice,LayoutParams(-2,-2))
-    }
-    private fun searchLabel(source:NotebookSearchScope)=context.getString(when(source) {
-        NotebookSearchScope.ALL -> R.string.library_search_all
-        NotebookSearchScope.TEXT -> R.string.library_search_text
-        NotebookSearchScope.HANDWRITING -> R.string.library_search_handwriting
-    })
-    private fun updateNotebookSearchLabel() {
-        notebookSearchChoice.text=context.getString(R.string.shared_library_filter,searchLabel(state.notebookSearchScope))
-    }
-    private fun notebookSearchMenu() {
-        menu(notebookSearchChoice,NotebookSearchScope.entries.map {source -> searchLabel(source) to {
-            state.notebookSearchScope=source;updateNotebookSearchLabel();notebooks.exitSelectMode()
-            notebooks.setContentQuery(state.notebookQuery,source)
-        }},R.string.library_search_source,searchLabel(state.notebookSearchScope))
-    }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
         super.onSizeChanged(w,h,oldw,oldh)
         if(w!=oldw) post {if(scope.isActive) {applyDensity();relayoutBooks()}}
@@ -259,15 +219,8 @@ internal class SharedLibraryView(
         LibrarySurfaceStyle.action(filter,compact=compact);LibrarySurfaceStyle.action(more,compact=compact)
         LibrarySurfaceStyle.action(viewChoice,compact=compact)
         LibrarySurfaceStyle.action(notebookViewChoice,compact=compact)
-        LibrarySurfaceStyle.action(notebookSearchChoice,compact=compact)
         LibrarySurfaceStyle.action(notebookActions,compact=compact);LibrarySurfaceStyle.action(notebookSelection,compact=compact)
         (notebookActions.parent as? View)?.setPadding(inset,0,inset,0)
-        (notebookQuery.parent as View).setPadding(inset,0,inset,0)
-        for(field in listOf(query,notebookQuery)) {
-            LibrarySurfaceStyle.input(field,search=true,compact=compact)
-            (field.layoutParams as LayoutParams).apply {topMargin=gap;bottomMargin=gap;marginEnd=gap}
-            field.requestLayout()
-        }
         EinkUiStyle.text(status,if(compact) R.dimen.library_compact_meta_text else R.dimen.eink_ui_meta_text)
         // Resize already-loaded presentation only: no book query, renderer reload or sync.
         relayoutBooks()
@@ -358,7 +311,8 @@ internal class SharedLibraryView(
                 context.getString(if(starred) R.string.tags_unstar_item else R.string.tags_star_item) to {mutate {books.setStarred(UUID.randomUUID().toString(),target,!starred)}},
                 context.getString(R.string.tags_title) to {com.aragonite.alexandria.app.notes.search.TagDialogs.pick(context,scope,books,target) {}})
             trackNotebookPrompt(AlertDialog.Builder(context).setTitle(card.name)
-                .setItems(choices.map {it.first}.toTypedArray()) {_,which -> choices[which].second()}
+                // Release this menu as the tracked prompt first: Properties opens the next one.
+                .setItems(choices.map {it.first}.toTypedArray()) {dialog,which -> prompt=null;dialog.dismiss();choices[which].second()}
                 .setNegativeButton(R.string.shared_library_cancel,null).show().also {NotebookLibraryDialogs.style(it)})
         }
     }
@@ -388,7 +342,8 @@ internal class SharedLibraryView(
     private fun showAnnotations() {
         finishBookSelection();fetch?.cancel();generation++
         annotationsView=true
-        for(part in listOfNotNull(bookSearchRow,status,rows,more)) part.visibility=GONE
+        clearBookMatches(reload=false)
+        for(part in listOfNotNull(status,rows,more)) part.visibility=GONE
         filter.text=context.getString(R.string.shared_library_filter,context.getString(R.string.library_annotations_view))
         val view=digest ?: com.aragonite.alexandria.app.notes.search.DigestView(context,scope,{store.searchIndexer(context)},books,
             {book,annotation -> onOpenAnnotation?.invoke(book,annotation)},
@@ -397,9 +352,27 @@ internal class SharedLibraryView(
         }
         view.visibility=VISIBLE;view.show()
     }
+    /** Where the header search should start: the Notebooks shelf's folder, or books and annotations. */
+    private fun searchPreset()=if(state.shelf==SharedLibraryState.Shelf.BOOKS)
+        com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Preset(com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Kind.READING)
+        else com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Preset(com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Kind.NOTES,
+            folder=if(notebooks.showingMatches) null else (notebooks.currentFolderId ?: ""))
+    fun showNotebookMatches(folders:Set<String>,ids:Set<String>) {select(SharedLibraryState.Shelf.NOTEBOOKS);notebooks.showMatches(folders,ids)}
+    fun showBookMatches(ids:Set<String>) {
+        select(SharedLibraryState.Shelf.BOOKS);if(annotationsView) showBookList()
+        state.trash=false;bookMatches=ids
+        bookMatchesBanner.first.visibility=VISIBLE
+        bookMatchesBanner.second.text=resources.getQuantityString(R.plurals.search_matches_on_shelf,ids.size,ids.size)
+        load(true)
+    }
+    private fun clearBookMatches(reload:Boolean=true) {
+        if(bookMatches==null) return
+        bookMatches=null;bookMatchesBanner.first.visibility=GONE;if(reload) load(true)
+    }
+    fun openFolder(folder:String?) {select(SharedLibraryState.Shelf.NOTEBOOKS);notebooks.navigateToFolder(folder)}
     private fun showBookList() {
         annotationsView=false;digest?.visibility=GONE
-        for(part in listOfNotNull(bookSearchRow,status,rows)) part.visibility=VISIBLE
+        for(part in listOfNotNull(status,rows)) part.visibility=VISIBLE
     }
     private fun load(reset:Boolean,delayMillis:Long=0,preserveScroll:Boolean=false) {
         if(annotationsView) {digest?.show();return}
@@ -408,7 +381,7 @@ internal class SharedLibraryView(
         if(reset) {after=null;scanned=0;shown=0;bookAdapter.clear();if(!preserveScroll) {restoreScroll=false;state.bookScroll=0;state.bookItem=0;bookLayout.scrollToPositionWithOffset(0,0)}}
         filter.text=context.getString(R.string.shared_library_filter,context.getString(if(state.trash) R.string.shared_library_trash else R.string.shared_library_books))
         more.visibility=GONE;more.setText(R.string.shared_library_more);status.setText(R.string.shared_library_loading)
-        val search=state.query;val trash=state.trash
+        val only=bookMatches;val trash=state.trash
         fetch=scope.launch {
             try {
                 delay(delayMillis)
@@ -417,7 +390,7 @@ internal class SharedLibraryView(
                     val page=books.list(after,32,includeDeleted=trash)
                     ensureActive();if(epoch!=generation) return@launch
                     scanned+=page.books.size
-                    val matches=withContext(Dispatchers.Default) {page.books.filter {SharedBookPresentation.matches(it,search,trash)}}
+                    val matches=withContext(Dispatchers.Default) {page.books.filter {it.deleted==trash && (only==null || it.book.id in only)}}
                     for(book in matches) {bookAdapter.append(book);added++;shown++}
                     after=page.next
                     if(scanned>=4096 || shown>=256) {
@@ -588,8 +561,6 @@ internal class SharedLibraryView(
         popup?.dismiss();prompt?.dismiss()
     }
     private fun hideKeyboard() {
-        query.clearFocus()
-        notebookQuery.clearFocus()
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
             ?.hideSoftInputFromWindow(windowToken,0)
     }
