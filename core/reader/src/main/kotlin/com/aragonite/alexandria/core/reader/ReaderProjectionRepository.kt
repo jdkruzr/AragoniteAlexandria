@@ -21,13 +21,7 @@ class ReaderProjectionRepository internal constructor(private val s: ReaderStora
         val anchors=withContext(s.dispatcher) {
             var bytes=0L
             s.db.query("""SELECT id,anchor,length(CAST(anchor AS BLOB)) AS bytes FROM (
-                SELECT a.id,COALESCE((SELECT v.value_json FROM reader_annotation_value v
-                    JOIN reader_edit_session e ON e.id=v.session_id
-                    JOIN rhizome_row_meta m ON m.tbl='reader_annotation_value' AND m.pk=v.id
-                    JOIN rhizome_row_meta em ON em.tbl='reader_edit_session' AND em.pk=e.id
-                    WHERE e.annotation_id=a.id AND v.property='anchor' AND e.state<>'cancelled'
-                    AND (e.kind='import' OR (e.owner_site=m.site_id AND e.owner_site=em.site_id))
-                    ORDER BY m.op_ts DESC,m.op_seq DESC,m.site_id DESC LIMIT 1),a.initial_anchor_json) AS anchor
+                SELECT a.id,${ReaderReadingOrder.LATEST_ANCHOR_SQL} AS anchor
                 FROM reader_annotation a WHERE a.book_id=? ORDER BY a.id LIMIT 4097)
             """,listOf(book)) {
                 bytes+=it.getLong("bytes") ?: 0
@@ -36,14 +30,7 @@ class ReaderProjectionRepository internal constructor(private val s: ReaderStora
             }.also {require(it.size<=4096) {"Annotation navigation count limit reached"}}
         }
         return withContext(Dispatchers.Default) {
-            anchors.map {(id,raw) ->
-                val anchor=runCatching {Json.parseToJsonElement(raw).jsonObject}.getOrNull()
-                fun part(name:String)= ((anchor?.get(name) as? JsonPrimitive)?.intOrNull?.takeIf {it>=0} ?: Int.MAX_VALUE).toString().padStart(10,'0')
-                val target=anchor?.get("target") as? JsonObject
-                fun coordinate(name:String)=((target?.get(name) as? JsonPrimitive)?.intOrNull?.takeIf {it>=0} ?: 0).toString().padStart(10,'0')
-                val page=(target?.get("type") as? JsonPrimitive)?.content=="page"
-                ReadingOrderEntry(id,"${part("section")}:${if(page)coordinate("y") else part("start")}:${if(page)coordinate("x") else part("end")}:$id")
-            }.filter {it.cursor>after}.sortedBy {it.cursor}.take(limit)
+            anchors.map {(id,raw) -> ReadingOrderEntry(id,ReaderReadingOrder.cursor(id,raw))}.filter {it.cursor>after}.sortedBy {it.cursor}.take(limit)
         }
     }
     /** IDs only, including hidden/pending annotations. Never load a book's ink to list it. */

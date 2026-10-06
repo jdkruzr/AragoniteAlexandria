@@ -208,4 +208,14 @@ class ReaderProjectionTest {
             assertEquals(raw, a.s.record("reader_annotation_value", op.pk)!!.text("value_json"))
         }
     }
+
+    @Test fun readingOrderCursorsSortTextThenPageAnchorsAndUnreadableLast() {
+        val text=ReaderReadingOrder.cursor("b","""{"section":2,"start":40,"end":45}""")
+        val earlier=ReaderReadingOrder.cursor("z","""{"section":2,"start":7,"end":90}""")
+        val page=ReaderReadingOrder.cursor("p","""{"section":1,"target":{"type":"page","x":300,"y":20}}""")
+        val broken=ReaderReadingOrder.cursor("a","not json")
+        assertEquals("0000000002:0000000040:0000000045:b",text)
+        assertEquals("0000000001:0000000020:0000000300:p",page)
+        assertEquals(listOf(page,earlier,text,broken),listOf(broken,text,page,earlier).sorted())
+    }
 }
