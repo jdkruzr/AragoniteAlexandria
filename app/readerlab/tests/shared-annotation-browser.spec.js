@@ -275,3 +275,17 @@ test('entries star, tag and filter through the native owner', async ({page}) => 
   await expect(page.getByRole('button', { name: 'Starred Only', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => page.evaluate(() => calls.filter(c => c.action === 'browseAnnotations').at(-1))).toMatchObject({ tag: 'tag-big ideas', starred: true });
 });
+
+test('library search opens a book straight at an annotation and survives a missing one', async ({page}) => {
+  await ready(page,true);
+  await page.locator('#library').click();
+  await page.evaluate(()=>forestReadLibraryOpen('a'.repeat(64),false,'note'));
+  await expect(page.locator('#status')).toContainText('tap the highlight');
+  expect(await page.evaluate(()=>calls.filter(c=>c.action==='libraryOpened').at(-1))).toMatchObject({ok:true});
+  await expect(page.locator('#annotationBrowser')).toBeHidden();
+  expect(await page.evaluate(()=>forestReadState().editing)).toBeNull();
+  await page.locator('#library').click();
+  await page.evaluate(()=>forestReadLibraryOpen('a'.repeat(64),false,'gone'));
+  await expect(page.locator('#status')).toContainText('unavailable');
+  expect(await page.evaluate(()=>calls.filter(c=>c.action==='libraryOpened').at(-1))).toMatchObject({ok:true});
+});

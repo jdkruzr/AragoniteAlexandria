@@ -29,6 +29,7 @@ internal class SharedLibraryView(
     private val onCreateNotebook:((String,String?)->Unit)?=null,
     private val onExportNotebooks:((Set<String>,ExportFormat)->Unit)?=null,
     private val onOpenSettings:(()->Unit)?=null,
+    private val onSearchEverywhere:((String)->Unit)?=null,
 ):LinearLayout(context) {
     private val state=books.libraryUi
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
@@ -63,7 +64,8 @@ internal class SharedLibraryView(
         tag="notebookSearchScope";contentDescription=context.getString(R.string.library_search_source)
     }
     private val chrome=LibraryChromeView(context,state.shelf,onCreateNotebook!=null && notebookCallbacks==null,
-        {select(it)},onClose,{newNotebook()},{newFolder()},{densityMenu()},{openSettings()})
+        {select(it)},onClose,{newNotebook()},{newFolder()},{densityMenu()},{openSettings()},
+        onSearchEverywhere?.let {search -> {search(if(state.shelf==SharedLibraryState.Shelf.BOOKS) state.query else state.notebookQuery)}})
     private val filter=button("") {}
     private val viewChoice=button("") {bookViewMenu()}.apply {tag="bookView";contentDescription=context.getString(R.string.library_book_view)}
     private val notebookViewChoice=button("") {notebookViewMenu()}.apply {tag="notebookView";contentDescription=context.getString(R.string.library_notebook_view)}

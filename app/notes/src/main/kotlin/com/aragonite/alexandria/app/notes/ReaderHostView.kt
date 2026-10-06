@@ -474,13 +474,15 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
         web.evaluateJavascript("window.forestReadCancelPrompt?.()",null)
         return true
     }
-    suspend fun openFromLibrary(book:String,annotations:Boolean):Boolean {
+    /** [annotation]: open the book at that annotation (library search, annotation links). */
+    suspend fun openFromLibrary(book:String,annotations:Boolean,annotation:String?=null):Boolean {
         if(disposed) return false
         check(!editing && libraryNavigation==null)
         val ready=CompletableDeferred<Boolean>();libraryNavigation=ready
         val prompt=CompletableDeferred<Unit>();libraryPrompt=prompt
         return try {
-            web.evaluateJavascript("window.forestReadLibraryOpen?.(${JSONObject.quote(book)},$annotations)",null)
+            web.evaluateJavascript("window.forestReadLibraryOpen?.(${JSONObject.quote(book)},$annotations,"+
+                "${annotation?.let(JSONObject::quote) ?: "null"})",null)
             // Renderer startup is bounded; time spent entering a password is not.
             val result=withTimeout(60_000) {select<Boolean?> {
                 ready.onAwait {it}

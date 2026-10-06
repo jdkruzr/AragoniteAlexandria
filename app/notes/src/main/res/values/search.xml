@@ -4,4 +4,36 @@
     <string name="search_location_section">Section %1$d</string>
     <string name="settings_search_index_description">Search uses an index kept on this device. Rebuild it if results look out of date.</string>
     <string name="settings_rebuild_search_index">Rebuild Search Index</string>
+    <string name="search_everywhere">Search Everywhere</string>
+    <string name="search_everywhere_hint">Search notes, books and annotations…</string>
+    <string name="search_close">Close</string>
+    <string name="search_refresh">Refresh</string>
+    <string name="search_starred_only">Starred Only</string>
+    <string name="search_all_tags">All Tags</string>
+    <string name="search_filter_all">Everything</string>
+    <string name="search_filter_notes">Notes</string>
+    <string name="search_filter_annotations">Annotations</string>
+    <string name="search_filter_highlights">Highlights</string>
+    <string name="search_filter_books">Books</string>
+    <string name="search_kind_notebook">Notebook</string>
+    <string name="search_kind_page">Page</string>
+    <string name="search_kind_book">Book</string>
+    <string name="search_kind_highlight">Highlight</string>
+    <string name="search_kind_note">Handwritten note</string>
+    <string name="search_kind_sticky">Sticky note</string>
+    <string name="search_quote">“%1$s”</string>
+    <string name="search_type_more">Type at least two letters, or choose Starred Only or a tag</string>
+    <string name="search_searching">Searching…</string>
+    <string name="search_failed">Search is unavailable right now</string>
+    <string name="search_no_results">No matches</string>
+    <string name="search_truncated">showing the best matches</string>
+    <string name="search_open_failed">That item could not be opened</string>
+    <plurals name="search_indexing">
+        <item quantity="one">Indexing · %1$d item left</item>
+        <item quantity="other">Indexing · %1$d items left</item>
+    </plurals>
+    <plurals name="search_results_shown">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
 </resources>

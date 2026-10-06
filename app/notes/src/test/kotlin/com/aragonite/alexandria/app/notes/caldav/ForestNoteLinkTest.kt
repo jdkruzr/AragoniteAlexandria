@@ -72,4 +72,18 @@ class ForestNoteLinkTest {
         assertNull(ForestNoteLink.parse("alexandria://notebook/NB1/sheet/PG1")) // wrong segment
         assertNull(ForestNoteLink.parse("garbage"))
     }
+
+    @Test
+    fun annotationLinksRoundTripAndRejectForeignShapes() {
+        val book = "a".repeat(64)
+        val link = ForestNoteLink.annotation(book, "selection sticky/1")
+        assertEquals("alexandria://book/$book/annotation/selection%20sticky%2F1", link)
+        assertEquals(ForestNoteLink.AnnotationTarget(book, "selection sticky/1"), ForestNoteLink.parseAnnotation(link))
+        assertNull(ForestNoteLink.parseAnnotation("alexandria://book/short/annotation/x"))
+        assertNull(ForestNoteLink.parseAnnotation("alexandria://book/$book/page/x"))
+        assertNull(ForestNoteLink.parseAnnotation("alexandria://book/$book/annotation/"))
+        assertNull(ForestNoteLink.parseAnnotation("alexandria://book/$book/annotation/%ZZ"))
+        assertNull(ForestNoteLink.parse(link))
+        assertNull(ForestNoteLink.parseAnnotation(ForestNoteLink.native("NB", "PG")))
+    }
 }

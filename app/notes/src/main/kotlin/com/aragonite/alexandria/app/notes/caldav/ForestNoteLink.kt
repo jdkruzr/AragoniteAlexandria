@@ -54,5 +54,22 @@ object ForestNoteLink {
         return Target(notebookId, pageId)
     }
 
+    data class AnnotationTarget(val bookId: String, val annotationId: String)
+    private const val BOOK_PREFIX = "$SCHEME://book/"
+
+    /** `alexandria://book/{bookDigest}/annotation/{annotationId}`; the annotation id is URL-encoded. */
+    fun annotation(bookId: String, annotationId: String): String =
+        "$BOOK_PREFIX$bookId/annotation/${enc(annotationId).replace("+", "%20")}"
+
+    /** Parse [annotation] links; null for anything else. Never throws. */
+    fun parseAnnotation(uri: String): AnnotationTarget? = runCatching {
+        if (!uri.startsWith(BOOK_PREFIX)) return null
+        val parts = uri.substring(BOOK_PREFIX.length).split("/")
+        if (parts.size != 3 || parts[1] != "annotation") return null
+        val book = parts[0]; val annotation = java.net.URLDecoder.decode(parts[2], "UTF-8")
+        if (!Regex("[0-9a-f]{64}").matches(book) || annotation.isBlank() || annotation.length > 512) return null
+        AnnotationTarget(book, annotation)
+    }.getOrNull()
+
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 }

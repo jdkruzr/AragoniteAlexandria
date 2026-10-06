@@ -36,6 +36,7 @@ internal class LibraryChromeView(
     private val onNewFolder: () -> Unit,
     private val onDensity: () -> Unit,
     private val onSettings: () -> Unit,
+    private val onSearch: (() -> Unit)? = null,
 ) : AbstractComposeView(context) {
     var shelf by mutableStateOf(initialShelf)
     var densityMode by mutableStateOf(UiDensity.AUTO)
@@ -62,6 +63,10 @@ internal class LibraryChromeView(
                     onDensity, Modifier.padding(end = gap).testTag("libraryDensity"), compact = compact,
                     description = stringResource(R.string.library_density))
                 val iconWidth=dimensionResource(R.dimen.shared_header_icon_width)
+                onSearch?.let { search ->
+                    EinkButton("", search, Modifier.padding(end = gap).width(iconWidth).testTag("globalSearch"),
+                        icon = R.drawable.ic_search, description = stringResource(R.string.search_everywhere), compact = compact)
+                }
                 EinkButton("", onSettings, Modifier.padding(end = gap).width(iconWidth).testTag("sharedSettings"),
                     icon = R.drawable.ic_settings, description = stringResource(R.string.settings_title), compact = compact)
             }

@@ -151,13 +151,20 @@ window.forestReadLibraryClosed = () => {
   nativeLibraryOpen=false;reader.highlightMenuOpen=!!document.querySelector('dialog[open]');void refreshReading();
 };
 window.forestReadLibraryTitle = (book,title) => {if(current?.book===book && typeof title==='string') {current.title=title;$('title').textContent=title;}};
-window.forestReadLibraryOpen = async (book,annotations=false) => {
+/** [annotation]: jump straight to that annotation once the book is open (library search, links).
+ * The book counts as opened even if the jump fails; the failure is reported in the reader. */
+window.forestReadLibraryOpen = async (book,annotations=false,annotation=null) => {
   try {
     if(editing || opening || selectionUI.pending || reader.selection || annotationNavigation) throw new Error(tr('reader_finish_the_current_action_first'));
     nativeLibraryOpen=false;reader.highlightMenuOpen=false;
     if(current?.book!==book) await open(book);
     if(current?.book!==book) throw new Error(tr('reader_book_could_not_be_opened'));
     await inkSlices.settled();
+    if(typeof annotation==='string' && annotation) {
+      await rpc('libraryOpened',{ok:true});
+      await navigateToAnnotation(annotation).catch(error=>report(error.message));
+      return;
+    }
     if(annotations) $('browseAnnotations').click();
     await rpc('libraryOpened',{ok:true});
   } catch(error) {

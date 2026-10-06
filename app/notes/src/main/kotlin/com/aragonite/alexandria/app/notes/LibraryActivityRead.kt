@@ -90,7 +90,7 @@ open class LibraryActivityRead:ComponentActivity() {
                     android.widget.Toast.makeText(this@LibraryActivityRead,R.string.library_restore_complete,android.widget.Toast.LENGTH_LONG).show()
                 }
                 if(shared && state==null && !intent.getBooleanExtra(RESTORED_LIBRARY,false) && !intent.getBooleanExtra(RETURN_TO_SETUP,false) &&
-                    deepLink(intent)==null) {
+                    deepLink(intent)==null && annotationLink(intent)==null) {
                     val settings=owner.syncSettings()
                     if(settings.alexandriaStartView=="LAST_NOTEBOOK") {
                         owner.startupNotebook()?.let {id ->
@@ -154,17 +154,7 @@ open class LibraryActivityRead:ComponentActivity() {
         host?.coverLibrary(true)
         if(libraryView==null) {
             val owner=checkNotNull(store);val library=owner.readerLibraryForQualification(applicationContext.cacheDir)
-            libraryView=SharedLibraryView(this,owner,library,{book,annotations -> ui.launch {
-                try {
-                    if(host?.openFromLibrary(book,annotations)==true) closeLibrary()
-                    else if(host?.rendererUnavailable==true) closeLibrary()
-                    else {
-                        showLibrary()
-                        android.widget.Toast.makeText(this@LibraryActivityRead,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()
-                    }
-                } catch(e:CancellationException) {throw e}
-                catch(_:Exception) {showLibrary();android.widget.Toast.makeText(this@LibraryActivityRead,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()}
-            }},{pickBook()},{closeLibrary()},onBookChanged={book,deleted,title ->
+            libraryView=SharedLibraryView(this,owner,library,{book,annotations -> openBook(book,annotations)},{pickBook()},{closeLibrary()},onBookChanged={book,deleted,title ->
                 if(ReaderHostSession.rendered==book) {
                     if(deleted) recreate() // Dispose the now-trashed render lease; return to the same shelf.
                     else host?.takeUnless {it.rendererUnavailable}?.web?.evaluateJavascript("window.forestReadLibraryTitle?.(${org.json.JSONObject.quote(book)},${org.json.JSONObject.quote(title)})",null)
@@ -183,10 +173,44 @@ open class LibraryActivityRead:ComponentActivity() {
                 }
             }) else null,onExportNotebooks={ids,format ->
                 if(ids.isEmpty() || exports?.start(owner.notebookExportJob(ids,format))!=true) exportNotice(R.string.library_export_busy)
-            },onOpenSettings={openSettings()}).also {content.addView(it)}
+            },onOpenSettings={openSettings()},onSearchEverywhere={showGlobalSearch(it)}).also {content.addView(it)}
         }
         libraryView?.visibility=android.view.View.VISIBLE
         refreshLibraryAfterDraw()
+    }
+    /** Open [book] from the Library (optionally its Annotations tab, or straight at [annotation]). */
+    private fun openBook(book:String,annotations:Boolean,annotation:String?=null) {ui.launch {
+        try {
+            if(host?.openFromLibrary(book,annotations,annotation)==true) {hideGlobalSearch();closeLibrary()}
+            else if(host?.rendererUnavailable==true) closeLibrary()
+            else {
+                showLibrary()
+                android.widget.Toast.makeText(this@LibraryActivityRead,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()
+            }
+        } catch(e:CancellationException) {throw e}
+        catch(_:Exception) {showLibrary();android.widget.Toast.makeText(this@LibraryActivityRead,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()}
+    }}
+    private var globalSearch:com.aragonite.alexandria.app.notes.search.GlobalSearchView?=null
+    /** Search Everywhere covers the shelves; opening a notebook keeps it for Back, a book closes it. */
+    private fun showGlobalSearch(query:String) {
+        val owner=store ?: return
+        if(host?.editing==true) return
+        val view=globalSearch ?: com.aragonite.alexandria.app.notes.search.GlobalSearchView(this,
+            {owner.searchIndexer(applicationContext)},{owner.readerLibraryForQualification(applicationContext.cacheDir).tags()},
+            onOpen={doc -> openSearchResult(doc)},onClose={hideGlobalSearch()}).also {
+            globalSearch=it;content.addView(it,android.widget.FrameLayout.LayoutParams(-1,-1))
+        }
+        view.bringToFront();view.show(query);refreshLibraryAfterDraw()
+    }
+    private fun hideGlobalSearch() {globalSearch?.visibility=android.view.View.GONE;refreshLibraryAfterDraw()}
+    private fun openSearchResult(doc:com.aragonite.alexandria.core.format.search.SearchDoc) {
+        val opened=when(doc.kind) {
+            com.aragonite.alexandria.core.format.search.SearchDocKind.NOTEBOOK -> openNotebookPage(doc.itemId,null)
+            com.aragonite.alexandria.core.format.search.SearchDocKind.PAGE -> doc.containerId?.let {openNotebookPage(it,doc.itemId)} ?: false
+            com.aragonite.alexandria.core.format.search.SearchDocKind.BOOK -> {openBook(doc.itemId,false);true}
+            com.aragonite.alexandria.core.format.search.SearchDocKind.ANNOTATION -> doc.containerId?.let {openBook(it,false,doc.itemId);true} ?: false
+        }
+        if(!opened) android.widget.Toast.makeText(this,R.string.search_open_failed,android.widget.Toast.LENGTH_LONG).show()
     }
     /** The destination owns the refresh: never scrub the departing Writer's last frame. */
     private fun refreshLibraryAfterDraw() {
@@ -215,7 +239,13 @@ open class LibraryActivityRead:ComponentActivity() {
     }
     private fun deepLink(intent:Intent?)=intent?.data?.toString()?.let {com.aragonite.alexandria.app.notes.caldav.ForestNoteLink.parse(it)}
     /** `alexandria://notebook/{nb}/page/{pg}` (CalDAV task links): open that page in the writer. */
+    private fun annotationLink(intent:Intent?)=intent?.data?.toString()?.let {com.aragonite.alexandria.app.notes.caldav.ForestNoteLink.parseAnnotation(it)}
     private fun routeDeepLink(intent:Intent?):Boolean {
+        annotationLink(intent)?.let {link ->
+            if(store==null || host==null || host?.editing==true) return false
+            intent?.data=null
+            openBook(link.bookId,false,link.annotationId);return true
+        }
         val target=deepLink(intent) ?: return false
         if(store==null || launchingWriter || host?.editing==true) return false
         intent?.data=null // Consumed: recreation or Back must not reopen it.
@@ -380,6 +410,7 @@ open class LibraryActivityRead:ComponentActivity() {
     override fun onPause() {resumed=false;restoreWatcher?.pause();libraryRefresh.cancel();libraryView?.remember();host?.pause();if(!openingSettings) store?.pauseReaderWork();super.onPause()}
     @Deprecated("Back guards the active document edit")
     override fun onBackPressed() {
+        if(globalSearch?.visibility==android.view.View.VISIBLE) {hideGlobalSearch();return}
         if(host?.cancelReaderPrompt()==true)return
         if(libraryView?.visibility==android.view.View.VISIBLE) {moveTaskToBack(true);return}
         if(host?.editing==true) {android.widget.Toast.makeText(this,"Finish Or Cancel Writing First",android.widget.Toast.LENGTH_SHORT).show();return}
@@ -388,7 +419,7 @@ open class LibraryActivityRead:ComponentActivity() {
     override fun onDestroy() {
         restoreWatcher?.close()
         libraryRefresh.cancel()
-        libraryView?.close()
+        libraryView?.close();globalSearch?.dispose()
         ui.cancel();host?.let {ReaderHostSession.cleanup=it.dispose()}
         AlexandriaHosts.harness?.readerViewGone(host)
         backend?.release();super.onDestroy()
