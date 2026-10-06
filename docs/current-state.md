@@ -62,6 +62,9 @@ lists what isn't obvious from them.
   Not pushed or deployed. The production server cutover is the user's step: final legacy sync, back
   up the server, set `shared_library: true`, then install Alexandria on each device and connect.
 - **Next, in order:**
+  0. C2c global search, tags & stars and the Annotations index (approved 2026-10-06), in
+     [remaining steps](remaining-steps.md) and the
+     [design note](design-plans/2026-10-06-search-and-annotations.md).
   1. Remaining C2b follow-ups in [remaining steps](remaining-steps.md): fullscreen on every device; a real-server pass to confirm the
      sync timestamp survives a restart.
   2. Then C4 (final device pass) and the UltraBridge cutover runbook.
