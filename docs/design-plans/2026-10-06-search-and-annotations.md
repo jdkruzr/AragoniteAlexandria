@@ -179,3 +179,18 @@ row shapes (no production coupling); U2 optional tag/star chips on the web Books
 - Index staleness/reconcile cost on large libraries → bounded, idle-only sweeps + manual rebuild.
 - PDF export cannot carry hyperlinks; chapter labels missing for books never opened on the device.
 - Fullscreen-on-every-device (bookmarked) resumes after this.
+
+## Implementation notes (2026-10-06)
+
+- **Invalidation uses library triggers, not per-write-path hooks.** `core:format` `SearchInvalidation`
+  installs local-only triggers (prefix `alexandria_search_`) on the text-bearing writer and reader tables.
+  They mark index keys in a local-only `search_dirty` queue in the library file. This catches local commands,
+  Rhizome sync applies and restores alike, so the planned reconcile sweep is unnecessary. Triggers watch
+  only indexed columns (no ink, `stale_at` or `modified_at`). Bodies use delete-then-insert, because inside a
+  trigger the outer statement's conflict policy overrides `OR REPLACE`; the sync-ingress test caught this.
+  Installation runs after the reader attach commits and is non-fatal. Nothing here is in a sync registry.
+  Old builds would keep marking a queue nobody drains, which is harmless.
+- **Tag ids retire on delete.** A re-created tag name takes the next deterministic generation id
+  (`("alexandria-tag-v1", fold(name), n)`), so late memberships to the deleted tag never resurface.
+  Devices with the same history still converge.
+- Document signatures are content hashes, since no reconcile sweep compares them yet.
