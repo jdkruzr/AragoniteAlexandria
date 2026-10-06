@@ -1,22 +1,19 @@
 package com.aragonite.alexandria.app.notes
 
+import com.aragonite.alexandria.core.format.TextFold
 import com.aragonite.alexandria.core.reader.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
-import java.text.Normalizer
-import java.util.Locale
 
 /** Read-only, bounded projection/search adapter. No network, OCR authoring or ink in the DTO. */
 internal object ReaderAnnotationBrowser {
-    private val marks=Regex("\\p{M}+")
-    private fun fold(value:String)=Normalizer.normalize(value,Normalizer.Form.NFKD)
-        .replace(marks,"").lowercase(Locale.ROOT)
+    private fun fold(value:String)=TextFold.fold(value)
 
     suspend fun page(s:ReaderStorage,book:String,after:String,query:String,kind:String,scope:String,limit:Int):JsonObject {
         require(limit in 1..16 && after.length<=512 && query.length<=256)
         require(kind in setOf("all","notes","highlights") && scope in setOf("all","handwriting","passage"))
         check(s.books.open(book)?.deleted==false) {"Book unavailable"}
-        val terms=fold(query).trim().split(Regex("\\s+")).filter {it.isNotEmpty()}
+        val terms=TextFold.terms(query)
         val ids=s.projections.readingOrder(book,after,limit+1)
         val entries=mutableListOf<JsonObject>();var unavailable=0
         for(entry in ids.take(limit)) {
