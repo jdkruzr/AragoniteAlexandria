@@ -97,7 +97,7 @@ class NotebookExportQualificationTest {
             withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(30)}
             delay(200);assertEquals(1,monitor.hits)
             suspend fun deliver()=withContext(Dispatchers.Main) {scenario.onActivity {activity ->
-                val type=ReaderQualificationActivityRead::class.java
+                val type=LibraryActivityRead::class.java // the qualification host is a thin subclass
                 type.getDeclaredField("exportResult").apply {isAccessible=true}.set(activity,ActivityResult(Activity.RESULT_OK,Intent().setData(uri)))
                 type.getDeclaredMethod("deliverExportResult").apply {isAccessible=true}.invoke(activity)
             }}
