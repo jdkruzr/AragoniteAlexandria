@@ -275,11 +275,12 @@ class NotebookStore(
             readerLibrary=it;readerCachePath=cacheDirectory.absolutePath
         }
     }
-    private var notebookExport:NotebookExportSession?=null
-    internal fun notebookExports(cacheDirectory:File):NotebookExportSession = synchronized(lifecycleLock) {
+    private var preparedExports:PreparedExportSession?=null
+    internal fun exports(cacheDirectory:File):PreparedExportSession = synchronized(lifecycleLock) {
         check(!closing) {"Library is closing"}
-        notebookExport ?: NotebookExportSession(File(cacheDirectory,"notebook-exports"),::exportSnapshots).also {notebookExport=it}
+        preparedExports ?: PreparedExportSession(File(cacheDirectory,"exports")).also {preparedExports=it}
     }
+    internal fun notebookExportJob(ids:Set<String>,format:ExportFormat)=notebookExportJob(ids,format,::exportSnapshots)
     fun resumeReaderWork() = synchronized(lifecycleLock) {
         if (!closing) { readerForeground=true; readerRuntime?.resume();readerLibrary?.resumeRecognition();mixedSync?.foregroundChanged(true);sharedCalDav?.resume();endpointRecognition?.resume() }
     }
@@ -1350,7 +1351,7 @@ class NotebookStore(
                 sharedCalDav?.shutdown()
                 serviceJob.cancel();serviceJob.join()
                 syncSettings?.close()
-                notebookExport?.close()
+                preparedExports?.close()
                 readerLibrary?.close()
                 mixedSync?.close()
                 runtime?.close()

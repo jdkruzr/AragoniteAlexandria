@@ -9,9 +9,7 @@ import kotlin.math.roundToInt
 enum class ExportFormat { PDF, SVG }
 
 object NotebookExporter {
-    data class Target(val fileName: String, val mimeType: String, val zipped: Boolean)
-
-    fun target(format: ExportFormat, notebooks: List<ExportNotebookSnapshot>): Target {
+    fun target(format: ExportFormat, notebooks: List<ExportNotebookSnapshot>): ExportTarget {
         val onePageSvg = format == ExportFormat.SVG && notebooks.size == 1 && notebooks.single().pages.size == 1
         val directPdf = format == ExportFormat.PDF && notebooks.size == 1
         val direct = onePageSvg || directPdf
@@ -22,7 +20,7 @@ object NotebookExporter {
             format == ExportFormat.PDF -> "application/pdf"
             else -> "image/svg+xml"
         }
-        return Target("$stem.$ext", mime, !direct)
+        return ExportTarget("$stem.$ext", mime, !direct)
     }
 
     fun write(format: ExportFormat, notebooks: List<ExportNotebookSnapshot>, output: OutputStream) {

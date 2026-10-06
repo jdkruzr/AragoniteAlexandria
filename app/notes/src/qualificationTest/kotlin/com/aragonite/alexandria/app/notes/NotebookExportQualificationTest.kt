@@ -23,8 +23,8 @@ import java.util.concurrent.Executors
 class NotebookExportQualificationTest {
     private val instrumentation=InstrumentationRegistry.getInstrumentation()
     private val context get()=instrumentation.targetContext
-    private suspend fun ready(session:NotebookExportSession)=withTimeout(20000) {
-        (session.state.first {it is NotebookExportSession.State.Ready} as NotebookExportSession.State.Ready).ticket
+    private suspend fun ready(session:PreparedExportSession)=withTimeout(20000) {
+        (session.state.first {it is PreparedExportSession.State.Ready} as PreparedExportSession.State.Ready).ticket
     }
 
     @Test fun canonicalPdfAndSvgUseCreatorAspectAndDoNotChangeTheOwner()=runBlocking<Unit> {
@@ -37,18 +37,18 @@ class NotebookExportQualificationTest {
             store.save(Stroke(id="export-ink",points=listOf(StrokePoint(1000,1000,500,0),StrokePoint(3000,3000,600,1)),penWidthMin=7,penWidthMax=35))
             val identity=store.readerIdentity()
             val before=store.exportSnapshots(setOf(notebook))
-            val session=store.notebookExports(context.cacheDir)
+            val session=store.exports(context.cacheDir)
             val svg=ByteArrayOutputStream()
-            assertTrue(session.start(setOf(notebook),ExportFormat.SVG))
+            assertTrue(session.start(store.notebookExportJob(setOf(notebook),ExportFormat.SVG)))
             var ticket=ready(session);session.claim(ticket);session.picked(ticket.id) {svg}
-            var done=withTimeout(20000) {session.state.first {it is NotebookExportSession.State.Finished}}
+            var done=withTimeout(20000) {session.state.first {it is PreparedExportSession.State.Finished}}
             assertTrue(svg.toString("UTF-8").contains("viewBox=\"0 0 10000 12688\""))
             session.acknowledge(done)
             val file=java.io.File.createTempFile("qualification-export-",".pdf",context.cacheDir)
             try {
-                session.start(setOf(notebook),ExportFormat.PDF);ticket=ready(session);session.claim(ticket)
+                session.start(store.notebookExportJob(setOf(notebook),ExportFormat.PDF));ticket=ready(session);session.claim(ticket)
                 session.picked(ticket.id) {file.outputStream()}
-                done=withTimeout(20000) {session.state.first {it is NotebookExportSession.State.Finished}}
+                done=withTimeout(20000) {session.state.first {it is PreparedExportSession.State.Finished}}
                 PdfRenderer(android.os.ParcelFileDescriptor.open(file,android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use {pdf ->
                     assertEquals(1,pdf.pageCount)
                     pdf.openPage(0).use {page->assertEquals(12688.0/10000,page.height.toDouble()/page.width,.001)}
@@ -85,11 +85,11 @@ class NotebookExportQualificationTest {
             ReaderHostQualificationSession.store=store;ReaderHostQualificationSession.sharedLibrary=true;ReaderHostQualificationSession.writer=true
             scenario=ActivityScenario.launch(ReaderQualificationActivityRead::class.java)
             withTimeout(15000) {while(ReaderHostQualificationSession.view==null) delay(30)}
-            val session=store.notebookExports(context.cacheDir)
-            assertTrue(session.start(setOf(notebook),ExportFormat.PDF))
+            val session=store.exports(context.cacheDir)
+            assertTrue(session.start(store.notebookExportJob(setOf(notebook),ExportFormat.PDF)))
             fun stage(value:String)=instrumentation.sendStatus(0,android.os.Bundle().apply {putString("export_wait",value)})
             stage("Picking")
-            val picking=withTimeout(15000) {session.state.first {it is NotebookExportSession.State.Picking}} as NotebookExportSession.State.Picking
+            val picking=withTimeout(15000) {session.state.first {it is PreparedExportSession.State.Picking}} as PreparedExportSession.State.Picking
             stage("Monitor Hit")
             withTimeout(15000) {while(monitor.hits!=1) delay(30)}
             scenario.recreate()
@@ -103,7 +103,7 @@ class NotebookExportQualificationTest {
             }}
             deliver()
             stage("Export Complete")
-            withTimeout(15000) {session.state.first {it==NotebookExportSession.State.Idle}}
+            withTimeout(15000) {session.state.first {it==PreparedExportSession.State.Idle}}
             resolver.openFileDescriptor(uri,"r")!!.use {fd->PdfRenderer(fd).use {assertEquals(1,it.pageCount)}}
             val bytes=resolver.openInputStream(uri)!!.use {it.readBytes()}
             // A stale duplicate callback after completion cannot reopen/truncate that file.

@@ -7,13 +7,33 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Where a prepared export asks to be saved. [zipped] marks a multi-file archive. */
+data class ExportTarget(val fileName: String, val mimeType: String, val zipped: Boolean)
+
+/** What one export prepares: [write] renders the whole file privately and names its destination.
+ * It runs off the main thread and must read a frozen snapshot, never live state. */
+internal class ExportJob(val kind: Kind, val write: suspend (OutputStream) -> ExportTarget) {
+    enum class Kind { NOTEBOOKS }
+}
+
+/** Notebooks as PDF/SVG; an empty or changed selection fails rather than exporting less. */
+internal fun notebookExportJob(
+    ids: Set<String>, format: ExportFormat,
+    snapshots: suspend (Set<String>) -> List<ExportNotebookSnapshot>,
+    render: (ExportFormat,List<ExportNotebookSnapshot>,OutputStream) -> Unit = NotebookExporter::write,
+): ExportJob {
+    val selection=ids.toSet()
+    return ExportJob(ExportJob.Kind.NOTEBOOKS) {output ->
+        val books=snapshots(selection)
+        require(selection.isNotEmpty() && books.size==selection.size && books.all {it.pages.isNotEmpty()}) {"Selection changed"}
+        render(format,books,output)
+        NotebookExporter.target(format,books)
+    }
+}
+
 /** One export per library owner. No Activity, URI grant, repository or second executor. */
-internal class NotebookExportSession(
-    private val directory: File,
-    private val snapshots: suspend (Set<String>) -> List<ExportNotebookSnapshot>,
-    private val render: (ExportFormat,List<ExportNotebookSnapshot>,OutputStream) -> Unit = NotebookExporter::write,
-) {
-    data class Ticket(val id: String,val target: NotebookExporter.Target)
+internal class PreparedExportSession(private val directory: File) {
+    data class Ticket(val id: String,val target: ExportTarget,val kind: ExportJob.Kind)
     sealed interface State {
         data object Idle: State
         data class Preparing(val id:String):State
@@ -29,28 +49,24 @@ internal class NotebookExportSession(
     private var prepared:File?=null
     private var closed=false
 
-    @Synchronized fun start(ids:Set<String>,format:ExportFormat):Boolean {
-        if(closed || mutable.value!=State.Idle || ids.isEmpty()) return false
-        val selection=ids.toSet()
+    @Synchronized fun start(job:ExportJob):Boolean {
+        if(closed || mutable.value!=State.Idle) return false
         val id=UUID.randomUUID().toString()
         mutable.value=State.Preparing(id)
         scope.launch {
             var file:File?=null
             try {
-                val books=snapshots(selection)
-                require(books.size==selection.size && books.all {it.pages.isNotEmpty()}) {"Selection changed"}
-                ensureActive()
                 check(directory.isDirectory || directory.mkdirs())
-                file=File.createTempFile("notebook-export-",".prepared",directory)
-                file.outputStream().buffered().use {render(format,books,it)}
+                file=File.createTempFile("export-",".prepared",directory)
+                val target=file.outputStream().buffered().use {job.write(it)}
                 ensureActive()
-                val ticket=Ticket(id,NotebookExporter.target(format,books))
-                synchronized(this@NotebookExportSession) {
+                val ticket=Ticket(id,target,job.kind)
+                synchronized(this@PreparedExportSession) {
                     check(!closed)
                     prepared=file;file=null;mutable.value=State.Ready(ticket)
                 }
             } catch(e:CancellationException) {throw e}
-            catch(_:Exception) {synchronized(this@NotebookExportSession) {
+            catch(_:Exception) {synchronized(this@PreparedExportSession) {
                 if(!closed) mutable.value=State.Failed(id,false)
             }} finally {file?.delete()}
         }
@@ -76,15 +92,15 @@ internal class NotebookExportSession(
                     while(true) {ensureActive();val count=source.read(buffer);if(count<0) break;sink.write(buffer,0,count)}
                     sink.flush()
                 }}
-                synchronized(this@NotebookExportSession) {
+                synchronized(this@PreparedExportSession) {
                     if(!closed) mutable.value=if(output==null) State.Idle else State.Finished(picking.ticket)
                 }
             } catch(e:CancellationException) {throw e}
-            catch(_:Exception) {synchronized(this@NotebookExportSession) {
+            catch(_:Exception) {synchronized(this@PreparedExportSession) {
                 if(!closed) mutable.value=State.Failed(id,output!=null)
             }} finally {
                 file.delete()
-                synchronized(this@NotebookExportSession) {if(prepared===file) prepared=null}
+                synchronized(this@PreparedExportSession) {if(prepared===file) prepared=null}
             }
         }
         return true
@@ -98,7 +114,7 @@ internal class NotebookExportSession(
     suspend fun close() {
         synchronized(this) {closed=true}
         scope.coroutineContext.job.cancelAndJoin()
-        withContext(Dispatchers.IO) {synchronized(this@NotebookExportSession) {
+        withContext(Dispatchers.IO) {synchronized(this@PreparedExportSession) {
             prepared?.delete();prepared=null;mutable.value=State.Idle
         }}
     }

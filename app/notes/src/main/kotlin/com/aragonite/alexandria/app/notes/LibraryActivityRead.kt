@@ -29,7 +29,7 @@ open class LibraryActivityRead:ComponentActivity() {
     private var openingSettings=false
     private var libraryView:SharedLibraryView?=null
     private val libraryRefresh=AfterDrawRefresh()
-    private var exports:NotebookExportSession?=null
+    private var exports:PreparedExportSession?=null
     private var exportToken:String?=null
     private var exportResult:ActivityResult?=null
     private val exportPicker=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {result ->
@@ -62,7 +62,7 @@ open class LibraryActivityRead:ComponentActivity() {
                 val cache=withContext(Dispatchers.IO) {applicationContext.cacheDir}
                 val library=owner.readerLibraryForQualification(cache)
                 libraryAccess=library
-                exports=owner.notebookExports(cache)
+                exports=owner.exports(cache)
                 deliverExportResult()
                 ui.launch {exports!!.state.collect {if(resumed) presentExport(it)}}
                 // Explicit instrumentation owners inject their own deterministic recognition engine.
@@ -186,7 +186,7 @@ open class LibraryActivityRead:ComponentActivity() {
                         .putExtra(NotebookActivityNote.CREATION,creation.id))
                 }
             }) else null,onExportNotebooks={ids,format ->
-                if(exports?.start(ids,format)!=true) exportNotice(R.string.library_export_busy)
+                if(ids.isEmpty() || exports?.start(owner.notebookExportJob(ids,format))!=true) exportNotice(R.string.library_export_busy)
             },onOpenSettings={openSettings()}).also {content.addView(it)}
         }
         libraryView?.visibility=android.view.View.VISIBLE
@@ -337,10 +337,10 @@ open class LibraryActivityRead:ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
     private fun exportNotice(message:Int) = android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show()
-    private fun presentExport(state:NotebookExportSession.State) {
+    private fun presentExport(state:PreparedExportSession.State) {
         val session=exports ?: return
         when(state) {
-            is NotebookExportSession.State.Ready -> if(session.claim(state.ticket)) {
+            is PreparedExportSession.State.Ready -> if(session.claim(state.ticket)) {
                 exportToken=state.ticket.id
                 try {exportPicker.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE);type=state.ticket.target.mimeType
@@ -349,13 +349,13 @@ open class LibraryActivityRead:ComponentActivity() {
                     exportToken=null;session.picked(state.ticket.id,null);exportNotice(R.string.library_export_failed)
                 }
             }
-            is NotebookExportSession.State.Preparing -> exportNotice(R.string.library_export_preparing)
-            is NotebookExportSession.State.Writing -> exportNotice(R.string.library_export_writing)
-            is NotebookExportSession.State.Finished -> if(session.acknowledge(state)) {
-                libraryView?.notebooksExported()
+            is PreparedExportSession.State.Preparing -> exportNotice(R.string.library_export_preparing)
+            is PreparedExportSession.State.Writing -> exportNotice(R.string.library_export_writing)
+            is PreparedExportSession.State.Finished -> if(session.acknowledge(state)) {
+                if(state.ticket.kind==ExportJob.Kind.NOTEBOOKS) libraryView?.notebooksExported()
                 android.widget.Toast.makeText(this,getString(R.string.library_export_finished,state.ticket.target.fileName),android.widget.Toast.LENGTH_LONG).show()
             }
-            is NotebookExportSession.State.Failed -> if(session.acknowledge(state)) {
+            is PreparedExportSession.State.Failed -> if(session.acknowledge(state)) {
                 exportNotice(if(state.destinationMayBePartial) R.string.library_export_partial else R.string.library_export_failed)
             }
             else -> Unit
