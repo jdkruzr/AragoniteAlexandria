@@ -213,6 +213,8 @@ v1 trims are at the end of the design note.
 - [x] Kotlin contract vectors include real collection rows; UltraBridge's Go validator accepts them in
   Stage 2.
 - [ ] UltraBridge U1 (sibling repo, its own commits): explicit Go-side vector assertions for collection rows.
+- [x] Hands-on pass on the Musnap Ocean (productionLab, user, 2026-10-06): Search Everywhere, Show on
+  Shelf, the Annotations view and Export Digest all work. Seeded via `docs/test-plans/lab-seed`.
 - [ ] Device pass beyond the Ocean (Boox, Viwoods, Go 6 II small screen) and a two-device tag/star
   convergence run through a disposable shared-mode `assetlab`.
 - [ ] Later: Global Search thumbnails/ink slices; a By Tag grouping; selection-mode batch tag/star/export
