@@ -121,4 +121,18 @@ class SearchIndexStoreTest {
         handle(file).execute("UPDATE meta SET value='0' WHERE name='schema'")
         SearchIndexStore.open(handle(file)).also { assertEquals(0L, it.count()); assertNull(it.meta("built")) }
     }
+
+    @Test fun listingsGroupByContainerInReadingOrderOrByRecency() = bothModes { s ->
+        fun a(id: String, book: String, title: String, order: String, created: Long, tags: Set<String> = emptySet(), sub: String = "note") =
+            SearchDoc(SearchDocKind.ANNOTATION, id, book, title, "", order, created, "", subkind = sub, tags = tags)
+        s.upsert(listOf(a("z", "b2", "Apples", "2", 1), a("y", "b2", "Apples", "1", 2, setOf("t")), a("x", "b1", "Bees", "1", 3, sub = "highlight"),
+            doc(SearchDocKind.PAGE, "p", body = "not an annotation")))
+        val annotations = SearchQuery(kinds = setOf(SearchDocKind.ANNOTATION))
+        assertEquals(listOf("annotation:y", "annotation:z", "annotation:x"), keys(s.list(annotations, SearchIndexStore.Order.BY_CONTAINER)))
+        assertEquals(listOf("annotation:x", "annotation:y", "annotation:z"), keys(s.list(annotations, SearchIndexStore.Order.RECENT)))
+        assertEquals(listOf("annotation:z", "annotation:x"), keys(s.list(annotations.copy(untagged = true), SearchIndexStore.Order.BY_CONTAINER)))
+        assertEquals(listOf("annotation:x"), keys(s.list(annotations.copy(subkinds = setOf("highlight")), SearchIndexStore.Order.RECENT)))
+        val first = s.list(annotations, SearchIndexStore.Order.BY_CONTAINER, limit = 2)
+        assertEquals(listOf("annotation:x"), keys(s.list(annotations, SearchIndexStore.Order.BY_CONTAINER, first.next, 2)))
+    }
 }

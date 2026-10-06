@@ -43,6 +43,8 @@ data class SearchQuery(
     val tag: String? = null,
     val starredOnly: Boolean = false,
     val containerId: String? = null,
+    /** Only documents without any tag (the Annotations view's Untagged group). */
+    val untagged: Boolean = false,
 )
 
 data class SearchResult(val doc: SearchDoc, val score: Int)
@@ -184,6 +186,7 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
         if (query.tag != null) { where += "EXISTS(SELECT 1 FROM doc_tag t WHERE t.doc=d.rowid AND t.tag=?)"; args += query.tag }
         if (query.starredOnly) where += "d.starred=1"
         if (query.containerId != null) { where += "d.container_id=?"; args += query.containerId }
+        if (query.untagged) where += "NOT EXISTS(SELECT 1 FROM doc_tag t WHERE t.doc=d.rowid)"
         if (terms.isEmpty()) return recent(where, args, cursor, limit)
 
         val rows: List<Pair<SearchDoc, Int>> = if (fts) {
@@ -202,6 +205,29 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
         val page = ranked.drop(start).take(limit + 1)
         return SearchPage(page.take(limit).map { SearchResult(it.first, it.second) },
             if (page.size > limit) rankCursor(page[limit - 1]) else null, truncated)
+    }
+
+    enum class Order { BY_CONTAINER, RECENT }
+
+    /** Filtered listing without text ranking: by container title then reading order, or newest
+     * first. [cursor] is an opaque offset; the Annotations view refreshes rather than reflows. */
+    fun list(query: SearchQuery, order: Order, cursor: String? = null, limit: Int = 30): SearchPage {
+        require(limit in 1..200 && query.text.isBlank())
+        val where = mutableListOf<String>(); val args = mutableListOf<Any?>()
+        if (query.kinds.isNotEmpty()) { where += "d.kind IN (${query.kinds.joinToString { "?" }})"; args.addAll(query.kinds.map { it.wire }) }
+        if (query.subkinds.isNotEmpty()) { where += "d.subkind IN (${query.subkinds.joinToString { "?" }})"; args.addAll(query.subkinds) }
+        if (query.tag != null) { where += "EXISTS(SELECT 1 FROM doc_tag t WHERE t.doc=d.rowid AND t.tag=?)"; args += query.tag }
+        if (query.untagged) where += "NOT EXISTS(SELECT 1 FROM doc_tag t WHERE t.doc=d.rowid)"
+        if (query.starredOnly) where += "d.starred=1"
+        if (query.containerId != null) { where += "d.container_id=?"; args += query.containerId }
+        val offset = cursor?.toLongOrNull()?.coerceAtLeast(0) ?: 0
+        val sort = when (order) {
+            Order.BY_CONTAINER -> "d.container_title COLLATE NOCASE, d.container_id, d.order_key, d.key"
+            Order.RECENT -> "d.created_at DESC, d.key"
+        }
+        val docs = db.query("SELECT d.* FROM doc d${if (where.isEmpty()) "" else " WHERE " + where.joinToString(" AND ")} " +
+            "ORDER BY $sort LIMIT ? OFFSET ?", args + (limit + 1L) + offset, ::readDoc)
+        return SearchPage(docs.take(limit).map { SearchResult(it, 0) }, if (docs.size > limit) (offset + limit).toString() else null, false)
     }
 
     private fun recent(where: List<String>, args: List<Any?>, cursor: String?, limit: Int): SearchPage {

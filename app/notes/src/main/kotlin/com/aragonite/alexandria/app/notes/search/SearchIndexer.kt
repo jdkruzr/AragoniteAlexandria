@@ -97,6 +97,9 @@ internal class SearchIndexer(
     suspend fun search(query: SearchQuery, cursor: String? = null, limit: Int = 20): SearchPage =
         withContext(indexDispatcher) { index.search(query, cursor, limit) }
 
+    suspend fun list(query: SearchQuery, order: SearchIndexStore.Order, cursor: String? = null, limit: Int = 30): SearchPage =
+        withContext(indexDispatcher) { index.list(query, order, cursor, limit) }
+
     suspend fun close() { job?.cancelAndJoin() }
 
     /** A different library, indexer version or language means the index describes something else. */

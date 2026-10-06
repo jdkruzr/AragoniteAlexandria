@@ -173,7 +173,7 @@ open class LibraryActivityRead:ComponentActivity() {
                 }
             }) else null,onExportNotebooks={ids,format ->
                 if(ids.isEmpty() || exports?.start(owner.notebookExportJob(ids,format))!=true) exportNotice(R.string.library_export_busy)
-            },onOpenSettings={openSettings()},onSearchEverywhere={showGlobalSearch(it)}).also {content.addView(it)}
+            },onOpenSettings={openSettings()},onSearchEverywhere={showGlobalSearch(it)},onOpenAnnotation={book,annotation -> openBook(book,false,annotation)}).also {content.addView(it)}
         }
         libraryView?.visibility=android.view.View.VISIBLE
         refreshLibraryAfterDraw()

@@ -36,4 +36,33 @@
         <item quantity="one">%1$d result</item>
         <item quantity="other">%1$d results</item>
     </plurals>
+    <string name="digest_by_book">By Book</string>
+    <string name="digest_recent">Recent</string>
+    <string name="digest_all_kinds">All Annotations</string>
+    <string name="digest_notes">Handwritten Notes</string>
+    <string name="digest_sticky">Sticky Notes</string>
+    <string name="digest_untagged">Untagged</string>
+    <string name="digest_empty">No annotations here yet</string>
+    <string name="digest_not_recognized">Not yet recognized</string>
+    <string name="digest_preview_continues">Continues in the book</string>
+    <string name="digest_star">Star</string>
+    <string name="digest_unstar">Unstar</string>
+    <string name="digest_go_to">Go To Annotation</string>
+    <string name="library_annotations_view">Annotations</string>
+    <string name="tags_title">Tags</string>
+    <string name="tags_manage">Manage Tags</string>
+    <string name="tags_new">New Tag</string>
+    <string name="tags_create">Create</string>
+    <string name="tags_save">Save</string>
+    <string name="tags_cancel">Cancel</string>
+    <string name="tags_close">Close</string>
+    <string name="tags_rename">Rename</string>
+    <string name="tags_delete">Delete</string>
+    <string name="tags_delete_title">Delete “%1$s”?</string>
+    <string name="tags_delete_message">The tag is removed from everything it is on. The items themselves stay.</string>
+    <string name="tags_none_yet">No tags yet. Create one to start organizing.</string>
+    <string name="tags_name_hint">Tag name</string>
+    <string name="tags_failed">That change could not be saved</string>
+    <string name="tags_star_item">Star</string>
+    <string name="tags_unstar_item">Unstar</string>
 </resources>

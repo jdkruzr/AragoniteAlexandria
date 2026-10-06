@@ -30,6 +30,7 @@ internal class SharedLibraryView(
     private val onExportNotebooks:((Set<String>,ExportFormat)->Unit)?=null,
     private val onOpenSettings:(()->Unit)?=null,
     private val onSearchEverywhere:((String)->Unit)?=null,
+    private val onOpenAnnotation:((String,String)->Unit)?=null,
 ):LinearLayout(context) {
     private val state=books.libraryUi
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
@@ -84,6 +85,9 @@ internal class SharedLibraryView(
     private var loadingNotebookPrompt=false
     private var notebookPromptGeneration=0L
     private var restoreScroll=true
+    private var bookSearchRow:View?=null
+    private var annotationsView=false
+    private var digest:com.aragonite.alexandria.app.notes.search.DigestView?=null
     private val dp get()=resources.displayMetrics.density
     private fun pixels(value:Int)=(value*dp).toInt()
     private fun frame()=LibrarySurfaceStyle.surface(context)
@@ -103,14 +107,15 @@ internal class SharedLibraryView(
             LibrarySurfaceStyle.action(this,primary=true,icon=R.drawable.ic_add)
         },LayoutParams(-2,-2).apply {marginEnd=gap})
         filter.tag="bookFilter";filter.setOnClickListener {menu(filter,listOf(
-            context.getString(R.string.shared_library_books) to {state.trash=false;load(true)},
-            context.getString(R.string.shared_library_trash) to {state.trash=true;load(true)}),R.string.library_filter_menu_heading)}
+            context.getString(R.string.shared_library_books) to {showBookList();state.trash=false;load(true)},
+            context.getString(R.string.library_annotations_view) to {showAnnotations()},
+            context.getString(R.string.shared_library_trash) to {showBookList();state.trash=true;load(true)}),R.string.library_filter_menu_heading)}
         actions.addView(filter)
         actions.addView(bookSelection,LayoutParams(-2,-2).apply {marginStart=gap})
         updateBookViewLabel()
         bookHost.addView(HorizontalScrollView(context).apply {isHorizontalScrollBarEnabled=false;addView(actions)},LayoutParams(-1,-2))
         configureQuery(query,"bookQuery",R.string.shared_library_search,state.query)
-        bookHost.addView(searchRow(query,viewChoice),LayoutParams(-1,-2))
+        bookSearchRow=searchRow(query,viewChoice);bookHost.addView(bookSearchRow,LayoutParams(-1,-2))
         configureQuery(notebookQuery,"notebookQuery",R.string.library_search_folder_names,state.notebookQuery)
         if(onCreateNotebook!=null && notebookCallbacks==null) {
             val actionsRow=LinearLayout(context).apply {
@@ -279,7 +284,7 @@ internal class SharedLibraryView(
             fun notice() {Toast.makeText(context,if(onOpenNotebook==null) R.string.shared_library_writer_pending else R.string.shared_writer_management_pending,Toast.LENGTH_LONG).show()}
             val callbacks=notebookCallbacks ?: LibraryView.Callbacks(
                 onOpenNotebook={card->onOpenNotebook?.invoke(card.id) ?: notice()},
-                onNotebookProperties={if(onCreateNotebook!=null) notebookProperties(it) else notice()},
+                onNotebookProperties={if(onCreateNotebook!=null) notebookOptions(it) else notice()},
                 onNewNotebook={if(onCreateNotebook!=null) newNotebook() else notice()},
                 onNewFolder={if(onCreateNotebook!=null) newFolder() else notice()},
                 onFolderProperties={if(onCreateNotebook!=null) folderProperties(it) else notice()},
@@ -339,6 +344,23 @@ internal class SharedLibraryView(
             if(name!=folder.name) store.renameFolder(folder.id,name) {notebookMutationDone()}
         }))
     }
+    /** Card ⋯: properties plus the synced star and tags for the whole notebook. */
+    private fun notebookOptions(card:NotebookCard) {
+        notebookManagement.dismiss()
+        if(!canPromptNotebook()) return
+        scope.launch {
+            val target=com.aragonite.alexandria.core.reader.ReaderCollections.Target(com.aragonite.alexandria.core.reader.ReaderCollections.Kind.NOTEBOOK,card.id)
+            val starred=runCatching {books.memberships(listOf(target))[target]?.starred==true}.getOrDefault(false)
+            if(!canPromptNotebook()) return@launch
+            val choices=listOf<Pair<String,()->Unit>>(
+                context.getString(R.string.library_notebook_properties) to {notebookProperties(card)},
+                context.getString(if(starred) R.string.tags_unstar_item else R.string.tags_star_item) to {mutate {books.setStarred(UUID.randomUUID().toString(),target,!starred)}},
+                context.getString(R.string.tags_title) to {com.aragonite.alexandria.app.notes.search.TagDialogs.pick(context,scope,books,target) {}})
+            trackNotebookPrompt(AlertDialog.Builder(context).setTitle(card.name)
+                .setItems(choices.map {it.first}.toTypedArray()) {_,which -> choices[which].second()}
+                .setNegativeButton(R.string.shared_library_cancel,null).show().also {NotebookLibraryDialogs.style(it)})
+        }
+    }
     private fun notebookProperties(card:NotebookCard) {
         notebookManagement.dismiss()
         if(!canPromptNotebook()) return
@@ -361,7 +383,25 @@ internal class SharedLibraryView(
             trackNotebookPrompt(NewNotebookDialog.show(context,settings) {name -> onCreateNotebook.invoke(name,folder)})
         }}
     }
+    /** Books shelf → Annotations: the cross-book view replaces the list until Books or Trash is chosen. */
+    private fun showAnnotations() {
+        finishBookSelection();fetch?.cancel();generation++
+        annotationsView=true
+        for(part in listOfNotNull(bookSearchRow,status,rows,more)) part.visibility=GONE
+        filter.text=context.getString(R.string.shared_library_filter,context.getString(R.string.library_annotations_view))
+        val view=digest ?: com.aragonite.alexandria.app.notes.search.DigestView(context,scope,{store.searchIndexer(context)},books,
+            {book,annotation -> onOpenAnnotation?.invoke(book,annotation)},
+            {anchor,choices,selected -> menu(anchor,choices,R.string.library_filter_menu_heading,selected)}).also {
+            digest=it;bookHost.addView(it,LayoutParams(-1,0,1f))
+        }
+        view.visibility=VISIBLE;view.show()
+    }
+    private fun showBookList() {
+        annotationsView=false;digest?.visibility=GONE
+        for(part in listOfNotNull(bookSearchRow,status,rows)) part.visibility=VISIBLE
+    }
     private fun load(reset:Boolean,delayMillis:Long=0,preserveScroll:Boolean=false) {
+        if(annotationsView) {digest?.show();return}
         fetch?.cancel();val epoch=++generation
         if(reset)finishBookSelection()
         if(reset) {after=null;scanned=0;shown=0;bookAdapter.clear();if(!preserveScroll) {restoreScroll=false;state.bookScroll=0;state.bookItem=0;bookLayout.scrollToPositionWithOffset(0,0)}}
@@ -443,11 +483,18 @@ internal class SharedLibraryView(
         }
         options.setOnClickListener {
             if(selectingBooks) {toggleBookSelection(book.book.id);return@setOnClickListener}
+            scope.launch {
+            val target=com.aragonite.alexandria.core.reader.ReaderCollections.Target(com.aragonite.alexandria.core.reader.ReaderCollections.Kind.READER_BOOK,book.book.id)
+            val starred=runCatching {books.memberships(listOf(target))[target]?.starred==true}.getOrDefault(false)
             val choices=mutableListOf<Pair<String,()->Unit>>()
             if(book.deleted) choices+=context.getString(R.string.shared_library_restore) to {mutate {books.setDeleted(UUID.randomUUID().toString(),book.book.id,false)}}
             else {
                 if(book.contentReady) choices+=context.getString(R.string.shared_library_annotations) to {onOpenBook(book.book.id,true)}
                 choices+=context.getString(R.string.shared_library_rename) to {rename(book)}
+                choices+=context.getString(if(starred) R.string.tags_unstar_item else R.string.tags_star_item) to {
+                    mutate {books.setStarred(UUID.randomUUID().toString(),target,!starred)}
+                }
+                choices+=context.getString(R.string.tags_title) to {com.aragonite.alexandria.app.notes.search.TagDialogs.pick(context,scope,books,target) {}}
                 choices+=context.getString(R.string.shared_library_move_trash) to {
                     prompt=AlertDialog.Builder(context).setTitle(R.string.shared_library_move_trash).setMessage(SharedBookPresentation.title(book))
                         .setNegativeButton(R.string.shared_library_cancel,null).setPositiveButton(R.string.shared_library_move_trash) {_,_->
@@ -456,6 +503,7 @@ internal class SharedLibraryView(
                 }
             }
             menu(options,choices)
+            }
         }
         if(tiles) {
             val footer=LinearLayout(context).apply {gravity=Gravity.CENTER_VERTICAL}

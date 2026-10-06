@@ -197,6 +197,20 @@ internal class ReaderLibraryAccess(
         request {it.collections.membershipsFor(targets)}
     suspend fun membershipTarget(reference:String):ReaderCollections.Target? = request {it.collections.targetOfMembership(reference)}
 
+    /** Handwriting preview for the Annotations view: width-fit at [pixels], at most [maxHeight] tall.
+     * [complete] is false when the note continues below the cap. Null for highlights and gone notes. */
+    suspend fun annotationPreview(id:String,pixels:Int,maxHeight:Int):Pair<android.graphics.Bitmap,Boolean>? {
+        val projection=request {it.projections.read(id)}?.takeIf {
+            it.status==ProjectionStatus.READY && it.visible && it.strokes.isNotEmpty() && (it.effectiveHeight ?: 0)>0
+        } ?: return null
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val height=checkNotNull(projection.effectiveHeight).toDouble()
+            val visible=minOf(height,maxHeight.toDouble()*projection.canvasWidth/pixels)
+            val geometry=ReaderAnnotationPresentation.geometry(projection,checkNotNull(projection.inputHash),0.0,visible,pixels)
+            geometry.render(projection.strokes.map(ReaderInkCodec::decode)) to (visible>=height)
+        }
+    }
+
     // Search index sources (C2c). Absent from a result = not live: the indexer drops that doc.
     suspend fun bookSearchSources(ids:Collection<String>):List<BookSearchSource> = request {s ->
         ids.mapNotNull {id -> s.books.open(id)?.takeIf {!it.deleted}?.let {book ->
