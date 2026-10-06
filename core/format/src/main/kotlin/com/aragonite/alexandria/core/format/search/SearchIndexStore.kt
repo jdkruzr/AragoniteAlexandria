@@ -49,8 +49,9 @@ data class SearchQuery(
     val containerId: String? = null,
     /** Only documents without any tag (the Annotations view's Untagged group). */
     val untagged: Boolean = false,
-    /** Only items directly inside this notebook folder ("" = the root). */
+    /** Only items inside this notebook folder ("" = the root): directly, or with [subfolders] anywhere below. */
     val folderId: String? = null,
+    val subfolders: Boolean = false,
     /** Which text a match may come from; titles always count except for HANDWRITING. */
     val source: Source = Source.ALL,
 ) {
@@ -216,7 +217,7 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
         if (query.starredOnly) where += "d.starred=1"
         if (query.containerId != null) { where += "d.container_id=?"; args += query.containerId }
         if (query.untagged) where += "NOT EXISTS(SELECT 1 FROM doc_tag t WHERE t.doc=d.rowid)"
-        if (query.folderId != null) { where += "COALESCE(d.folder_id,'')=?"; args += query.folderId }
+        if (query.folderId != null) { where += folderClause(query); args += query.folderId }
         if (terms.isEmpty()) return recent(where, args, cursor, limit)
 
         val rows: List<Pair<SearchDoc, Int>> = if (fts) {
@@ -239,6 +240,11 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
             if (page.size > limit) rankCursor(page[limit - 1]) else null, truncated)
     }
 
+    /** Folder scope. With subfolders, walk the folder documents' parent links (the index mirrors the tree). */
+    private fun folderClause(q: SearchQuery) = if (!q.subfolders) "COALESCE(d.folder_id,'')=?" else
+        """COALESCE(d.folder_id,'') IN (WITH RECURSIVE tree(id) AS (SELECT ? UNION
+            SELECT f.item_id FROM doc f JOIN tree ON COALESCE(f.folder_id,'')=tree.id WHERE f.kind='folder') SELECT id FROM tree)"""
+
     enum class Order { BY_CONTAINER, RECENT }
 
     /** Filtered listing without text ranking: by container title then reading order, or newest
@@ -252,7 +258,7 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
         if (query.untagged) where += "NOT EXISTS(SELECT 1 FROM doc_tag t WHERE t.doc=d.rowid)"
         if (query.starredOnly) where += "d.starred=1"
         if (query.containerId != null) { where += "d.container_id=?"; args += query.containerId }
-        if (query.folderId != null) { where += "COALESCE(d.folder_id,'')=?"; args += query.folderId }
+        if (query.folderId != null) { where += folderClause(query); args += query.folderId }
         val offset = cursor?.toLongOrNull()?.coerceAtLeast(0) ?: 0
         val sort = when (order) {
             Order.BY_CONTAINER -> "d.container_title COLLATE NOCASE, d.container_id, d.order_key, d.key"

@@ -356,7 +356,8 @@ internal class SharedLibraryView(
     private fun searchPreset()=if(state.shelf==SharedLibraryState.Shelf.BOOKS)
         com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Preset(com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Kind.READING)
         else com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Preset(com.aragonite.alexandria.app.notes.search.GlobalSearchLogic.Kind.NOTES,
-            folder=if(notebooks.showingMatches) null else (notebooks.currentFolderId ?: ""))
+            // At the root "This Folder" would mean "top level only"; start everywhere instead.
+            folder=if(notebooks.showingMatches) null else notebooks.currentFolderId)
     fun showNotebookMatches(folders:Set<String>,ids:Set<String>) {select(SharedLibraryState.Shelf.NOTEBOOKS);notebooks.showMatches(folders,ids)}
     fun showBookMatches(ids:Set<String>) {
         select(SharedLibraryState.Shelf.BOOKS);if(annotationsView) showBookList()

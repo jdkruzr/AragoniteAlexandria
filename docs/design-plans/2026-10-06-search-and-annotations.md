@@ -201,3 +201,10 @@ row shapes (no production coupling); U2 optional tag/star chips on the web Books
   sends them over the `bookOutline` bridge action. They are cached in the index file's `outline` table
   (schema v2), and the book's annotations are relabelled by the nearest preceding chapter. A book never
   opened on this device keeps "Section N". PDF annotations always read "Page N".
+- **One search (2026-10-06, user request):** the Notebooks and Books shelves no longer have their own
+  search rows. The header magnifier opens Search Everywhere scoped to where you are: inside a folder it
+  starts at In: This Folder (also This Folder and Subfolders, or Everywhere); otherwise it starts
+  Everywhere, or Books & Annotations on the Books shelf. Source (All Content / Typed Text / Handwriting)
+  replaces the old shelf scope menu. Show on Shelf puts every match on a shelf for selection and bulk
+  actions. Trash is not searchable. Index schema v3 adds folder documents, each item's folder (walked
+  recursively for subfolders), and recognized handwriting as its own FTS column.

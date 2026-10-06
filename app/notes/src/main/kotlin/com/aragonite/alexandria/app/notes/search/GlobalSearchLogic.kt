@@ -13,7 +13,8 @@ internal object GlobalSearchLogic {
     enum class Kind { ALL, NOTES, READING, ANNOTATIONS, HIGHLIGHTS, BOOKS }
     /** [folder]: only items directly in this notebook folder ("" = the root); null = everywhere. */
     data class Filters(val text: String = "", val kind: Kind = Kind.ALL, val tag: String? = null, val starred: Boolean = false,
-                       val folder: String? = null, val source: SearchQuery.Source = SearchQuery.Source.ALL)
+                       val folder: String? = null, val source: SearchQuery.Source = SearchQuery.Source.ALL,
+                       val subfolders: Boolean = false)
     /** Where the dialog starts: the shelf it was opened from, and the folder shown there (if any). */
     data class Preset(val kind: Kind, val folder: String? = null)
 
@@ -35,7 +36,7 @@ internal object GlobalSearchLogic {
             Kind.HIGHLIGHTS -> setOf(SearchDocKind.ANNOTATION) to setOf("highlight")
             Kind.BOOKS -> setOf(SearchDocKind.BOOK) to emptySet()
         }
-        return SearchQuery(if (text.length < MIN_QUERY) "" else text, kinds, subkinds, f.tag, f.starred, folderId = f.folder,
+        return SearchQuery(if (text.length < MIN_QUERY) "" else text, kinds, subkinds, f.tag, f.starred, folderId = f.folder, subfolders = f.folder != null && f.subfolders,
             source = if (sourceApplies(f.kind)) f.source else SearchQuery.Source.ALL)
     }
 

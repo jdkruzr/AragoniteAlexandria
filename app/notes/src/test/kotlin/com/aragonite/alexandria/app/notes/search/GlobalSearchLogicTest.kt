@@ -34,7 +34,9 @@ class GlobalSearchLogicTest {
     @Test fun presetsScopeToTheShelfAndFolderTheDialogOpenedFrom() {
         val notes = GlobalSearchLogic.query(GlobalSearchLogic.start(GlobalSearchLogic.Preset(Kind.NOTES, folder = "f1"), "ink"))!!
         assertEquals(setOf(SearchDocKind.FOLDER, SearchDocKind.NOTEBOOK, SearchDocKind.PAGE), notes.kinds)
-        assertEquals("f1", notes.folderId)
+        assertEquals("f1", notes.folderId); assertFalse(notes.subfolders)
+        assertTrue(GlobalSearchLogic.query(Filters("ink", Kind.NOTES, folder = "f1", subfolders = true))!!.subfolders)
+        assertFalse("Subfolders mean nothing without a folder", GlobalSearchLogic.query(Filters("ink", subfolders = true))!!.subfolders)
         val reading = GlobalSearchLogic.query(GlobalSearchLogic.start(GlobalSearchLogic.Preset(Kind.READING), "ink"))!!
         assertEquals(setOf(SearchDocKind.BOOK, SearchDocKind.ANNOTATION), reading.kinds); assertNull(reading.folderId)
         // Source only applies to notebook content.

@@ -194,7 +194,7 @@ internal class GlobalSearchView(
         tagChoice.text = context.getString(R.string.shared_library_filter, filters.tag?.let(tagNames::get) ?: context.getString(R.string.search_all_tags))
         starred.isSelected = filters.starred
         inChoice.visibility = if (presetFolder != null) VISIBLE else GONE
-        inChoice.text = context.getString(R.string.shared_library_filter, context.getString(if (filters.folder != null) R.string.search_in_folder else R.string.search_in_everywhere))
+        inChoice.text = context.getString(R.string.shared_library_filter, inLabel())
         sourceChoice.visibility = if (GlobalSearchLogic.sourceApplies(filters.kind)) VISIBLE else GONE
         sourceChoice.text = context.getString(R.string.shared_library_filter, sourceLabel(filters.source))
         LibrarySurfaceStyle.action(starred, primary = filters.starred)
@@ -206,10 +206,17 @@ internal class GlobalSearchView(
         com.aragonite.alexandria.core.format.search.SearchQuery.Source.HANDWRITING -> R.string.search_source_handwriting
     })
 
+    private fun inLabel() = context.getString(when {
+        filters.folder == null -> R.string.search_in_everywhere
+        filters.subfolders -> R.string.search_in_folder_tree
+        else -> R.string.search_in_folder
+    })
+
     private fun inMenu(): Unit = menu(inChoice, listOf(
-        context.getString(R.string.search_in_everywhere) to { filters = filters.copy(folder = null); paintFilters(); search(0) },
-        context.getString(R.string.search_in_folder) to { filters = filters.copy(folder = presetFolder); paintFilters(); search(0) }),
-        context.getString(if (filters.folder != null) R.string.search_in_folder else R.string.search_in_everywhere))
+        context.getString(R.string.search_in_everywhere) to { filters = filters.copy(folder = null, subfolders = false); paintFilters(); search(0) },
+        context.getString(R.string.search_in_folder) to { filters = filters.copy(folder = presetFolder, subfolders = false); paintFilters(); search(0) },
+        context.getString(R.string.search_in_folder_tree) to { filters = filters.copy(folder = presetFolder, subfolders = true); paintFilters(); search(0) }),
+        inLabel())
 
     private fun sourceMenu(): Unit = menu(sourceChoice, com.aragonite.alexandria.core.format.search.SearchQuery.Source.entries.map { source ->
         sourceLabel(source) to { filters = filters.copy(source = source); paintFilters(); search(0) } }, sourceLabel(filters.source))

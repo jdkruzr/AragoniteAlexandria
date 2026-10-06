@@ -161,4 +161,20 @@ class SearchIndexStoreTest {
         assertEquals("orchard sketch", s.get("page:written")!!.ink)
         assertEquals("garden", s.get("page:written")!!.folderId)
     }
+
+    @Test fun folderScopeCanIncludeEverySubfolder() = bothModes { s ->
+        s.upsert(listOf(
+            doc(SearchDocKind.FOLDER, "garden", title = "Garden"),
+            doc(SearchDocKind.FOLDER, "beds", title = "Beds").copy(folderId = "garden"),
+            doc(SearchDocKind.FOLDER, "east", title = "East").copy(folderId = "beds"),
+            doc(SearchDocKind.PAGE, "top", body = "kale").copy(folderId = "garden"),
+            doc(SearchDocKind.PAGE, "deep", body = "kale").copy(folderId = "east"),
+            doc(SearchDocKind.FOLDER, "kitchen", title = "Kitchen"),
+            doc(SearchDocKind.PAGE, "elsewhere", body = "kale").copy(folderId = "kitchen")))
+        assertEquals(setOf("page:top"), keys(s.search(SearchQuery("kale", folderId = "garden"))).toSet())
+        assertEquals(setOf("page:top", "page:deep"), keys(s.search(SearchQuery("kale", folderId = "garden", subfolders = true))).toSet())
+        assertEquals(setOf("folder:beds", "folder:east"), keys(s.list(SearchQuery(kinds = setOf(SearchDocKind.FOLDER), folderId = "garden", subfolders = true),
+            SearchIndexStore.Order.RECENT)).toSet())
+        assertEquals(3, s.search(SearchQuery("kale", folderId = "", subfolders = true)).results.size)
+    }
 }

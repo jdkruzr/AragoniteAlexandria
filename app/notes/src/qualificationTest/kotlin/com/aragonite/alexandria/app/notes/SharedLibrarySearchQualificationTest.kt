@@ -37,7 +37,11 @@ class SharedLibrarySearchQualificationTest {
                 val inkPage=repo.currentPageId()
                 repo.upsertPageTextFromClient(inkPage,"moonberry handwritten","test")
                 val named=repo.createNotebook("Moonberry Name")
-                seeded.complete(mapOf("folder" to folder,"typed" to typed,"typedPage" to typedPage,"ink" to ink,"inkPage" to inkPage,"named" to named))
+                val inner=repo.createFolder("Grafts",folder)
+                val nested=repo.createNotebook("Nested Card",inner);repo.switchNotebook(nested)
+                val nestedPage=repo.currentPageId()
+                repo.upsertPageTextFromClient(nestedPage,"moonberry nested","test")
+                seeded.complete(mapOf("nestedPage" to nestedPage,"folder" to folder,"typed" to typed,"typedPage" to typedPage,"ink" to ink,"inkPage" to inkPage,"named" to named))
             }
         },executor=Executors.newSingleThreadExecutor(),poster={main.post(it)},qualifyReaderStorage=true)
         var scenario:ActivityScenario<ReaderQualificationActivityRead>?=null
@@ -89,12 +93,17 @@ class SharedLibrarySearchQualificationTest {
             choose("globalSearchSource",context.getString(R.string.search_source_typed));until {results()==setOf(typedPage)}
             choose("globalSearchSource",context.getString(R.string.search_source_handwriting));until {results()==setOf(inkPage)}
             choose("globalSearchSource",context.getString(R.string.search_source_all))
+            // Subfolders: a page filed one level down is in the tree, not directly in the folder.
+            val nestedPage="page:${ids.getValue("nestedPage")}"
+            until {results()==setOf(typedPage,inkPage)}
+            choose("globalSearchIn",context.getString(R.string.search_in_folder_tree))
+            until {results()==setOf(typedPage,inkPage,nestedPage)}
             choose("globalSearchIn",context.getString(R.string.search_in_everywhere))
-            until {results()==setOf(typedPage,inkPage,"notebook:${ids.getValue("named")}")}
+            until {results()==setOf(typedPage,inkPage,nestedPage,"notebook:${ids.getValue("named")}")}
 
             onUi {root().findViewWithTag<View>("globalSearchShowOnShelf").performClick()}
             until {withContext(Dispatchers.Main) {!shown("globalSearch") && shown("notebookMatches") &&
-                activity.findViewById<RecyclerView>(R.id.library_grid).adapter?.itemCount==3}}
+                activity.findViewById<RecyclerView>(R.id.library_grid).adapter?.itemCount==4}}
             onUi {
                 val grid=activity.findViewById<RecyclerView>(R.id.library_grid)
                 assertTrue("Matches support selection for bulk actions",grid.getChildAt(0).performLongClick())
@@ -102,7 +111,7 @@ class SharedLibrarySearchQualificationTest {
                 root().findViewWithTag<View>("notebookMatches:clear").performClick()
             }
             until {withContext(Dispatchers.Main) {!shown("notebookMatches") &&
-                activity.findViewById<RecyclerView>(R.id.library_grid).adapter?.itemCount==2}}
+                activity.findViewById<RecyclerView>(R.id.library_grid).adapter?.itemCount==3}}
         } finally {
             scenario?.close();ReaderHostQualificationSession.cleanup?.join()
             ReaderHostQualificationSession.store=null;ReaderHostQualificationSession.sharedLibrary=false;ReaderHostQualificationSession.writer=false

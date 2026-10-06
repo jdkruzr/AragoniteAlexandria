@@ -90,6 +90,7 @@
     <string name="search_kind_folder">Folder</string>
     <string name="search_in_everywhere">Everywhere</string>
     <string name="search_in_folder">This Folder</string>
+    <string name="search_in_folder_tree">This Folder and Subfolders</string>
     <string name="search_source_all">All Content</string>
     <string name="search_source_typed">Typed Text</string>
     <string name="search_source_handwriting">Handwriting</string>
