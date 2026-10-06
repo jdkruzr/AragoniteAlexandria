@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Lab only: loads sample books and annotations from /sdcard/Download/alexandria-seed.
+             Not exported; start it with a root `am start` while the Lab library is open. -->
+        <activity android:name=".LabSeedActivity" android:exported="false" />
+    </application>
+</manifest>
