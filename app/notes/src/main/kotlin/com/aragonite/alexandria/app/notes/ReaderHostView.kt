@@ -360,6 +360,13 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                     request.optString("kind","all"),request.optString("scope","all"),
                     tag=request.optString("tag"),starred=request.optBoolean("starred")).toString())
             }
+            "bookOutline" -> {
+                val book=checkNotNull(books[request.getString("token")]).snapshot.book.id
+                val array=request.getJSONArray("sections");require(array.length()<=2048)
+                val sections=(0 until array.length()).map {i -> array.getJSONArray(i).let {it.getInt(0) to it.getString(1).take(200)}}
+                library.outlineSink?.invoke(book,sections.filter {it.first>=0})
+                JSONObject.NULL
+            }
             "listTags" -> {
                 checkNotNull(books[request.getString("token")])
                 JSONArray().apply {library.tags().forEach {put(JSONObject().put("id",it.id).put("name",it.name))}}

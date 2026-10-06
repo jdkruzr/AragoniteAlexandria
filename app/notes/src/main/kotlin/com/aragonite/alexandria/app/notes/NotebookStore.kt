@@ -309,13 +309,15 @@ class NotebookStore(
             override suspend fun membershipTarget(reference:String)=library.membershipTarget(reference)
             override suspend fun memberships(targets:List<com.aragonite.alexandria.core.reader.ReaderCollections.Target>)=library.memberships(targets)
         }
-        return synchronized(lifecycleLock) {
+        val indexer=synchronized(lifecycleLock) {
             searchIndex?.let {existing -> file.close();return@synchronized existing.first}
             if(closing) {file.close();error("Library is closing")}
             com.aragonite.alexandria.app.notes.search.SearchIndexer(sources,file.store,labels,serviceScope,dispatcher).also {
                 searchIndex=it to file;it.start();if(readerForeground) it.resume()
             }
         }
+        library.outlineSink={book,sections -> indexer.setOutline(book,sections)}
+        return indexer
     }
     private var preparedExports:PreparedExportSession?=null
     internal fun exports(cacheDirectory:File):PreparedExportSession = synchronized(lifecycleLock) {

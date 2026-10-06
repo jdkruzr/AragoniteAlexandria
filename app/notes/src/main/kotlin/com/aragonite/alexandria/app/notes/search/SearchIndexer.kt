@@ -97,6 +97,11 @@ internal class SearchIndexer(
     suspend fun search(query: SearchQuery, cursor: String? = null, limit: Int = 20): SearchPage =
         withContext(indexDispatcher) { index.search(query, cursor, limit) }
 
+    /** Chapter starts reported by the reader; a change relabels that book's annotations. */
+    suspend fun setOutline(book: String, sections: List<Pair<Int, String>>) {
+        if (withContext(indexDispatcher) { index.setOutline(book, sections) }) { sources.mark(listOf("book:$book")); poke() }
+    }
+
     suspend fun list(query: SearchQuery, order: SearchIndexStore.Order, cursor: String? = null, limit: Int = 30): SearchPage =
         withContext(indexDispatcher) { index.list(query, order, cursor, limit) }
 
@@ -145,9 +150,14 @@ internal class SearchIndexer(
         ids(keys, "book").let { w -> collect(SearchDocKind.BOOK, w, if (w.isEmpty()) emptyList() else sources.books(w), { it.id }) {
             SearchDoc(SearchDocKind.BOOK, it.id, null, "", "", it.title, it.createdAt, "", title = it.title)
         } }
-        ids(keys, "annotation").let { w -> collect(SearchDocKind.ANNOTATION, w, if (w.isEmpty()) emptyList() else sources.annotations(w), { it.id }) {
+        val annotationSources = ids(keys, "annotation").let { w -> if (w.isEmpty()) emptyList() else sources.annotations(w) }
+        val chapters = withContext(indexDispatcher) {
+            annotationSources.filter { !it.pageTarget }.associate { (it.bookId to it.section) to index.chapter(it.bookId, it.section) }
+        }
+        ids(keys, "annotation").let { w -> collect(SearchDocKind.ANNOTATION, w, annotationSources, { it.id }) {
             SearchDoc(SearchDocKind.ANNOTATION, it.id, it.bookId, it.bookTitle,
-                if (it.pageTarget) labels.page(it.section + 1) else labels.section(it.section + 1), it.orderKey, it.createdAt, "",
+                if (it.pageTarget) labels.page(it.section + 1) else chapters[it.bookId to it.section] ?: labels.section(it.section + 1),
+                it.orderKey, it.createdAt, "",
                 body = it.texts.joinToString("\n"), quote = it.quote, subkind = it.subkind)
         } }
 

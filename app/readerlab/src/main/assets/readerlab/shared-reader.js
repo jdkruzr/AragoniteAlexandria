@@ -122,6 +122,7 @@ async function open(book) {
     report(saved.unavailable ? plural('reader_unavailable_annotations',saved.unavailable) : tr('reader_shared_library_saved_annotations_loaded'));
     reader.reportRects();
     await rpc('rendered', { book });
+    void publishOutline(current.token, reader.book);
     if (current.editing) {
       if (current.editing.terminal) await rpc('editDetach', { token: current.token });
       else {
@@ -185,6 +186,23 @@ const annotationBrowser = setupSharedAnnotationBrowser($, { rpc, current: () => 
   blocked: () => !!editing || opening || !!reader.selection || selectionUI.pending || annotationNavigation,
   navigate: navigateToAnnotation,
 });
+/** Report where chapters start (section index → TOC title) so library views can name them.
+ * Best effort and bounded; PDFs are labelled by page natively. */
+async function publishOutline(token, book) {
+  try {
+    if (reader.pdf || !book?.toc?.length) return;
+    const starts = new Map(), queue = [];
+    (function visit(items) { for (const item of items ?? []) { if (queue.length >= 1000) return; queue.push(item); visit(item.subitems); } })(book.toc);
+    for (const item of queue) {
+      if (item.href == null || book.isExternal?.(item.href)) continue;
+      // resolveHref may return synchronously; only a rejected or thrown lookup is skipped.
+      const target = await Promise.resolve().then(() => book.resolveHref(item.href)).catch(() => null);
+      const label = String(item.label ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (Number.isInteger(target?.index) && label && !starts.has(target.index)) starts.set(target.index, label);
+    }
+    if (current?.token === token && starts.size) await rpc('bookOutline', { token, sections: [...starts].slice(0, 2048) });
+  } catch { /* Labels fall back to section numbers. */ }
+}
 /** Jump to one stored annotation. Host-owned navigation holds the input lock across fresh
  * readback, chapter load and tiles. Shared by the Annotations tab and library deep links. */
 async function navigateToAnnotation(id) {

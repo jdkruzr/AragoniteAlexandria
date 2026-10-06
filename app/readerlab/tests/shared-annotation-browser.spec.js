@@ -5,8 +5,9 @@ async function ready(page,nativeLibrary=false) {
   const xml = {
     mimetype: 'application/epub+zip',
     'META-INF/container.xml': '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
-    'book.opf': '<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Annotation Test</dc:title></metadata><manifest><item id="t" href="text.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="t"/></spine></package>',
+    'book.opf': '<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Annotation Test</dc:title></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="t" href="text.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="t"/></spine></package>',
     'text.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Write here. No pancakes.</p></body></html>',
+    'nav.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="text.xhtml">Opening  Words</a></li></ol></nav></body></html>',
   };
   await page.route('**/annotations.epub', route => route.fulfill({ contentType: 'application/epub+zip', body: Buffer.from(zipSync(Object.fromEntries(Object.entries(xml).map(([k,v]) => [k,strToU8(v)])))) }));
   await page.addInitScript(({nativeLibrary}) => {
@@ -288,4 +289,9 @@ test('library search opens a book straight at an annotation and survives a missi
   await page.evaluate(()=>forestReadLibraryOpen('a'.repeat(64),false,'gone'));
   await expect(page.locator('#status')).toContainText('unavailable');
   expect(await page.evaluate(()=>calls.filter(c=>c.action==='libraryOpened').at(-1))).toMatchObject({ok:true});
+});
+
+test('opening a book reports its chapter starts for library labels', async ({page}) => {
+  await ready(page);
+  await expect.poll(() => page.evaluate(() => calls.find(c => c.action === 'bookOutline'))).toMatchObject({ token: 'lease', sections: [[0, 'Opening Words']] });
 });

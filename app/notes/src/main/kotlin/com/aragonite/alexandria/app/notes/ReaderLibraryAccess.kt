@@ -197,6 +197,9 @@ internal class ReaderLibraryAccess(
         request {it.collections.membershipsFor(targets)}
     suspend fun membershipTarget(reference:String):ReaderCollections.Target? = request {it.collections.targetOfMembership(reference)}
 
+    /** Receives chapter starts from an open book (set by the owner once its search index exists). */
+    @Volatile var outlineSink:(suspend (String,List<Pair<Int,String>>)->Unit)?=null
+
     /** Handwriting preview for the Annotations view: width-fit at [pixels], at most [maxHeight] tall.
      * [complete] is false when the note continues below the cap. Null for highlights and gone notes. */
     suspend fun annotationPreview(id:String,pixels:Int,maxHeight:Int):Pair<android.graphics.Bitmap,Boolean>? {
@@ -234,7 +237,8 @@ internal class ReaderLibraryAccess(
             val texts=runCatching {ReaderAnnotationBrowser.texts(s,id,a).first}.getOrDefault(emptyList()).filter {it.isNotBlank()}
             AnnotationSearchSource(id,bookId,SharedBookPresentation.title(book),ReaderReadingOrder.cursor(id,anchor.toString()),
                 anchor["section"]?.jsonPrimitive?.intOrNull ?: 0,
-                (anchor["target"] as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull=="page",
+                // PDF sections are pages, whatever the anchor's target type.
+                book.book.mediaType=="application/pdf" || (anchor["target"] as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull=="page",
                 if(sticky) "sticky" else if(checkNotNull(a.effectiveHeight)>0) "note" else "highlight",
                 anchor["quote"]?.jsonPrimitive?.contentOrNull.orEmpty(),texts,
                 s.record("reader_annotation",id)?.version?.opTs ?: 0L)

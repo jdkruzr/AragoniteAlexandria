@@ -75,6 +75,10 @@ class DigestQualificationTest {
             ui {a -> a.findViewById<View>(android.R.id.content).findViewWithTag<View>("digestStarred").performClick()}
             until {it.findViewWithTag<View>("digestEntry:selection-highlight")==null && it.findViewWithTag<View>("digestEntry:selection-sticky")?.isShown==true}
             screenshot("digest_starred")
+            // Opening the book reports its chapters; the index relabels "Section 1" with the title.
+            withContext(Dispatchers.Main) {checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript("forestReadOpen(${org.json.JSONObject.quote(book)})",null)}
+            withTimeout(45000) {while(indexer.search(SearchQuery(starredOnly=true)).results.firstOrNull()?.doc?.locationLabel!="Margins, Mostly") delay(200)}
+            stage("chapters")
         } finally {
             scenario?.close();ReaderHostQualificationSession.cleanup?.join()
             ReaderHostQualificationSession.store=null;ReaderHostQualificationSession.sharedLibrary=false
@@ -96,8 +100,9 @@ class DigestQualificationTest {
         for((name,text) in linkedMapOf(
             "mimetype" to "application/epub+zip",
             "META-INF/container.xml" to """<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""",
-            "book.opf" to """<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>A Field Guide to Margins</dc:title></metadata><manifest><item id="t" href="text.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="t"/></spine></package>""",
-            "text.xhtml" to """<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Write here. The next word stays after the handwriting.</p></body></html>""")) {
+            "book.opf" to """<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>A Field Guide to Margins</dc:title></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="t" href="text.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="t"/></spine></package>""",
+            "text.xhtml" to """<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Write here. The next word stays after the handwriting.</p></body></html>""",
+            "nav.xhtml" to """<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="text.xhtml">Margins, Mostly</a></li></ol></nav></body></html>""")) {
             zip.putNextEntry(ZipEntry(name).apply {time=0});zip.write(text.toByteArray());zip.closeEntry()
         }
     }}.toByteArray()

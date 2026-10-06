@@ -135,4 +135,13 @@ class SearchIndexStoreTest {
         val first = s.list(annotations, SearchIndexStore.Order.BY_CONTAINER, limit = 2)
         assertEquals(listOf("annotation:x"), keys(s.list(annotations, SearchIndexStore.Order.BY_CONTAINER, first.next, 2)))
     }
+
+    @Test fun outlinesNameTheChapterContainingASection() = bothModes { s ->
+        assertNull(s.chapter("b", 3))
+        assertTrue(s.setOutline("b", listOf(5 to "Two", 0 to "One\tTabbed")))
+        assertFalse(s.setOutline("b", listOf(0 to "One\tTabbed", 5 to "Two")))
+        assertEquals("One Tabbed", s.chapter("b", 4)); assertEquals("Two", s.chapter("b", 9))
+        assertTrue(s.setOutline("b", listOf(2 to "Later")))
+        assertNull(s.chapter("b", 1)); assertEquals("Later", s.chapter("b", 2))
+    }
 }

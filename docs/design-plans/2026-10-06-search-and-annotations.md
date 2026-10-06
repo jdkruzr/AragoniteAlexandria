@@ -194,3 +194,10 @@ row shapes (no production coupling); U2 optional tag/star chips on the web Books
   (`("alexandria-tag-v1", fold(name), n)`), so late memberships to the deleted tag never resurface.
   Devices with the same history still converge.
 - Document signatures are content hashes, since no reconcile sweep compares them yet.
+- **Scoped down for v1 (user agreed 2026-10-06):** Global Search rows are text only, with no page
+  thumbnails or ink slices; the Annotations view shows the ink. The Annotations view groups By Book or
+  Recent, with tag, Untagged and Starred as filters rather than a By Tag grouping.
+- **Chapter names:** after a book renders, the reader resolves its TOC to `(section, title)` starts and
+  sends them over the `bookOutline` bridge action. They are cached in the index file's `outline` table
+  (schema v2), and the book's annotations are relabelled by the nearest preceding chapter. A book never
+  opened on this device keeps "Section N". PDF annotations always read "Page N".

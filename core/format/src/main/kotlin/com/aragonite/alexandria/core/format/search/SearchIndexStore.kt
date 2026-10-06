@@ -66,7 +66,7 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
     enum class Mode { FTS4_UNICODE61, FTS4_SIMPLE, LIKE }
 
     companion object {
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         const val MAX_RANKED = 5000
         private const val WEIGHT_TITLE = 4
         private const val WEIGHT_QUOTE = 2
@@ -77,7 +77,7 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
             db.execute("CREATE TABLE IF NOT EXISTS meta(name TEXT PRIMARY KEY, value TEXT NOT NULL)")
             val version = db.query("SELECT value FROM meta WHERE name='schema'", emptyList()) { it.getString("value") }.singleOrNull()
             if (version != SCHEMA_VERSION.toString()) {
-                for (table in listOf("doc_fts", "doc_tag", "doc")) db.execute("DROP TABLE IF EXISTS $table")
+                for (table in listOf("doc_fts", "doc_tag", "doc", "outline")) db.execute("DROP TABLE IF EXISTS $table")
                 db.execute("DELETE FROM meta")
             }
             db.execute("""CREATE TABLE IF NOT EXISTS doc(rowid INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
@@ -88,6 +88,8 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
             db.execute("CREATE INDEX IF NOT EXISTS doc_container ON doc(container_id, order_key)")
             db.execute("CREATE TABLE IF NOT EXISTS doc_tag(doc INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(doc, tag)) WITHOUT ROWID")
             db.execute("CREATE INDEX IF NOT EXISTS doc_tag_by_tag ON doc_tag(tag, doc)")
+            // Chapter titles per book section, reported by the reader when a book opens (local only).
+            db.execute("CREATE TABLE IF NOT EXISTS outline(book TEXT PRIMARY KEY, sections TEXT NOT NULL)")
             val stored = db.query("SELECT value FROM meta WHERE name='mode'", emptyList()) { it.getString("value") }.singleOrNull()
             val mode = stored?.let(Mode::valueOf) ?: probe(db, allowFts)
             db.execute("INSERT OR REPLACE INTO meta(name,value) VALUES('schema',?)", listOf(SCHEMA_VERSION.toString()))
@@ -122,6 +124,21 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
         if (value == null) db.execute("DELETE FROM meta WHERE name=?", listOf(name))
         else db.execute("INSERT OR REPLACE INTO meta(name,value) VALUES(?,?)", listOf(name, value))
     }
+
+    /** Replaces a book's chapter starts ((section, title), any order). True when they changed. */
+    fun setOutline(book: String, sections: List<Pair<Int, String>>): Boolean = db.transaction {
+        val encoded = sections.sortedBy { it.first }.joinToString("\n") { "${it.first}\t${it.second.replace('\n', ' ').replace('\t', ' ')}" }
+        val old = db.query("SELECT sections FROM outline WHERE book=?", listOf(book)) { it.getString("sections") }.singleOrNull()
+        if (old == encoded) return@transaction false
+        db.execute("INSERT OR REPLACE INTO outline(book, sections) VALUES(?,?)", listOf(book, encoded))
+        true
+    }
+
+    /** The title of the chapter containing [section]: the last chapter start at or before it. */
+    fun chapter(book: String, section: Int): String? =
+        db.query("SELECT sections FROM outline WHERE book=?", listOf(book)) { it.getString("sections") }.singleOrNull()
+            ?.split('\n')?.mapNotNull { line -> line.split('\t', limit = 2).takeIf { it.size == 2 }?.let { it[0].toIntOrNull()?.to(it[1]) } }
+            ?.lastOrNull { it.first <= section }?.second?.takeIf { it.isNotBlank() }
 
     fun upsert(docs: List<SearchDoc>) = db.transaction {
         for (d in docs) {
