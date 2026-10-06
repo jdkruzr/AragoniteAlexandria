@@ -186,6 +186,23 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
 - This is UltraBridge sync, not the paused C3 cloud Server deployment. Don't
   advance C3 as part of this.
 
+## C2c. Global search, tags & stars, Annotations index — approved 2026-10-06
+
+Design: [search and annotations](design-plans/2026-10-06-search-and-annotations.md). Fullscreen on
+every device (C2b) is bookmarked until this lands.
+
+- [ ] P0 refactors (no behavior change): `TextFold`, `ReaderReadingOrder.cursor`, generic export
+  session, hoisted JS `navigateToAnnotation`, `openNotebookPage`.
+- [ ] P1 `ReaderCollections`: tags/stars on `content_anchor`/`content_reference` (no schema-hash change).
+- [ ] P2 in-reader stars, tags and filters in Contents → Annotations.
+- [ ] P3 `SearchIndexStore` (local FTS4 index, LIKE fallback).
+- [ ] P4 index extractors, `SearchIndexer`, invalidation, reconcile, Settings rebuild.
+- [ ] P5 Global Search overlay, annotation deep link, open book at annotation.
+- [ ] P6 Annotations view on the Books shelf, chapter labels, Manage Tags, notebook/book tags.
+- [ ] P7 Digest export: Markdown, Markdown ZIP with images, PDF.
+- [ ] P8 page stars/tags in the writer; docs.
+- [ ] UltraBridge U1: contract vectors for the collection rows (test only).
+
 ## C3. Coordinated cloud client integration — PAUSED
 
 Depends on [Server S2–S3](../../AragoniteAlexandriaServer/docs/remaining-steps.md).
