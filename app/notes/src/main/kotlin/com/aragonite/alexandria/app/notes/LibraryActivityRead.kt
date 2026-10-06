@@ -168,13 +168,7 @@ open class LibraryActivityRead:ComponentActivity() {
                     else host?.takeUnless {it.rendererUnavailable}?.web?.evaluateJavascript("window.forestReadLibraryTitle?.(${org.json.JSONObject.quote(book)},${org.json.JSONObject.quote(title)})",null)
                 }
             },onOpenNotebook=if(AlexandriaHosts.injectedStore==null || (AlexandriaHosts.harness?.writer==true)) ({notebook ->
-                if(!launchingWriter && host?.editing!=true) {
-                    launchingWriter=true
-                    libraryView?.remember()
-                    backend?.setInputSuspended(true)
-                    startActivity(Intent(this,AlexandriaHosts.notebook)
-                        .putExtra(NotebookActivityNote.NOTEBOOK,notebook))
-                }
+                openNotebookPage(notebook,null)
             }) else null,onCreateNotebook=if(AlexandriaHosts.injectedStore==null || (AlexandriaHosts.harness?.writer==true)) ({name,folder ->
                 if(!launchingWriter && host?.editing!=true) {
                     val creation=PendingNotebookCreation {geometry,done ->
@@ -223,9 +217,16 @@ open class LibraryActivityRead:ComponentActivity() {
         val target=deepLink(intent) ?: return false
         if(store==null || launchingWriter || host?.editing==true) return false
         intent?.data=null // Consumed: recreation or Back must not reopen it.
+        return openNotebookPage(target.notebookId,target.pageId)
+    }
+    /** Hand the shelf to the writer at [notebook] (and [page], if given). Refused while a writer
+     * launch is pending or reader ink is being edited. */
+    private fun openNotebookPage(notebook:String,page:String?):Boolean {
+        if(launchingWriter || host?.editing==true) return false
         launchingWriter=true;libraryView?.remember();backend?.setInputSuspended(true)
-        startActivity(Intent(this,AlexandriaHosts.notebook).putExtra(NotebookActivityNote.NOTEBOOK,target.notebookId)
-            .setData(android.net.Uri.parse(com.aragonite.alexandria.app.notes.caldav.ForestNoteLink.native(target.notebookId,target.pageId))))
+        startActivity(Intent(this,AlexandriaHosts.notebook).putExtra(NotebookActivityNote.NOTEBOOK,notebook).apply {
+            if(page!=null) data=android.net.Uri.parse(com.aragonite.alexandria.app.notes.caldav.ForestNoteLink.native(notebook,page))
+        })
         return true
     }
     private var attention:LibraryAttentionView?=null
