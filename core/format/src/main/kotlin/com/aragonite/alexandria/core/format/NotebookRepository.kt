@@ -1,5 +1,6 @@
 package com.aragonite.alexandria.core.format
 
+import com.aragonite.alexandria.core.format.search.SearchInvalidation
 import android.content.Context
 import android.util.Log
 import androidx.sqlite.db.SupportSQLiteOpenHelper
@@ -1415,6 +1416,38 @@ class NotebookRepository private constructor(
             pattern=LikeEscape.containsPattern(query.trim()),
         ).executeAsList().toSet()
     }
+
+    // ── Search index sources and invalidation queue (C2c) ──────────────────────────────
+    data class NotebookSearchSource(val id: String, val name: String, val createdAt: Long)
+    /** [texts]: live text boxes in paint order, then server and client recognition (distinct, non-blank). */
+    data class PageSearchSource(val id: String, val notebookId: String, val notebookName: String, val createdAt: Long,
+                                val pageNumber: Int, val texts: List<String>)
+
+    /** Live notebooks among [ids]; an absent id is deleted or gone. */
+    fun searchNotebookSources(ids: Collection<String>): List<NotebookSearchSource> = ids.chunked(256).flatMap { chunk ->
+        db.notebookQueries.searchSourceNotebooks(chunk).executeAsList().map { NotebookSearchSource(it.id, it.name, it.created_at) }
+    }
+
+    /** Live pages of live notebooks among [ids]. */
+    fun searchPageSources(ids: Collection<String>): List<PageSearchSource> = ids.chunked(256).flatMap { chunk ->
+        val boxes = db.notebookQueries.searchSourceTextBoxes(chunk).executeAsList().groupBy({ it.page_id }, { it.text })
+        db.notebookQueries.searchSourcePages(chunk).executeAsList().map {
+            val texts = (boxes[it.id].orEmpty() + listOfNotNull(it.server_text, it.client_text))
+                .map(String::trim).filter(String::isNotEmpty).distinct()
+            PageSearchSource(it.id, it.notebook_id, it.notebook_name, it.created_at, it.page_number.toInt(), texts)
+        }
+    }
+
+    fun searchPageIds(notebookId: String): List<String> = db.notebookQueries.searchSourcePageIds(notebookId).executeAsList()
+
+    /** Installs the search triggers; [reader] when the reader schema is attached to this file. */
+    fun installSearchInvalidation(reader: Boolean) =
+        if (reader) SearchInvalidation.install(syncHandle) else SearchInvalidation.installWriter(syncHandle)
+    fun pendingSearchWork(limit: Int = 64) = SearchInvalidation.pending(syncHandle, limit)
+    fun pendingSearchWorkCount() = SearchInvalidation.count(syncHandle)
+    fun acknowledgeSearchWork(done: Collection<SearchInvalidation.Dirty>) = SearchInvalidation.acknowledge(syncHandle, done)
+    fun markSearchWork(keys: Collection<String>) = SearchInvalidation.mark(syncHandle, keys)
+    fun markAllSearchWork(reader: Boolean) = SearchInvalidation.markEverything(syncHandle, reader)
 
     /**
      * Library-wide search. Returns ordered [SearchHit]s (folders → notebooks → text-box → OCR)

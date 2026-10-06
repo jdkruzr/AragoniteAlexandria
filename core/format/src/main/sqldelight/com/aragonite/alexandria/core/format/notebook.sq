@@ -659,6 +659,30 @@ ORDER BY n.name COLLATE NOCASE ASC, p.sort_order ASC
 LIMIT ?;
 
 
+-- ── Search index sources (C2c) ───────────────────────────────────────────────
+-- Read-only inputs for the local search index. A missing row means "not live": the indexer
+-- drops that document. Page numbers are 1-based positions among live siblings.
+
+searchSourceNotebooks:
+SELECT id, name, created_at FROM notebook_live WHERE id IN ?;
+
+searchSourcePages:
+SELECT p.id, p.notebook_id, n.name AS notebook_name, p.created_at,
+       (SELECT count(*) FROM page q WHERE q.notebook_id = p.notebook_id AND q.deleted_at IS NULL AND
+          (q.sort_order < p.sort_order OR (q.sort_order = p.sort_order AND q.created_at <= p.created_at))) AS page_number,
+       pfs.text AS server_text, ptc.text AS client_text
+FROM page p
+JOIN notebook n ON n.id = p.notebook_id AND n.deleted_at IS NULL
+LEFT JOIN page_text_from_server pfs ON pfs.id = p.id AND pfs.deleted_at IS NULL
+LEFT JOIN page_text_from_client ptc ON ptc.id = p.id AND ptc.deleted_at IS NULL
+WHERE p.id IN ? AND p.deleted_at IS NULL;
+
+searchSourceTextBoxes:
+SELECT page_id, text FROM text_box WHERE page_id IN ? AND deleted_at IS NULL ORDER BY page_id, z, created_at, id;
+
+searchSourcePageIds:
+SELECT id FROM page WHERE notebook_id = ? AND deleted_at IS NULL ORDER BY id;
+
 -- ── CalDAV outbox queries (LOCAL only) ─────────────────────────────────────────
 
 enqueueCalDavOutbox:

@@ -220,6 +220,9 @@ class NotebookStore(
                                 com.aragonite.alexandria.app.notes.caldav.ReplicaRegistrationState.ENROLLED) {"Enabled shared library requires private enrollment; recovery required"}
                             storage to libraryId
                         }
+                        // Search freshness is a convenience: a trigger install failure must never stop the library opening.
+                        runCatching {opened.installSearchInvalidation(reader=true)}
+                            .onFailure {android.util.Log.w(TAG,"search triggers unavailable",it)}
                         opened.localCommitListener={mixedSync?.localChanged()}
                         // Publish/start only after commit, never while installation can roll back.
                         synchronized(lifecycleLock) {
