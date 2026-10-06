@@ -191,17 +191,32 @@ host (`NotebookStore.create`, `qualifyReaderStorage=false`).
 Design: [search and annotations](design-plans/2026-10-06-search-and-annotations.md). Fullscreen on
 every device (C2b) is bookmarked until this lands.
 
-- [ ] P0 refactors (no behavior change): `TextFold`, `ReaderReadingOrder.cursor`, generic export
-  session, hoisted JS `navigateToAnnotation`, `openNotebookPage`.
-- [ ] P1 `ReaderCollections`: tags/stars on `content_anchor`/`content_reference` (no schema-hash change).
-- [ ] P2 in-reader stars, tags and filters in Contents → Annotations.
-- [ ] P3 `SearchIndexStore` (local FTS4 index, LIKE fallback).
-- [ ] P4 index extractors, `SearchIndexer`, invalidation, reconcile, Settings rebuild.
-- [ ] P5 Global Search overlay, annotation deep link, open book at annotation.
-- [ ] P6 Annotations view on the Books shelf, chapter labels, Manage Tags, notebook/book tags.
-- [ ] P7 Digest export: Markdown, Markdown ZIP with images, PDF.
-- [ ] P8 page stars/tags in the writer; docs.
-- [ ] UltraBridge U1: contract vectors for the collection rows (test only).
+Landed 2026-10-06 (`161b043`..`841c249`), unpushed at the time of writing. Implementation notes and agreed
+v1 trims are at the end of the design note.
+
+- [x] P0 refactors (no behavior change): `TextFold`, `ReaderReadingOrder`, `PreparedExportSession`,
+  hoisted JS `navigateToAnnotation`, `openNotebookPage`.
+- [x] P1 `ReaderCollections`: tags/stars on `content_anchor`/`content_reference` (no schema-hash change);
+  deleted tag ids retire, so re-created names use the next deterministic generation.
+- [x] P2 in-reader stars, tags and filters in Contents → Annotations.
+- [x] P3 `SearchIndexStore` (local FTS4 index, `simple` tokenizer and LIKE fallbacks). The Ocean gets
+  `FTS4_UNICODE61`.
+- [x] P4 `SearchIndexer` fed by library triggers (`SearchInvalidation`, `search_dirty`) instead of
+  per-path hooks; Settings → Device And Diagnostics → Rebuild Search Index.
+- [x] P5 Search Everywhere overlay; `alexandria://book/{digest}/annotation/{id}`; open a book at an
+  annotation. Rows are text only (agreed trim).
+- [x] P6 Books → Annotations view (By Book / Recent; kind, tag/Untagged and Starred filters), chapter
+  names from the reader's TOC (`bookOutline`), Manage Tags, book/notebook Star and Tags.
+- [x] P7 Digest export: Markdown, Markdown + handwriting ZIP, PDF, from the Annotations view or one book's
+  Annotations tab.
+- [x] P8 page Star/Tags in the Pages view; docs.
+- [x] Kotlin contract vectors include real collection rows; UltraBridge's Go validator accepts them in
+  Stage 2.
+- [ ] UltraBridge U1 (sibling repo, its own commits): explicit Go-side vector assertions for collection rows.
+- [ ] Device pass beyond the Ocean (Boox, Viwoods, Go 6 II small screen) and a two-device tag/star
+  convergence run through a disposable shared-mode `assetlab`.
+- [ ] Later: Global Search thumbnails/ink slices; a By Tag grouping; selection-mode batch tag/star/export
+  in the Annotations view.
 
 ## C3. Coordinated cloud client integration — PAUSED
 
