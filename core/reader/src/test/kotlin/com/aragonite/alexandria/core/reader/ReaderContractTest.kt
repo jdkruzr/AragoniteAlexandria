@@ -109,6 +109,19 @@ class ReaderContractTest {
                 Triple("overflow version", """{"version":2147483648}""", false))) {
                 wireCase(name, change(anchor, "selector_json", JsonPrimitive(raw)), valid)
             }
+            // C2c tags/stars: real rows as written by ReaderCollections, after the base so earlier cases stay identical.
+            val baseSeq = base.values.maxOf { it.opSeq }
+            val tag = lib.s.collections.createTag("tag", "Café")
+            val target = ReaderCollections.Target(ReaderCollections.Kind.READER_ANNOTATION, "n")
+            lib.s.collections.setMember("tagged", target, tag, true)
+            lib.s.collections.setStarred("starred", ReaderCollections.Target(ReaderCollections.Kind.NOTEBOOK_PAGE, "page"), true)
+            lib.s.collections.renameTag("renamed", tag, "Cafés")
+            lib.s.collections.setMember("untagged", target, tag, false)
+            lib.s.collections.deleteTag("deleted", tag)
+            val collectionOps = lib.ops().filter { it.opSeq > baseSeq }
+            assertEquals(setOf("content_anchor", "content_reference", "content_anchor_lifecycle", "content_reference_lifecycle"),
+                collectionOps.map { it.table }.toSet())
+            collectionOps.forEachIndexed { i, op -> wireCase("collection ${op.table} $i", op, true) }
             val annotation = base.getValue("reader_annotation")
             val session = base.getValue("reader_edit_session")
             val claim = base.getValue("reader_erase_claim")

@@ -25,6 +25,7 @@ class ReaderStorage private constructor(
     val state = ReaderStateRepository(this)
     val transcriptions = ReaderTranscriptions(this)
     val references = ReferenceRepository(this)
+    val collections = ReaderCollections(this)
     val projections = ReaderProjectionRepository(this)
     val incoming = ReaderIngress(this)
     val recognitionJobs = RecognitionQueue(db,dispatcher,actor)

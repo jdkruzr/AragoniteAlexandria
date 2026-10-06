@@ -8,7 +8,8 @@ kotlin {
         kotlin.srcDir("../ink/src/main/kotlin")
         kotlin.srcDir("../format/src/main/kotlin")
         kotlin.include("com/aragonite/alexandria/core/reader/**", "com/aragonite/alexandria/core/ink/BrushKind.kt",
-            "com/aragonite/alexandria/core/format/SchemaReconciliation.kt", "com/aragonite/alexandria/core/format/LegacySyncHistory.kt")
+            "com/aragonite/alexandria/core/format/SchemaReconciliation.kt", "com/aragonite/alexandria/core/format/LegacySyncHistory.kt",
+            "com/aragonite/alexandria/core/format/TextFold.kt")
     }
     // Compare the actual writer registry too, without loading Android or a stale copied fixture.
     sourceSets.test {
