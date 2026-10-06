@@ -29,6 +29,8 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     private val retryRenderer:((ReaderHostView)->Unit)?=null,
     private val startupBook:suspend ()->String?={null},
     private val revealReaderPrompt:()->Unit={}):FrameLayout(context) {
+    /** Annotations tab → Export Digest for the open book: (book id, title). Set by the Library host. */
+    var exportDigest:((String,String)->Unit)?=null
     val web=WebView(context)
     // TouchHelper is bound to a SurfaceView identity. Reuse that same capture surface when
     // moving between annotation slices; only its parent/rectangle and StrokeSink change.
@@ -359,6 +361,13 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 JSONObject(library.browseAnnotations(book,request.optString("after"),request.optString("query"),
                     request.optString("kind","all"),request.optString("scope","all"),
                     tag=request.optString("tag"),starred=request.optBoolean("starred")).toString())
+            }
+            "exportDigest" -> {
+                check(!editing)
+                val lease=checkNotNull(books[request.getString("token")])
+                val export=checkNotNull(exportDigest) {"Export is unavailable here"}
+                withContext(Dispatchers.Main) {export(lease.snapshot.book.id,SharedBookPresentation.title(lease.snapshot))}
+                JSONObject.NULL
             }
             "bookOutline" -> {
                 val book=checkNotNull(books[request.getString("token")]).snapshot.book.id

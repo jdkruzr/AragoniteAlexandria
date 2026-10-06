@@ -79,6 +79,7 @@ open class LibraryActivityRead:ComponentActivity() {
                 sharedLibraryEnabled=shared
                 val view=createReaderHost(library)
                 host=view;AlexandriaHosts.harness?.readerView(view)
+                view.exportDigest={book,title -> chooseDigestFormat(owner,library,book,title)}
                 content=android.widget.FrameLayout(this@LibraryActivityRead).apply {addView(view)}
                 setContentView(content)
                 restoreWatcher=RestoreHandoffWatcher(this@LibraryActivityRead,::returnToSetup)
@@ -194,6 +195,18 @@ open class LibraryActivityRead:ComponentActivity() {
         } catch(e:CancellationException) {throw e}
         catch(_:Exception) {showLibrary();android.widget.Toast.makeText(this@LibraryActivityRead,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()}
     }}
+    /** One book's Digest from inside the reader: pick a format, then the usual save flow. */
+    private fun chooseDigestFormat(owner:NotebookStore,library:ReaderLibraryAccess,book:String,title:String) {
+        val formats=listOf(R.string.digest_export_markdown to com.aragonite.alexandria.app.notes.search.DigestFormat.MARKDOWN,
+            R.string.digest_export_zip to com.aragonite.alexandria.app.notes.search.DigestFormat.MARKDOWN_ZIP,
+            R.string.digest_export_pdf to com.aragonite.alexandria.app.notes.search.DigestFormat.PDF)
+        android.app.AlertDialog.Builder(this).setTitle(getString(R.string.digest_export_heading,title))
+            .setItems(formats.map {getString(it.first)}.toTypedArray()) {_,which ->
+                val job=com.aragonite.alexandria.app.notes.search.DigestExporter.job(this,{owner.searchIndexer(applicationContext)},library,
+                    com.aragonite.alexandria.core.format.search.SearchQuery(containerId=book),title,formats[which].second)
+                if(exports?.start(job)!=true) exportNotice(R.string.library_export_busy)
+            }.setNegativeButton(R.string.tags_cancel,null).show()
+    }
     private var globalSearch:com.aragonite.alexandria.app.notes.search.GlobalSearchView?=null
     /** Search Everywhere covers the shelves; opening a notebook keeps it for Back, a book closes it. */
     private fun showGlobalSearch(query:String) {

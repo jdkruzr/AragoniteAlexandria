@@ -295,3 +295,9 @@ test('opening a book reports its chapter starts for library labels', async ({pag
   await ready(page);
   await expect.poll(() => page.evaluate(() => calls.find(c => c.action === 'bookOutline'))).toMatchObject({ token: 'lease', sections: [[0, 'Opening Words']] });
 });
+
+test('Export Digest asks the native host for this book', async ({page}) => {
+  await ready(page); await browse(page);
+  await page.getByRole('button', { name: 'Export Digest', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => calls.find(c => c.action === 'exportDigest'))).toMatchObject({ token: 'lease' });
+});

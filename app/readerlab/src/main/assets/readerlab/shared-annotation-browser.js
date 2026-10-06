@@ -215,6 +215,12 @@ export function setupSharedAnnotationBrowser($, { rpc, current, blocked, navigat
   };
   $('annotationSearch').oninput = () => { generation++; clearTimeout(timer); timer = setTimeout(search, 180); };
   for (const id of ['annotationKind', 'annotationSearchScope', 'annotationTag']) $(id).onchange = search;
+  $('exportDigest').onclick = async () => {
+    if (blocked() || !current()) return;
+    $('exportDigest').disabled = true;
+    try { await rpc('exportDigest', { token: current().token }); } catch (error) { report(error.message); }
+    finally { $('exportDigest').disabled = false; }
+  };
   $('annotationStarred').onclick = () => {
     const button = $('annotationStarred');
     button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true')); search();

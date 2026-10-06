@@ -160,7 +160,7 @@ body[data-native-edit] header > :not(#editControls) { visibility: hidden; }
 #annotationRows .annotationEntry { flex-wrap:wrap; }
 #annotationFilters { flex-wrap:wrap; }
 #annotationFilters select { min-width:8.5em; }
-#annotationStarred { font-size:var(--menu-font-meta); min-height:var(--menu-choice-min-height); padding:3px 6px; }
+#annotationStarred, #exportDigest { font-size:var(--menu-font-meta); min-height:var(--menu-choice-min-height); padding:3px 6px; }
 #annotationStarred[aria-pressed=true] { background:var(--menu-ink); color:var(--menu-surface); }
 .annotationSide { display:flex; flex-direction:column; gap:4px; flex-shrink:0; max-width:40%; }
 .annotationSide button { font-size:var(--menu-font-meta); min-height:var(--menu-choice-min-height); padding:3px 6px; }
