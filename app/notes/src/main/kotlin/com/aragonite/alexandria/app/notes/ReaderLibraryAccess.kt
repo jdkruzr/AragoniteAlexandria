@@ -177,8 +177,22 @@ internal class ReaderLibraryAccess(
         check(documentEdit==null && s.books.open(book)?.deleted==false && s.projections.book(annotation)==book)
         s.setDeleted(command,LifecycleTarget.ANNOTATION,annotation,true)
     }}
-    suspend fun browseAnnotations(book:String,after:String="",query:String="",kind:String="all",scope:String="all",limit:Int=8):JsonObject =
-        request {ReaderAnnotationBrowser.page(it,book,after,query,kind,scope,limit)}
+    suspend fun browseAnnotations(book:String,after:String="",query:String="",kind:String="all",scope:String="all",limit:Int=8,
+        tag:String="",starred:Boolean=false):JsonObject =
+        request {ReaderAnnotationBrowser.page(it,book,after,query,kind,scope,limit,tag,starred)}
+    // Synced tags and stars on annotations, notebook pages, notebooks and books (C2c).
+    suspend fun tags():List<ReaderCollections.Tag> = request {it.collections.listTags()}
+    suspend fun createTag(command:String,name:String):String = request {it.collections.createTag(command,name)}
+    suspend fun renameTag(command:String,tag:String,name:String) = request {it.collections.renameTag(command,tag,name)}
+    suspend fun deleteTag(command:String,tag:String) = request {it.collections.deleteTag(command,tag)}
+    suspend fun setStarred(command:String,target:ReaderCollections.Target,starred:Boolean) =
+        request {it.collections.setStarred(command,target,starred)}
+    suspend fun setTags(command:String,target:ReaderCollections.Target,tags:Set<String>) =
+        request {it.collections.setTags(command,target,tags)}
+    suspend fun memberships(targets:List<ReaderCollections.Target>):Map<ReaderCollections.Target,ReaderCollections.Membership> =
+        request {it.collections.membershipsFor(targets)}
+    suspend fun collectionTargets(collection:String,after:String="",limit:Int=64):ReaderCollections.TargetPage =
+        request {it.collections.targets(collection,after,limit)}
     /** Book-scoped read for a renderer lease. A foreign annotation ID grants no access. */
     suspend fun annotationForBook(book:String,id:String):AnnotationProjection? = request {s ->
         check(s.books.open(book)?.deleted==false) {"Book unavailable"}

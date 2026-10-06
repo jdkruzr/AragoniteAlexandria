@@ -21,11 +21,16 @@ async function ready(page,nativeLibrary=false) {
       if (r.action === 'annotations') result = { annotations: [annotation], next: null };
       if (r.action === 'browseAnnotations') {
         const start = Number(r.after || 0), total = window.many ? 70 : 1;
-        const entries = Array.from({ length: Math.min(8, total-start) }, (_,i) => ({ annotation: { ...annotation, height:window.withInk?1000:0, id: window.many ? `note-${start+i}` : 'note' }, recognized: r.query || 'Electric Marmalade', recognitionAvailable: true }));
+        const entries = Array.from({ length: Math.min(8, total-start) }, (_,i) => ({ annotation: { ...annotation, height:window.withInk?1000:0, id: window.many ? `note-${start+i}` : 'note' }, recognized: r.query || 'Electric Marmalade', recognitionAvailable: true,
+          starred: !!window.entryStarred, tags: window.entryTags ?? [] }));
         result = { entries: r.query === 'absent' ? [] : entries, scanned: entries.length + (window.unavailable ? 1 : 0), unavailable: window.unavailable ? 1 : 0,
           next: start+8 < total ? String(start+8).padStart(4,'0') : null };
         if (window.invalid) { window.invalid = false; result.next = r.after; }
       }
+      if (r.action === 'listTags') result = window.tagList ?? [];
+      if (r.action === 'createTag') { result = 'tag-' + r.name.toLowerCase(); (window.tagList ??= []).push({ id: result, name: r.name }); }
+      if (r.action === 'setAnnotationStar') window.entryStarred = r.starred;
+      if (r.action === 'setAnnotationTags') window.entryTags = r.tags;
       if (r.action === 'transcription') result = { text:'Electric Marmalade', inputHash:'ink-hash', revision:'correction-revision', corrected:true, needsReview:true };
       if (r.action === 'correctTranscription' && window.correctionError) {
         queueMicrotask(()=>ForestRead.onmessage({data:JSON.stringify({id:r.id,error:'Ink changed',code:'transcription_changed'})})); return;
@@ -245,4 +250,28 @@ test('Navigation scroll arrows follow the active tab and updated results', async
   await expect(page.locator('.annotationText')).toHaveCount(1);
   await expect(page.locator('.annotationText')).toHaveText('needle');
   await expect(up).toBeHidden();await expect(down).toBeHidden();
+});
+
+test('entries star, tag and filter through the native owner', async ({page}) => {
+  await ready(page);
+  await page.evaluate(() => { window.tagList = [{ id: 'tag-work', name: 'Work' }]; window.entryTags = ['tag-work']; });
+  await browse(page);
+  const entry = page.locator('#annotationRows .annotationEntry').first();
+  await expect(entry.locator('.annotationTags')).toHaveText('Tags: Work');
+  await entry.getByRole('button', { name: 'Star', exact: true }).click();
+  await expect(entry.getByRole('button', { name: 'Unstar', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => calls.find(c => c.action === 'setAnnotationStar'))).toMatchObject({ token: 'lease', annotation: 'note', starred: true });
+  await entry.getByRole('button', { name: 'Tags', exact: true }).click();
+  await entry.getByRole('checkbox', { name: 'Work' }).uncheck();
+  await expect(entry.locator('.annotationTags')).toBeHidden();
+  await entry.getByRole('textbox', { name: 'New Tag' }).fill('  Big   Ideas ');
+  await entry.getByRole('button', { name: 'Add Tag', exact: true }).click();
+  await expect(entry.locator('.annotationTags')).toHaveText('Tags: Big Ideas');
+  expect(await page.evaluate(() => calls.filter(c => c.action === 'setAnnotationTags').map(c => c.tags))).toEqual([[], ['tag-big ideas']]);
+  expect(await page.evaluate(() => calls.every(c => !['setAnnotationTags','setAnnotationStar','createTag'].includes(c.action) || typeof c.command === 'string'))).toBe(true);
+  // Filters ride along with every page request.
+  await page.locator('#annotationTag').selectOption({ label: 'Big Ideas' });
+  await page.getByRole('button', { name: 'Starred Only', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Starred Only', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => page.evaluate(() => calls.filter(c => c.action === 'browseAnnotations').at(-1))).toMatchObject({ tag: 'tag-big ideas', starred: true });
 });

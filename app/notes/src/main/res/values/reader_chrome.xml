@@ -169,6 +169,16 @@
     <string name="reader_some_annotations_are_unavailable_search_is_incomplete">Some annotations are unavailable · search is incomplete</string>
     <string name="reader_no_matches">No matches</string>
     <string name="reader_no_annotations_yet">No annotations yet</string>
+    <string name="reader_all_tags">All Tags</string>
+    <string name="reader_tag_filter">Tag</string>
+    <string name="reader_starred_only">Starred Only</string>
+    <string name="reader_star">Star</string>
+    <string name="reader_unstar">Unstar</string>
+    <string name="reader_tags">Tags</string>
+    <string name="reader_tag_list">Tags: %1$s</string>
+    <string name="reader_no_tags_yet">No tags yet</string>
+    <string name="reader_new_tag">New Tag</string>
+    <string name="reader_add_tag">Add Tag</string>
     <string name="reader_retry_search">Retry Search</string>
     <string name="reader_thickness_must_be_7_250">Thickness must be 7–250</string>
     <string name="reader_height_must_be_200_60000">Height must be 200–60000</string>

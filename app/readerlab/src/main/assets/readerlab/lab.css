@@ -157,6 +157,20 @@ body[data-native-edit] header > :not(#editControls) { visibility: hidden; }
 .transcriptionEditor textarea { box-sizing:border-box; width:100%; min-height:5em; max-height:35vh; resize:vertical; font:inherit; padding:.4em; }
 .transcriptionEditor .row { flex-wrap:wrap; }
 .annotationEntry > .editTranscription { margin:.3em 0; }
+#annotationRows .annotationEntry { flex-wrap:wrap; }
+#annotationFilters { flex-wrap:wrap; }
+#annotationStarred { font-size:var(--menu-font-meta); min-height:var(--menu-choice-min-height); padding:3px 6px; }
+#annotationStarred[aria-pressed=true] { background:var(--menu-ink); color:var(--menu-surface); }
+.annotationSide { display:flex; flex-direction:column; gap:4px; flex-shrink:0; max-width:40%; }
+.annotationSide button { font-size:var(--menu-font-meta); min-height:var(--menu-choice-min-height); padding:3px 6px; }
+.annotationStar { font-size:var(--menu-font-section); }
+.annotationTags { font-size:var(--menu-font-meta); font-style:italic; overflow-wrap:anywhere; }
+.annotationReview { flex-basis:100%; font-size:var(--menu-font-meta); }
+.tagEditor { flex-basis:100%; border:var(--menu-border); border-radius:var(--menu-corner-radius); padding:var(--menu-form-inset); }
+.tagChoices { display:flex; flex-wrap:wrap; gap:4px 12px; max-height:30vh; overflow:auto; }
+.tagChoice { display:flex; align-items:center; gap:4px; font-size:var(--menu-font-choice); min-height:var(--menu-choice-min-height); }
+.tagCreate { display:flex; gap:var(--menu-gap); margin-top:6px; }
+.tagCreate input { flex:1; min-width:0; padding:3px 6px; }
 .stickyLayer { position:absolute; inset:0; pointer-events:none; z-index:8; overflow:hidden; }
 .stickyMarker { position:absolute; pointer-events:auto; width:32px; height:32px; min-height:0; padding:0; font-size:22px; background:#eee; border:2px solid #222; border-radius:5px; }
 .stickyPicker { position:absolute; inset:8px; overflow:auto; pointer-events:auto; background:var(--menu-surface); border:var(--menu-border); border-radius:var(--menu-corner-radius); padding:var(--menu-form-inset); z-index:1; }

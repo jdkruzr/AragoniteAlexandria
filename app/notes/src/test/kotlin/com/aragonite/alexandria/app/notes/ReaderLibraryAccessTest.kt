@@ -46,6 +46,30 @@ class ReaderLibraryAccessTest {
             assertFalse(access.annotation("selection-sticky")!!.visible)
         } finally {store.shutdown()}
     }
+    @Test fun annotationBrowserFiltersByTagAndStarAndReportsMemberships()=runBlocking<Unit> {
+        val store=open(File(temp.root,"collections.db"))
+        try {
+            val access=store.readerLibraryForQualification(temp.root)
+            val book=access.importBook("import",{bytes().inputStream()}).book.id
+            val sticky=VersionedJson("""{"version":2,"presentation":"sticky","section":0,"start":0,"end":0,"quote":"","prefix":"","suffix":"","target":{"type":"section"}}""")
+            access.commitSelection(book,"sticky",sticky,1000)
+            val edit=checkNotNull(access.documentEdit)
+            assertTrue(edit.queue.end(false));assertTrue(edit.queue.awaitSettled().terminalCommitted)
+            access.acknowledgeDocumentEdit(edit)
+            val target=ReaderAnnotationBrowser.annotationTarget("selection-sticky")
+            val work=access.createTag("tag","Work")
+            fun ids(page:JsonObject)=page.getValue("entries").jsonArray.map {it.jsonObject.getValue("annotation").jsonObject.getValue("id").jsonPrimitive.content}
+            assertEquals(emptyList(),ids(access.browseAnnotations(book,starred=true)))
+            assertEquals(emptyList(),ids(access.browseAnnotations(book,tag=work)))
+            access.setStarred("star",target,true);access.setTags("tags",target,setOf(work))
+            val entry=access.browseAnnotations(book,tag=work,starred=true).getValue("entries").jsonArray.single().jsonObject
+            assertTrue(entry.getValue("starred").jsonPrimitive.boolean)
+            assertEquals(listOf(work),entry.getValue("tags").jsonArray.map {it.jsonPrimitive.content})
+            access.setTags("untag",target,emptySet())
+            assertEquals(emptyList(),ids(access.browseAnnotations(book,tag=work)))
+            assertEquals(listOf("selection-sticky"),ids(access.browseAnnotations(book,starred=true)))
+        } finally {store.shutdown()}
+    }
     @Test fun languageChangeCancelsOldRecognitionBeforeNewModelPublishes()=runBlocking<Unit> {
         val file=File(temp.root,"language-change.db");val s=open(file)
         var worker:ReaderRecognitionWorker?=null

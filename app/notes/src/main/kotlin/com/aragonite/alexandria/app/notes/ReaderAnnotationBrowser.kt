@@ -8,16 +8,22 @@ import kotlinx.serialization.json.*
 /** Read-only, bounded projection/search adapter. No network, OCR authoring or ink in the DTO. */
 internal object ReaderAnnotationBrowser {
     private fun fold(value:String)=TextFold.fold(value)
+    fun annotationTarget(id:String)=ReaderCollections.Target(ReaderCollections.Kind.READER_ANNOTATION,id)
 
-    suspend fun page(s:ReaderStorage,book:String,after:String,query:String,kind:String,scope:String,limit:Int):JsonObject {
-        require(limit in 1..16 && after.length<=512 && query.length<=256)
+    /** [tag] (a tag id) and [starred] narrow the page; every entry reports its own star and tag ids. */
+    suspend fun page(s:ReaderStorage,book:String,after:String,query:String,kind:String,scope:String,limit:Int,
+        tag:String="",starred:Boolean=false):JsonObject {
+        require(limit in 1..16 && after.length<=512 && query.length<=256 && tag.length<=512)
         require(kind in setOf("all","notes","highlights") && scope in setOf("all","handwriting","passage"))
         check(s.books.open(book)?.deleted==false) {"Book unavailable"}
         val terms=TextFold.terms(query)
         val ids=s.projections.readingOrder(book,after,limit+1)
         val entries=mutableListOf<JsonObject>();var unavailable=0
+        val memberships=s.collections.membershipsFor(ids.take(limit).map {annotationTarget(it.id)})
         for(entry in ids.take(limit)) {
             val id=entry.id
+            val membership=memberships[annotationTarget(id)] ?: ReaderCollections.Membership(false,emptyList())
+            if(starred && !membership.starred || tag.isNotEmpty() && tag !in membership.tags) continue
             try {
                 val a=s.projections.read(id) ?: continue
                 if(a.status in setOf(ProjectionStatus.DELETED,ProjectionStatus.CANCELLED)) continue
@@ -51,6 +57,7 @@ internal object ReaderAnnotationBrowser {
                     put("annotation",metadata);put("recognized",recognized.take(4096))
                     put("recognitionAvailable",texts.isNotEmpty());put("recognitionTruncated",recognized.length>4096)
                     put("corrected",transcription.corrected);put("needsReview",transcription.needsReview)
+                    put("starred",membership.starred);put("tags",JsonArray(membership.tags.map(::JsonPrimitive)))
                 }
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {unavailable++}

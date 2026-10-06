@@ -357,7 +357,29 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 check(!editing)
                 val book=checkNotNull(books[request.getString("token")]).snapshot.book.id
                 JSONObject(library.browseAnnotations(book,request.optString("after"),request.optString("query"),
-                    request.optString("kind","all"),request.optString("scope","all")).toString())
+                    request.optString("kind","all"),request.optString("scope","all"),
+                    tag=request.optString("tag"),starred=request.optBoolean("starred")).toString())
+            }
+            "listTags" -> {
+                checkNotNull(books[request.getString("token")])
+                JSONArray().apply {library.tags().forEach {put(JSONObject().put("id",it.id).put("name",it.name))}}
+            }
+            "createTag" -> {
+                check(!editing);checkNotNull(books[request.getString("token")])
+                library.createTag(request.getString("command"),request.getString("name"))
+            }
+            "setAnnotationStar","setAnnotationTags" -> {
+                check(!editing)
+                val book=checkNotNull(books[request.getString("token")]).snapshot.book.id
+                val annotation=request.getString("annotation")
+                checkNotNull(library.annotationForBook(book,annotation)) {"Annotation unavailable"}
+                val target=ReaderAnnotationBrowser.annotationTarget(annotation)
+                if(request.getString("action")=="setAnnotationStar") library.setStarred(request.getString("command"),target,request.getBoolean("starred"))
+                else {
+                    val tags=request.getJSONArray("tags").let {array -> (0 until array.length()).map {array.getString(it)}.toSet()}
+                    library.setTags(request.getString("command"),target,tags)
+                }
+                JSONObject.NULL
             }
             "transcription" -> {
                 check(!editing)
