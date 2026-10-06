@@ -176,31 +176,33 @@ const stickyUI=setupSharedStickies(reader,{rpc,current:()=>current,editing:()=>e
 const annotationBrowser = setupSharedAnnotationBrowser($, { rpc, current: () => current, report,
   correct: id => transcriptionEditor.open(id),
   blocked: () => !!editing || opening || !!reader.selection || selectionUI.pending || annotationNavigation,
-  navigate: async id => {
-    annotationNavigation = true;
-    popups.close($('chapters')); reader.highlightMenuOpen = true;
-    for (const key of ['library', 'contents', 'reading', 'prev', 'next', 'appSettings']) $(key).disabled = true;
-    try {
-      const saved = await loadAnnotations(rpc, current.token);
-      const a = saved.annotations.find(a => a.id === id);
-      if (!a || !Number.isInteger(a.anchor?.section) || !reader.book.sections[a.anchor.section]) throw new Error(tr('reader_annotation_unavailable_stored_data_preserved'));
-      reader.annotations = saved.annotations;
-      reader.stickyOverlay.close();
-      // Host-owned navigation holds the input lock across fresh readback, chapter load and tiles.
-      await reader.pageTurn;
-      await reader.renderer.goTo({ index: a.anchor.section, anchor: 0 });
-      await reader.reflow(a.height > 0 ? { section: a.anchor.section, annotation: a.id, canvasY: 0, offset: a.anchor.start }
-        : { section: a.anchor.section, offset: a.anchor.start });
-      if(isSticky(a.anchor))reader.stickyOverlay.open(a);
-      await inkSlices.settled();
-      report(reader.anchorState(a).status === 'unresolved' ? tr('reader_passage_could_not_be_located_stored_annotation_preserved') : tr('reader_annotation_tap_the_highlight_or_writing_to_edit'));
-    } finally {
-      reader.highlightMenuOpen = false; annotationNavigation = false;
-      for (const key of ['library', 'contents', 'reading', 'prev', 'next', 'appSettings']) $(key).disabled = false;
-      await rpc('refresh').catch(() => report(tr('reader_refresh_unavailable')));
-    }
-  },
+  navigate: navigateToAnnotation,
 });
+/** Jump to one stored annotation. Host-owned navigation holds the input lock across fresh
+ * readback, chapter load and tiles. Shared by the Annotations tab and library deep links. */
+async function navigateToAnnotation(id) {
+  annotationNavigation = true;
+  popups.close($('chapters')); reader.highlightMenuOpen = true;
+  for (const key of ['library', 'contents', 'reading', 'prev', 'next', 'appSettings']) $(key).disabled = true;
+  try {
+    const saved = await loadAnnotations(rpc, current.token);
+    const a = saved.annotations.find(a => a.id === id);
+    if (!a || !Number.isInteger(a.anchor?.section) || !reader.book.sections[a.anchor.section]) throw new Error(tr('reader_annotation_unavailable_stored_data_preserved'));
+    reader.annotations = saved.annotations;
+    reader.stickyOverlay.close();
+    await reader.pageTurn;
+    await reader.renderer.goTo({ index: a.anchor.section, anchor: 0 });
+    await reader.reflow(a.height > 0 ? { section: a.anchor.section, annotation: a.id, canvasY: 0, offset: a.anchor.start }
+      : { section: a.anchor.section, offset: a.anchor.start });
+    if(isSticky(a.anchor))reader.stickyOverlay.open(a);
+    await inkSlices.settled();
+    report(reader.anchorState(a).status === 'unresolved' ? tr('reader_passage_could_not_be_located_stored_annotation_preserved') : tr('reader_annotation_tap_the_highlight_or_writing_to_edit'));
+  } finally {
+    reader.highlightMenuOpen = false; annotationNavigation = false;
+    for (const key of ['library', 'contents', 'reading', 'prev', 'next', 'appSettings']) $(key).disabled = false;
+    await rpc('refresh').catch(() => report(tr('reader_refresh_unavailable')));
+  }
+}
 reader.addEventListener('edit', ({detail}) => { void beginEdit(detail).catch(error => report(error.message)); });
 function editChrome(active) {
   document.body.toggleAttribute('data-native-edit', active); $('editControls').hidden = !active;
