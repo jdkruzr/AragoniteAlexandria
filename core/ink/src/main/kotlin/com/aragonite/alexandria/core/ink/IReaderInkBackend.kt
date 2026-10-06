@@ -181,6 +181,18 @@ class IReaderInkBackend internal constructor(
     }
 
     /** Live width follows the Boox rule: a representative point on the pressure curve, in screen px. */
+    private var liveWidthPx = 0f
+    /**
+     * The firmware treats the width it is given as an upper bound and thins it by pressure, speed and
+     * tilt itself (`EffectPen.getStrokeWidthBy*`), so the same reference width drew visibly thinner than
+     * our canonical redraw. 1.5x matched by eye for Fountain on the Musnap Ocean (2026-10-06). Override
+     * for calibration: `adb shell setprop debug.alexandria.ink.live_scale 1.4`, then reopen the page.
+     */
+    private fun liveWidthScale(): Float = try {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java, String::class.java)
+            .invoke(null, "debug.alexandria.ink.live_scale", "")?.toString()?.toFloatOrNull()
+            ?.takeIf { it in 0.25f..4f }
+    } catch (_: Throwable) { null } ?: FIRMWARE_WIDTH_COMPENSATION
     private fun applyPen() {
         if (surfaceView == null) return
         val reference = when {
@@ -189,7 +201,8 @@ class IReaderInkBackend internal constructor(
             else -> 500
         }
         val virtualWidth = PressureCurve.width(reference, pen.wMin, pen.wMax)
-        val widthPx = transform?.toScreenSize(virtualWidth) ?: virtualWidth
+        val widthPx = (transform?.toScreenSize(virtualWidth) ?: virtualWidth) * liveWidthScale()
+        liveWidthPx = widthPx
         port.setPen(IReaderInkLogic.penType(pen.brushKind), widthPx, IReaderInkLogic.liveColor(pen.brushKind, pen.color))
         applyGate()
     }
@@ -244,6 +257,13 @@ class IReaderInkBackend internal constructor(
                 IReaderInkLogic.epochMs(p.eventTime, nowUptime, nowWall), t,
                 tiltRadians = p.tilt.takeIf { it > 0f && it <= HALF_PI },
             )
+        }
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            // Live-vs-committed width calibration: what pressure the writer actually uses.
+            val sorted = samples.map { it.millipressure }.sorted()
+            Log.d(TAG, "stroke brush=${pen.brushKind} w=${pen.wMin}..${pen.wMax} points=${samples.size} " +
+                "pressure p50=${sorted[sorted.size / 2]} p90=${sorted[sorted.size * 9 / 10]} livePx=$liveWidthPx " +
+                "committedPx@p50=${t.toScreenSize(PressureCurve.width(sorted[sorted.size / 2], pen.wMin, pen.wMax))}")
         }
         try {
             s.begin(Tool.Pen, pen)
@@ -413,6 +433,9 @@ class IReaderInkBackend internal constructor(
         const val HALF_PI = (Math.PI / 2).toFloat()
 
         const val MAX_FULL_EVERY = 20
+
+        /** Live width multiplier compensating for the firmware's own thinning (see [liveWidthScale]). */
+        const val FIRMWARE_WIDTH_COMPENSATION = 1.5f
 
         /** Window that merges the reader's back-to-back refresh requests. */
         const val UI_REFRESH_COALESCE_MS = 250L

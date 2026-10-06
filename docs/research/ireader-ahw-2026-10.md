@@ -171,6 +171,22 @@ Measured with the probe's commit modes, the stock notebook's logs (its logger ho
 - **Not useful:** `epdc-fb <name> lock/unlock` and the stock `setDelayRefreshInterval`;
   `cmd statusbar send-disable-flag` (the iReader status bar ignores it).
 
+## Live ink width (2026-10-06)
+
+The live (firmware) line was visibly thinner than the committed redraw. Logged pressures (Fountain,
+widths 14..70) put the redraw at about 6–7 px for normal writing (p50 ≈ 450–630 millipressure) and
+8–9 px when pressing hard, while the firmware was given about 7 px. So the gap is not our pressure curve:
+the firmware's `EffectPen` thins the width it is given by pressure, speed and tilt
+(`getStrokeWidthByPressure/BySpeed/ByTilt`), so that width acts as an upper bound. The reference-pressure
+mapping had been copied from Boox, whose firmware behaves differently.
+
+`IReaderInkBackend` now multiplies the live width by `FIRMWARE_WIDTH_COMPENSATION` = 1.5, matched by eye
+with the user's pen. Screen recording cannot measure this: `screenrecord` does not capture the firmware
+overlay, only our published frames. Override for calibration: `adb shell setprop
+debug.alexandria.ink.live_scale <x>`, then reopen the page. With `log.tag.IReaderInkBackend D`, every stroke
+logs its p50/p90 pressure, the live width, and the committed width at p50. Only Fountain was calibrated;
+pencil, marker and ballpoint use different firmware pens and may want their own factor.
+
 ## Code map
 
 - **Vendor access lives in the unofficial SDK**, sibling repo `../ireader_ink_sdk_unofficial` (included
