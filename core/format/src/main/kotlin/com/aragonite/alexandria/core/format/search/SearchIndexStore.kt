@@ -1,0 +1,250 @@
+package com.aragonite.alexandria.core.format.search
+
+import com.aragonite.alexandria.core.format.LikeEscape
+import com.aragonite.alexandria.core.format.TextFold
+import io.rhizome.sqlite.SqliteHandle
+
+/** What a search document is about. Annotation docs also carry [SearchDoc.subkind]. */
+enum class SearchDocKind(val wire: String) {
+    NOTEBOOK("notebook"), PAGE("page"), BOOK("book"), ANNOTATION("annotation");
+    companion object { fun of(wire: String) = entries.first { it.wire == wire } }
+}
+
+/**
+ * One indexed thing. [key] is `<kind>:<id>`. [title]/[quote]/[body] are display text (folded
+ * only inside the index). [orderKey] sorts within a container (page order, reading order);
+ * [signature] fingerprints the source rows so a reconcile sweep can skip unchanged docs.
+ */
+data class SearchDoc(
+    val kind: SearchDocKind,
+    val itemId: String,
+    val containerId: String?,
+    val containerTitle: String,
+    val locationLabel: String,
+    val orderKey: String,
+    val createdAt: Long,
+    val signature: String,
+    val title: String = "",
+    val body: String = "",
+    val quote: String = "",
+    val subkind: String = "",
+    val starred: Boolean = false,
+    val tags: Set<String> = emptySet(),
+) {
+    val key get() = key(kind, itemId)
+    companion object { fun key(kind: SearchDocKind, id: String) = "${kind.wire}:$id" }
+}
+
+/** Empty [text] lists by recency; [kinds] empty means all; [subkinds] narrows annotations. */
+data class SearchQuery(
+    val text: String = "",
+    val kinds: Set<SearchDocKind> = emptySet(),
+    val subkinds: Set<String> = emptySet(),
+    val tag: String? = null,
+    val starredOnly: Boolean = false,
+    val containerId: String? = null,
+)
+
+data class SearchResult(val doc: SearchDoc, val score: Int)
+/** [next] is an opaque cursor for the following page. [truncated]: more matches than ranked. */
+data class SearchPage(val results: List<SearchResult>, val next: String?, val truncated: Boolean)
+
+/**
+ * Local-only, rebuildable full-text index over notebooks, pages, books and book annotations
+ * (C2c). Lives in its own database file, never synced or backed up; deleting it loses nothing.
+ *
+ * FTS4 is probed at open (Android's framework SQLite has FTS3/4; FTS5 is not guaranteed):
+ * `unicode61`, else the `simple` tokenizer, else plain LIKE scans. Every mode indexes
+ * [TextFold]-folded text and folds queries the same way, so accents and case never matter.
+ * Ranking: title hits beat quote hits beat body hits, ties go to the newest.
+ *
+ * Thread-confined like every [SqliteHandle] user: call from one thread.
+ */
+class SearchIndexStore private constructor(private val db: SqliteHandle, val mode: Mode) {
+    enum class Mode { FTS4_UNICODE61, FTS4_SIMPLE, LIKE }
+
+    companion object {
+        const val SCHEMA_VERSION = 1
+        const val MAX_RANKED = 5000
+        private const val WEIGHT_TITLE = 4
+        private const val WEIGHT_QUOTE = 2
+        private const val WEIGHT_BODY = 1
+
+        /** Creates or opens the index. A schema version change drops everything for a rebuild. */
+        fun open(db: SqliteHandle, allowFts: Boolean = true): SearchIndexStore = db.transaction {
+            db.execute("CREATE TABLE IF NOT EXISTS meta(name TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            val version = db.query("SELECT value FROM meta WHERE name='schema'", emptyList()) { it.getString("value") }.singleOrNull()
+            if (version != SCHEMA_VERSION.toString()) {
+                for (table in listOf("doc_fts", "doc_tag", "doc")) db.execute("DROP TABLE IF EXISTS $table")
+                db.execute("DELETE FROM meta")
+            }
+            db.execute("""CREATE TABLE IF NOT EXISTS doc(rowid INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
+                subkind TEXT NOT NULL, item_id TEXT NOT NULL, container_id TEXT, container_title TEXT NOT NULL,
+                location_label TEXT NOT NULL, order_key TEXT NOT NULL, created_at INTEGER NOT NULL, signature TEXT NOT NULL,
+                title TEXT NOT NULL, body TEXT NOT NULL, quote TEXT NOT NULL, folded TEXT NOT NULL, starred INTEGER NOT NULL)""")
+            db.execute("CREATE INDEX IF NOT EXISTS doc_recent ON doc(created_at DESC, key)")
+            db.execute("CREATE INDEX IF NOT EXISTS doc_container ON doc(container_id, order_key)")
+            db.execute("CREATE TABLE IF NOT EXISTS doc_tag(doc INTEGER NOT NULL, tag TEXT NOT NULL, PRIMARY KEY(doc, tag)) WITHOUT ROWID")
+            db.execute("CREATE INDEX IF NOT EXISTS doc_tag_by_tag ON doc_tag(tag, doc)")
+            val stored = db.query("SELECT value FROM meta WHERE name='mode'", emptyList()) { it.getString("value") }.singleOrNull()
+            val mode = stored?.let(Mode::valueOf) ?: probe(db, allowFts)
+            db.execute("INSERT OR REPLACE INTO meta(name,value) VALUES('schema',?)", listOf(SCHEMA_VERSION.toString()))
+            db.execute("INSERT OR REPLACE INTO meta(name,value) VALUES('mode',?)", listOf(mode.name))
+            SearchIndexStore(db, mode)
+        }
+
+        private fun probe(db: SqliteHandle, allowFts: Boolean): Mode {
+            if (!allowFts) return Mode.LIKE
+            for ((mode, tokenizer) in listOf(Mode.FTS4_UNICODE61 to "unicode61", Mode.FTS4_SIMPLE to "simple")) {
+                val created = runCatching {
+                    db.execute("CREATE VIRTUAL TABLE doc_fts USING fts4(title, quote, body, tokenize=$tokenizer, prefix=\"2,3\")")
+                    db.execute("INSERT INTO doc_fts(rowid,title,quote,body) VALUES(1,'probe','','')")
+                    check(db.query("SELECT rowid FROM doc_fts WHERE doc_fts MATCH ?", listOf("\"pro*\"")) { it.getLong("rowid") } == listOf(1L))
+                    db.execute("DELETE FROM doc_fts")
+                }.isSuccess
+                if (created) return mode
+                runCatching { db.execute("DROP TABLE IF EXISTS doc_fts") }
+            }
+            return Mode.LIKE
+        }
+
+        /** Each folded term becomes a quoted prefix phrase; FTS operators in user text stay literal. */
+        internal fun ftsMatch(terms: List<String>) = terms.joinToString(" ") { "\"${it.replace("\"", " ").trim()}*\"" }
+    }
+
+    private val fts get() = mode != Mode.LIKE
+
+    fun meta(name: String): String? =
+        db.query("SELECT value FROM meta WHERE name=?", listOf(name)) { it.getString("value") }.singleOrNull()
+    fun setMeta(name: String, value: String?) {
+        if (value == null) db.execute("DELETE FROM meta WHERE name=?", listOf(name))
+        else db.execute("INSERT OR REPLACE INTO meta(name,value) VALUES(?,?)", listOf(name, value))
+    }
+
+    fun upsert(docs: List<SearchDoc>) = db.transaction {
+        for (d in docs) {
+            delete(d.key)
+            val folded = listOf(d.title, d.quote, d.body).joinToString("\n", transform = TextFold::fold)
+            db.execute("""INSERT INTO doc(key,kind,subkind,item_id,container_id,container_title,location_label,order_key,created_at,
+                signature,title,body,quote,folded,starred) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                listOf(d.key, d.kind.wire, d.subkind, d.itemId, d.containerId, d.containerTitle, d.locationLabel, d.orderKey,
+                    d.createdAt, d.signature, d.title, d.body, d.quote, folded, if (d.starred) 1L else 0L))
+            val row = rowid(d.key)!!
+            for (tag in d.tags) db.execute("INSERT INTO doc_tag(doc,tag) VALUES(?,?)", listOf(row, tag))
+            if (fts) db.execute("INSERT INTO doc_fts(rowid,title,quote,body) VALUES(?,?,?,?)",
+                listOf(row, TextFold.fold(d.title), TextFold.fold(d.quote), TextFold.fold(d.body)))
+        }
+    }
+
+    fun delete(keys: Collection<String>) = db.transaction { keys.forEach(::delete) }
+
+    private fun delete(key: String) {
+        val row = rowid(key) ?: return
+        if (fts) db.execute("DELETE FROM doc_fts WHERE rowid=?", listOf(row))
+        db.execute("DELETE FROM doc_tag WHERE doc=?", listOf(row))
+        db.execute("DELETE FROM doc WHERE rowid=?", listOf(row))
+    }
+
+    fun clear() = db.transaction {
+        if (fts) db.execute("DELETE FROM doc_fts")
+        db.execute("DELETE FROM doc_tag"); db.execute("DELETE FROM doc")
+    }
+
+    private fun rowid(key: String) = db.query("SELECT rowid FROM doc WHERE key=?", listOf(key)) { it.getLong("rowid") }.singleOrNull()
+
+    /** Stored signatures for a reconcile batch; missing keys are absent. */
+    fun signatures(keys: Collection<String>): Map<String, String> = keys.chunked(256).flatMap { chunk ->
+        db.query("SELECT key,signature FROM doc WHERE key IN (${chunk.joinToString { "?" }})", chunk) {
+            it.getString("key")!! to it.getString("signature")!!
+        }
+    }.toMap()
+
+    /** Indexed keys of one kind in key order, for sweeping out docs whose source is gone. */
+    fun keys(kind: SearchDocKind, after: String = "", limit: Int = 256): List<String> =
+        db.query("SELECT key FROM doc WHERE kind=? AND key>? ORDER BY key LIMIT ?", listOf(kind.wire, after, limit.toLong())) {
+            it.getString("key")!!
+        }
+
+    fun get(key: String): SearchDoc? = db.query("SELECT * FROM doc WHERE key=?", listOf(key), ::readDoc).singleOrNull()
+
+    fun count(): Long = db.query("SELECT count(*) AS n FROM doc", emptyList()) { it.getLong("n")!! }.single()
+
+    fun search(query: SearchQuery, cursor: String? = null, limit: Int = 20): SearchPage {
+        require(limit in 1..100)
+        val terms = TextFold.terms(query.text)
+        val where = mutableListOf<String>(); val args = mutableListOf<Any?>()
+        if (query.kinds.isNotEmpty()) { where += "d.kind IN (${query.kinds.joinToString { "?" }})"; args.addAll(query.kinds.map { it.wire }) }
+        if (query.subkinds.isNotEmpty()) {
+            where += "(d.kind<>'annotation' OR d.subkind IN (${query.subkinds.joinToString { "?" }}))"; args.addAll(query.subkinds)
+        }
+        if (query.tag != null) { where += "EXISTS(SELECT 1 FROM doc_tag t WHERE t.doc=d.rowid AND t.tag=?)"; args += query.tag }
+        if (query.starredOnly) where += "d.starred=1"
+        if (query.containerId != null) { where += "d.container_id=?"; args += query.containerId }
+        if (terms.isEmpty()) return recent(where, args, cursor, limit)
+
+        val rows: List<Pair<SearchDoc, Int>> = if (fts) {
+            val sql = "SELECT d.*, matchinfo(doc_fts,'pcx') AS info FROM doc_fts JOIN doc d ON d.rowid=doc_fts.rowid " +
+                "WHERE doc_fts MATCH ?${where.joinToString("") { " AND $it" }} LIMIT ${MAX_RANKED + 1}"
+            db.query(sql, listOf<Any?>(ftsMatch(terms)) + args) { readDoc(it) to ftsScore(it.getBlob("info")!!) }
+        } else {
+            val likes = terms.map { "d.folded LIKE ? ESCAPE '\\'" }
+            val sql = "SELECT d.* FROM doc d WHERE ${(likes + where).joinToString(" AND ")} LIMIT ${MAX_RANKED + 1}"
+            db.query(sql, terms.map(LikeEscape::containsPattern) + args) { readDoc(it) }.map { it to likeScore(it, terms) }
+        }
+        val truncated = rows.size > MAX_RANKED
+        val ranked = rows.take(MAX_RANKED).sortedWith(compareByDescending<Pair<SearchDoc, Int>> { it.second }
+            .thenByDescending { it.first.createdAt }.thenBy { it.first.key })
+        val start = cursor?.let { c -> ranked.indexOfFirst { rankCursor(it) == c } + 1 } ?: 0
+        val page = ranked.drop(start).take(limit + 1)
+        return SearchPage(page.take(limit).map { SearchResult(it.first, it.second) },
+            if (page.size > limit) rankCursor(page[limit - 1]) else null, truncated)
+    }
+
+    private fun recent(where: List<String>, args: List<Any?>, cursor: String?, limit: Int): SearchPage {
+        val keyset = cursor?.split('|', limit = 2)?.takeIf { it.size == 2 }
+        val clauses = where + listOfNotNull(keyset?.let { "(d.created_at<? OR (d.created_at=? AND d.key>?))" })
+        val sql = "SELECT d.* FROM doc d${if (clauses.isEmpty()) "" else " WHERE " + clauses.joinToString(" AND ")} " +
+            "ORDER BY d.created_at DESC, d.key LIMIT ?"
+        val extra = keyset?.let { listOf(it[0].toLong(), it[0].toLong(), it[1]) }.orEmpty()
+        val docs = db.query(sql, args + extra + (limit + 1L), ::readDoc)
+        return SearchPage(docs.take(limit).map { SearchResult(it, 0) },
+            if (docs.size > limit) docs[limit - 1].let { "${it.createdAt}|${it.key}" } else null, false)
+    }
+
+    private fun rankCursor(r: Pair<SearchDoc, Int>) = "${r.second}|${r.first.createdAt}|${r.first.key}"
+
+    /** matchinfo 'pcx': phrase count, column count, then per phrase/column 3 ints (hits here,
+     * hits everywhere, docs with hits). Every phrase must already match; weight where it hit. */
+    private fun ftsScore(info: ByteArray): Int {
+        val ints = IntArray(info.size / 4) { i ->
+            (info[i * 4].toInt() and 0xff) or ((info[i * 4 + 1].toInt() and 0xff) shl 8) or
+                ((info[i * 4 + 2].toInt() and 0xff) shl 16) or ((info[i * 4 + 3].toInt() and 0xff) shl 24)
+        }
+        val phrases = ints[0]; val columns = ints[1]
+        val weights = intArrayOf(WEIGHT_TITLE, WEIGHT_QUOTE, WEIGHT_BODY)
+        var score = 0
+        for (p in 0 until phrases) for (c in 0 until columns) {
+            val hits = ints[2 + 3 * (p * columns + c)]
+            if (hits > 0) score += weights.getOrElse(c) { 1 } * minOf(hits, 3)
+        }
+        return score
+    }
+
+    private fun likeScore(d: SearchDoc, terms: List<String>): Int {
+        val title = TextFold.fold(d.title); val quote = TextFold.fold(d.quote); val body = TextFold.fold(d.body)
+        return terms.sumOf { t ->
+            (if (title.contains(t)) WEIGHT_TITLE else 0) + (if (quote.contains(t)) WEIGHT_QUOTE else 0) + (if (body.contains(t)) WEIGHT_BODY else 0)
+        }
+    }
+
+    private fun readDoc(r: io.rhizome.sqlite.SqliteRow): SearchDoc {
+        val key = r.getString("key")!!
+        return SearchDoc(SearchDocKind.of(r.getString("kind")!!), r.getString("item_id")!!, r.getString("container_id"),
+            r.getString("container_title")!!, r.getString("location_label")!!, r.getString("order_key")!!,
+            r.getLong("created_at")!!, r.getString("signature")!!, r.getString("title")!!, r.getString("body")!!,
+            r.getString("quote")!!, r.getString("subkind")!!, r.getLong("starred") == 1L, tags(key))
+    }
+
+    private fun tags(key: String): Set<String> =
+        db.query("SELECT t.tag FROM doc_tag t JOIN doc d ON d.rowid=t.doc WHERE d.key=?", listOf(key)) { it.getString("tag")!! }.toSet()
+}
