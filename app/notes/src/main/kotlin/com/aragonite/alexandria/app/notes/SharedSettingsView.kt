@@ -91,6 +91,10 @@ internal class SharedSettingsView(context:Context,private val store:NotebookStor
                         val enabled=logs.isChecked;val fast=viwoods?.isChecked
                         editor.work({store.changeSettings {it.copy(debugLogging=enabled,viwoodsNativePreview=fast ?: it.viwoodsNativePreview)}})
                     }
+                    editor.label(R.string.settings_search_index_description)
+                    editor.action(R.string.settings_rebuild_search_index,"rebuildSearchIndex") {
+                        editor.work({store.searchIndexer(context).rebuild()})
+                    }
                 }
             }
             Section.DEFAULTS -> {

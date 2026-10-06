@@ -208,7 +208,7 @@ class NotebookStore(
                         val attached=opened.installStorageExtension(ReaderSchema.registry,listOf(ReaderIncomingPolicy()),recoveryIdentity,
                             allowEnabledShared=true,retireUnjoinedLegacySync=retireUnjoinedLegacySync) { db,adapter,actor,libraryId ->
                             val storage = ReaderStorage.attachOnWriter(db,writerDispatcher,actor,adapter,
-                                onLocalCommit={opened.afterWriterCommit {mixedSync?.localChanged(references=true);readerLibrary?.recognitionChanged()}})
+                                onLocalCommit={opened.afterWriterCommit {mixedSync?.localChanged(references=true);readerLibrary?.recognitionChanged();searchIndex?.first?.poke()}})
                             // Private ownership must be durable before the new DB identity commits.
                             // Failure rolls the database transaction back; an orphan private receipt
                             // after process loss never licenses a copied/existing library identity.
@@ -223,7 +223,7 @@ class NotebookStore(
                         // Search freshness is a convenience: a trigger install failure must never stop the library opening.
                         runCatching {opened.installSearchInvalidation(reader=true)}
                             .onFailure {android.util.Log.w(TAG,"search triggers unavailable",it)}
-                        opened.localCommitListener={mixedSync?.localChanged()}
+                        opened.localCommitListener={mixedSync?.localChanged();searchIndex?.first?.poke()}
                         // Publish/start only after commit, never while installation can roll back.
                         synchronized(lifecycleLock) {
                             if (!closing) readerRuntime=ReaderRuntime(attached.first,attached.second).also {
@@ -278,6 +278,45 @@ class NotebookStore(
             readerLibrary=it;readerCachePath=cacheDirectory.absolutePath
         }
     }
+    private var searchIndex:Pair<com.aragonite.alexandria.app.notes.search.SearchIndexer,com.aragonite.alexandria.core.format.search.SearchIndexFile>?=null
+    private val searchThread=java.util.concurrent.Executors.newSingleThreadExecutor {Thread(it,"search-index")}
+    /** The library's search index (C2c), opened lazily on its own thread and paused with reader work. */
+    internal suspend fun searchIndexer(context:android.content.Context):com.aragonite.alexandria.app.notes.search.SearchIndexer {
+        synchronized(lifecycleLock) {check(!closing) {"Library is closing"};searchIndex?.let {return it.first}}
+        val app=context.applicationContext
+        val library=readerLibraryForQualification(app.cacheDir)
+        val libraryId=readerIdentity().first
+        val dispatcher=searchThread.asCoroutineDispatcher()
+        val file=withContext(dispatcher) {
+            com.aragonite.alexandria.core.format.search.SearchIndexFile.pruneOthers(app,libraryId)
+            com.aragonite.alexandria.core.format.search.SearchIndexFile.open(app,libraryId)
+        }
+        val labels=com.aragonite.alexandria.app.notes.search.SearchLabels(app.resources.configuration.locales[0].toLanguageTag(),
+            {app.getString(R.string.search_location_page,it)},{app.getString(R.string.search_location_section,it)})
+        val sources=object:com.aragonite.alexandria.app.notes.search.SearchSources {
+            override suspend fun libraryId()=libraryId
+            override suspend fun pending(limit:Int)=onDb {it.pendingSearchWork(limit)}
+            override suspend fun pendingCount()=onDb {it.pendingSearchWorkCount()}
+            override suspend fun acknowledge(done:List<com.aragonite.alexandria.core.format.search.SearchInvalidation.Dirty>)=onDb {it.acknowledgeSearchWork(done)}
+            override suspend fun mark(keys:Collection<String>)=onDb {it.markSearchWork(keys)}
+            override suspend fun markAll()=onDb {it.markAllSearchWork(reader=true)}
+            override suspend fun notebooks(ids:Collection<String>)=onDb {it.searchNotebookSources(ids)}
+            override suspend fun pages(ids:Collection<String>)=onDb {it.searchPageSources(ids)}
+            override suspend fun pageIds(notebook:String)=onDb {it.searchPageIds(notebook)}
+            override suspend fun books(ids:Collection<String>)=library.bookSearchSources(ids)
+            override suspend fun annotationIds(book:String)=library.annotationIdsForBook(book)
+            override suspend fun annotations(ids:Collection<String>)=library.annotationSearchSources(ids)
+            override suspend fun membershipTarget(reference:String)=library.membershipTarget(reference)
+            override suspend fun memberships(targets:List<com.aragonite.alexandria.core.reader.ReaderCollections.Target>)=library.memberships(targets)
+        }
+        return synchronized(lifecycleLock) {
+            searchIndex?.let {existing -> file.close();return@synchronized existing.first}
+            if(closing) {file.close();error("Library is closing")}
+            com.aragonite.alexandria.app.notes.search.SearchIndexer(sources,file.store,labels,serviceScope,dispatcher).also {
+                searchIndex=it to file;it.start();if(readerForeground) it.resume()
+            }
+        }
+    }
     private var preparedExports:PreparedExportSession?=null
     internal fun exports(cacheDirectory:File):PreparedExportSession = synchronized(lifecycleLock) {
         check(!closing) {"Library is closing"}
@@ -285,10 +324,10 @@ class NotebookStore(
     }
     internal fun notebookExportJob(ids:Set<String>,format:ExportFormat)=notebookExportJob(ids,format,::exportSnapshots)
     fun resumeReaderWork() = synchronized(lifecycleLock) {
-        if (!closing) { readerForeground=true; readerRuntime?.resume();readerLibrary?.resumeRecognition();mixedSync?.foregroundChanged(true);sharedCalDav?.resume();endpointRecognition?.resume() }
+        if (!closing) { readerForeground=true; searchIndex?.first?.resume(); readerRuntime?.resume();readerLibrary?.resumeRecognition();mixedSync?.foregroundChanged(true);sharedCalDav?.resume();endpointRecognition?.resume() }
     }
     fun pauseReaderWork() = synchronized(lifecycleLock) {
-        readerForeground=false; readerRuntime?.pause();readerLibrary?.pauseRecognition()
+        readerForeground=false; searchIndex?.first?.pause(); readerRuntime?.pause();readerLibrary?.pauseRecognition()
         mixedSync?.foregroundChanged(false)
         sharedCalDav?.pause()
         endpointRecognition?.pause()
@@ -1273,6 +1312,7 @@ class NotebookStore(
      */
     private val _remoteApplied = MutableStateFlow(0L)
     val remoteApplied: StateFlow<Long> = _remoteApplied.asStateFlow()
+    init { serviceScope.launch { _remoteApplied.collect { if (it > 0) searchIndex?.first?.poke() } } }
 
     fun syncLocalStore(): SyncLocalStore = object : SyncLocalStore {
         override suspend fun siteId(): String? = onDb { it.requireWriterOnlySync(); it.syncSiteId() }
@@ -1355,6 +1395,8 @@ class NotebookStore(
                 serviceJob.cancel();serviceJob.join()
                 syncSettings?.close()
                 preparedExports?.close()
+                searchIndex?.let {(indexer,file) -> indexer.close();withContext(searchThread.asCoroutineDispatcher()) {file.close()}}
+                searchThread.shutdown()
                 readerLibrary?.close()
                 mixedSync?.close()
                 runtime?.close()

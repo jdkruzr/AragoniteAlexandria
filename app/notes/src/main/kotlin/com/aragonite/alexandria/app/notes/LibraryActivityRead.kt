@@ -63,6 +63,8 @@ open class LibraryActivityRead:ComponentActivity() {
                 val library=owner.readerLibraryForQualification(cache)
                 libraryAccess=library
                 exports=owner.exports(cache)
+                // Search catches up in the background; failure leaves search unavailable, nothing else.
+                ui.launch {runCatching {owner.searchIndexer(applicationContext)}.onFailure {android.util.Log.w("LibraryActivityRead","search index unavailable",it)}}
                 deliverExportResult()
                 ui.launch {exports!!.state.collect {if(resumed) presentExport(it)}}
                 // Explicit instrumentation owners inject their own deterministic recognition engine.

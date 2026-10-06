@@ -133,6 +133,13 @@ class ReaderCollections internal constructor(private val s: ReaderStorage) {
         TargetPage(rows.take(limit).mapNotNull { parseTarget(it.second) }, rows.getOrNull(limit)?.let { rows[limit - 1].first })
     }
 
+    /** What a membership reference points at, for search invalidation; null if not (yet) resolvable. */
+    suspend fun targetOfMembership(reference: String): Target? = withContext(s.dispatcher) {
+        val source = s.row("content_reference", reference)?.takeIf { it.columns["label"] == MEMBER_LABEL }
+            ?.columns?.get("source_anchor_id") as? String ?: return@withContext null
+        (s.row("content_anchor", source)?.columns?.get("selector_json") as? String)?.let(::parseTarget)
+    }
+
     private fun liveCollection(column: String) = """EXISTS(SELECT 1 FROM content_anchor c WHERE c.id=$column
         AND c.selector_json IN ('$TAG_SELECTOR','$STAR_SELECTOR'))
         AND NOT EXISTS(SELECT 1 FROM content_anchor_lifecycle cl WHERE cl.id=$column AND cl.deleted=1)"""

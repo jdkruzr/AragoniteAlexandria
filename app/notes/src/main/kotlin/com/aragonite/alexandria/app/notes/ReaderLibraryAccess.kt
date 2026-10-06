@@ -14,6 +14,10 @@ import java.util.concurrent.atomic.AtomicReference
 
 internal data class ReaderLibraryPage(val books:List<BookSnapshot>,val next:String?)
 internal data class ReaderIdPage(val ids:List<String>,val next:String?)
+internal data class BookSearchSource(val id:String,val title:String,val createdAt:Long,val pdf:Boolean)
+/** [subkind]: highlight, note or sticky. [texts]: correction, else machine alternatives, best first. */
+internal data class AnnotationSearchSource(val id:String,val bookId:String,val bookTitle:String,val orderKey:String,
+    val section:Int,val pageTarget:Boolean,val subkind:String,val quote:String,val texts:List<String>,val createdAt:Long)
 internal data class BookStorageSummary(val total:Int,val offline:Int,val bytes:Long)
 /** A session is bound to this database owner, not merely a browser-supplied identifier. */
 internal class ReaderAnnotationSession internal constructor(
@@ -191,6 +195,37 @@ internal class ReaderLibraryAccess(
         request {it.collections.setTags(command,target,tags)}
     suspend fun memberships(targets:List<ReaderCollections.Target>):Map<ReaderCollections.Target,ReaderCollections.Membership> =
         request {it.collections.membershipsFor(targets)}
+    suspend fun membershipTarget(reference:String):ReaderCollections.Target? = request {it.collections.targetOfMembership(reference)}
+
+    // Search index sources (C2c). Absent from a result = not live: the indexer drops that doc.
+    suspend fun bookSearchSources(ids:Collection<String>):List<BookSearchSource> = request {s ->
+        ids.mapNotNull {id -> s.books.open(id)?.takeIf {!it.deleted}?.let {book ->
+            BookSearchSource(id,SharedBookPresentation.title(book),s.record("reader_book",id)?.version?.opTs ?: 0L,
+                book.book.mediaType=="application/pdf")
+        }}
+    }
+    suspend fun annotationIdsForBook(book:String):List<String> = request {s ->
+        val ids=mutableListOf<String>();var after=""
+        do {val page=s.projections.list(book,after,64);ids+=page;after=page.lastOrNull() ?: ""} while(page.size==64 && ids.size<65536)
+        ids
+    }
+    suspend fun annotationSearchSources(ids:Collection<String>):List<AnnotationSearchSource> = request {s ->
+        val titles=mutableMapOf<String,BookSnapshot?>()
+        ids.mapNotNull {id -> try {
+            val bookId=s.projections.book(id) ?: return@mapNotNull null
+            val book=titles.getOrPut(bookId) {s.books.open(bookId)}?.takeIf {!it.deleted} ?: return@mapNotNull null
+            val a=s.projections.read(id)?.takeIf {it.status==ProjectionStatus.READY && it.visible} ?: return@mapNotNull null
+            val anchor=ReaderAnnotationPresentation.metadata(a).getValue("anchor").jsonObject
+            val sticky=anchor["presentation"]?.jsonPrimitive?.contentOrNull=="sticky"
+            val texts=runCatching {ReaderAnnotationBrowser.texts(s,id,a).first}.getOrDefault(emptyList()).filter {it.isNotBlank()}
+            AnnotationSearchSource(id,bookId,SharedBookPresentation.title(book),ReaderReadingOrder.cursor(id,anchor.toString()),
+                anchor["section"]?.jsonPrimitive?.intOrNull ?: 0,
+                (anchor["target"] as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull=="page",
+                if(sticky) "sticky" else if(checkNotNull(a.effectiveHeight)>0) "note" else "highlight",
+                anchor["quote"]?.jsonPrimitive?.contentOrNull.orEmpty(),texts,
+                s.record("reader_annotation",id)?.version?.opTs ?: 0L)
+        } catch(e:kotlinx.coroutines.CancellationException) {throw e} catch(_:Exception) {null}}
+    }
     suspend fun collectionTargets(collection:String,after:String="",limit:Int=64):ReaderCollections.TargetPage =
         request {it.collections.targets(collection,after,limit)}
     /** Book-scoped read for a renderer lease. A foreign annotation ID grants no access. */

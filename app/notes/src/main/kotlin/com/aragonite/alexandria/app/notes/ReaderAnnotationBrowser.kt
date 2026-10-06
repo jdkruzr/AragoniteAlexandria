@@ -10,6 +10,27 @@ internal object ReaderAnnotationBrowser {
     private fun fold(value:String)=TextFold.fold(value)
     fun annotationTarget(id:String)=ReaderCollections.Target(ReaderCollections.Kind.READER_ANNOTATION,id)
 
+    /** Display/search text for one READY annotation: the correction alone, else every machine
+     * alternative (this client first, then newest). Throws if the ink changed underneath. */
+    suspend fun texts(s:ReaderStorage,id:String,a:AnnotationProjection):Pair<List<String>,ReaderTranscription> {
+        val transcription=s.transcriptions.read(id)
+        check(transcription.inputHash==a.inputHash) {"Annotation changed during search"}
+        val alternatives=mutableListOf<StoredRecord>();var cursor=""
+        if(!transcription.corrected) do {
+            val rows=s.state.recognitionPage(id,checkNotNull(a.inputHash),cursor)
+            alternatives.addAll(rows)
+            // Bound a single request even for pathological producer fan-out.
+            require(alternatives.size<=256 && alternatives.sumOf {(it.columns["text"] as String).length}<=2*1024*1024)
+            cursor=rows.lastOrNull()?.columns?.get("producer_id") as? String ?: ""
+        } while(rows.size==8)
+        val texts=if(transcription.corrected) listOf(transcription.text) else alternatives.sortedWith(compareBy<StoredRecord> {
+            if((it.columns["producer_id"] as String).startsWith("client:")) 0 else 1
+        }.thenByDescending {it.version?.opTs ?: 0}.thenByDescending {it.version?.opSeq ?: 0}
+            .thenByDescending {it.version?.siteId.orEmpty()}.thenBy {it.id})
+            .map {(it.columns["text"] as String).trim()}
+        return texts to transcription
+    }
+
     /** [tag] (a tag id) and [starred] narrow the page; every entry reports its own star and tag ids. */
     suspend fun page(s:ReaderStorage,book:String,after:String,query:String,kind:String,scope:String,limit:Int,
         tag:String="",starred:Boolean=false):JsonObject {
@@ -32,21 +53,7 @@ internal object ReaderAnnotationBrowser {
                 if(kind=="notes" && !note || kind=="highlights" && note) continue
                 val metadata=ReaderAnnotationPresentation.metadata(a)
                 val quote=metadata.getValue("anchor").jsonObject["quote"]?.jsonPrimitive?.content.orEmpty()
-                val transcription=s.transcriptions.read(id)
-                check(transcription.inputHash==a.inputHash) {"Annotation changed during search"}
-                val alternatives=mutableListOf<StoredRecord>();var cursor=""
-                if(!transcription.corrected) do {
-                    val rows=s.state.recognitionPage(id,checkNotNull(a.inputHash),cursor)
-                    alternatives.addAll(rows)
-                    // Bound a single request even for pathological producer fan-out.
-                    require(alternatives.size<=256 && alternatives.sumOf {(it.columns["text"] as String).length}<=2*1024*1024)
-                    cursor=rows.lastOrNull()?.columns?.get("producer_id") as? String ?: ""
-                } while(rows.size==8)
-                val texts=if(transcription.corrected) listOf(transcription.text) else alternatives.sortedWith(compareBy<StoredRecord> {
-                    if((it.columns["producer_id"] as String).startsWith("client:")) 0 else 1
-                }.thenByDescending {it.version?.opTs ?: 0}.thenByDescending {it.version?.opSeq ?: 0}
-                    .thenByDescending {it.version?.siteId.orEmpty()}.thenBy {it.id})
-                    .map {(it.columns["text"] as String).trim()}
+                val (texts,transcription)=texts(s,id,a)
                 val normalized=texts.map(::fold)
                 val searchable=when(scope) {"handwriting"->normalized.joinToString("\n");"passage"->fold(quote);else->fold(quote)+"\n"+normalized.joinToString("\n")}
                 if(!terms.all {searchable.contains(it)}) continue

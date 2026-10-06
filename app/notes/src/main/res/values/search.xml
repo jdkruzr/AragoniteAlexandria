@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_location_page">Page %1$d</string>
+    <string name="search_location_section">Section %1$d</string>
+    <string name="settings_search_index_description">Search uses an index kept on this device. Rebuild it if results look out of date.</string>
+    <string name="settings_rebuild_search_index">Rebuild Search Index</string>
+</resources>

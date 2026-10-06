@@ -165,6 +165,10 @@ class SearchIndexStore private constructor(private val db: SqliteHandle, val mod
             it.getString("key")!!
         }
 
+    /** Indexed keys inside one notebook or book, to drop documents whose source rows are gone. */
+    fun keysIn(containerId: String): List<String> =
+        db.query("SELECT key FROM doc WHERE container_id=? ORDER BY key", listOf(containerId)) { it.getString("key")!! }
+
     fun get(key: String): SearchDoc? = db.query("SELECT * FROM doc WHERE key=?", listOf(key), ::readDoc).singleOrNull()
 
     fun count(): Long = db.query("SELECT count(*) AS n FROM doc", emptyList()) { it.getLong("n")!! }.single()
