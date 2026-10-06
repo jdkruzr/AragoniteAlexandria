@@ -38,7 +38,9 @@ dialog{border-radius:var(--menu-corner-radius)}
 .anchoredPopup{position:fixed;margin:0;width:var(--menu-width-standard);max-width:calc(100vw - 2 * var(--popup-screen-margin));padding:0;border:var(--menu-border);border-radius:var(--menu-corner-radius);overflow:auto;overscroll-behavior:contain;background:var(--menu-surface);color:var(--menu-ink)}
 .menuHasScrollHints{--menu-scroll-inset:var(--menu-scroll-strip-height);padding-top:calc(var(--menu-original-padding-top,0px) + var(--menu-scroll-inset));padding-bottom:calc(var(--menu-original-padding-bottom,0px) + var(--menu-scroll-inset))}
 .anchoredPopup>.menuScrollHint{position:fixed;z-index:10;height:var(--menu-scroll-strip-height);min-height:0;margin:0;padding:0;border:0;border-radius:0;background:var(--menu-surface);color:var(--menu-ink);font-size:16px;line-height:1;box-shadow:none}
-.menuHasScrollHints :is(.penuTop,.listTop,.recoveryTop),.menuHasScrollHints>.menuHeading{top:var(--menu-scroll-inset)}
+/* Sticky offsets are measured from the scroller's padding edge, which already reserves the hint
+   strip; adding the inset again pushed headers down over the first rows at scrollTop 0. */
+.menuHasScrollHints :is(.penuTop,.listTop,.recoveryTop),.menuHasScrollHints>.menuHeading{top:0}
 .popupCompact{width:var(--menu-width-compact)}.popupWide{width:var(--menu-width-wide)}
 #chapters[open]{display:flex;flex-direction:column;overflow:hidden}
 .navigationHeading{display:flex;align-items:center;gap:var(--menu-gap);padding:var(--menu-inset);border-bottom:var(--menu-border);flex-shrink:0;background:var(--menu-surface)}

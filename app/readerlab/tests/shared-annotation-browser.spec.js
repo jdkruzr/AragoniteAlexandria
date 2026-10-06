@@ -301,3 +301,18 @@ test('Export Digest asks the native host for this book', async ({page}) => {
   await page.getByRole('button', { name: 'Export Digest', exact: true }).click();
   await expect.poll(() => page.evaluate(() => calls.find(c => c.action === 'exportDigest'))).toMatchObject({ token: 'lease' });
 });
+
+test('a scrolled annotation list can always return to its first entry below the pinned header', async ({page}) => {
+  await page.setViewportSize({ width: 412, height: 700 });
+  await ready(page); await page.evaluate(() => { window.many = true; });
+  await browse(page);
+  await expect(page.locator('#annotationBrowser')).toHaveClass(/menuHasScrollHints/);
+  const gap = () => page.evaluate(() => {
+    const top = document.querySelector('#annotationBrowser .listTop').getBoundingClientRect().bottom;
+    return document.querySelector('#annotationRows .annotationEntry').getBoundingClientRect().top - top;
+  });
+  expect(await gap()).toBeGreaterThanOrEqual(-0.5);
+  await page.evaluate(() => { const s = document.getElementById('annotationBrowser'); s.scrollTop = s.scrollHeight; });
+  await page.evaluate(() => { document.getElementById('annotationBrowser').scrollTop = 0; });
+  expect(await gap()).toBeGreaterThanOrEqual(-0.5);
+});
