@@ -65,4 +65,20 @@
     <string name="tags_failed">That change could not be saved</string>
     <string name="tags_star_item">Star</string>
     <string name="tags_unstar_item">Unstar</string>
+    <string name="digest_export">Export</string>
+    <string name="digest_export_markdown">Markdown</string>
+    <string name="digest_export_zip">Markdown + Handwriting (ZIP)</string>
+    <string name="digest_export_pdf">PDF</string>
+    <string name="digest_export_heading">Digest: %1$s</string>
+    <string name="digest_export_meta">Exported %1$s from Alexandria · %2$s</string>
+    <string name="digest_export_starred">Starred</string>
+    <string name="digest_export_open">Open in Alexandria</string>
+    <string name="digest_export_handwriting">Handwriting</string>
+    <string name="digest_export_empty">There are no annotations to export</string>
+    <string name="digest_title_all">Annotations</string>
+    <string name="digest_title_starred">Starred Annotations</string>
+    <plurals name="digest_export_count">
+        <item quantity="one">%1$d annotation</item>
+        <item quantity="other">%1$d annotations</item>
+    </plurals>
 </resources>

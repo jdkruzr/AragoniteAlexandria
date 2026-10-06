@@ -33,6 +33,7 @@ internal class DigestView(
     private val library: ReaderLibraryAccess,
     private val onGoTo: (book: String, annotation: String) -> Unit,
     private val menu: (View, List<Pair<String, () -> Unit>>, String?) -> Unit,
+    private val onExport: ((SearchQuery, String, DigestFormat) -> Unit)? = null,
 ) : LinearLayout(context) {
     enum class Group { BY_BOOK, RECENT }
     enum class Kind { ALL, NOTES, HIGHLIGHTS, STICKY }
@@ -60,6 +61,7 @@ internal class DigestView(
     private val manage = button(context.getString(R.string.tags_manage)) {
         TagDialogs.manage(context, scope, library) { reloadTags(); reload() }
     }.apply { tag = "digestManageTags" }
+    private val export = button(context.getString(R.string.digest_export)) {}.apply { tag = "digestExport"; visibility = if (onExport == null) GONE else VISIBLE }
     private val status = TextView(context).apply { tag = "digestStatus"; EinkUiStyle.text(this, R.dimen.eink_ui_meta_text) }
     private val rows = LinearLayout(context).apply { orientation = VERTICAL }
     private val more = button(context.getString(R.string.shared_library_more)) { page(append = true) }.apply { tag = "digestMore"; visibility = GONE }
@@ -67,7 +69,7 @@ internal class DigestView(
     init {
         orientation = VERTICAL; tag = "digest"
         // Two short rows rather than one that runs off a portrait e-ink screen.
-        for (group in listOf(listOf(groupChoice, kindChoice, tagChoice), listOf(starredChoice, manage))) addView(HorizontalScrollView(context).apply {
+        for (group in listOf(listOf(groupChoice, kindChoice, tagChoice), listOf(starredChoice, manage, export))) addView(HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -84,6 +86,12 @@ internal class DigestView(
     // Menus anchor to their own buttons, so bind them once both exist.
     init {
         groupChoice.setOnClickListener { menu(groupChoice, Group.entries.map { g -> label(g) to { group = g; reload() } }, label(group)) }
+        export.setOnClickListener {
+            val title = when { tagFilter != null && tagFilter != UNTAGGED -> tagNames[tagFilter] ?: context.getString(R.string.digest_title_all)
+                starred -> context.getString(R.string.digest_title_starred); else -> context.getString(R.string.digest_title_all) }
+            menu(export, listOf(R.string.digest_export_markdown to DigestFormat.MARKDOWN, R.string.digest_export_zip to DigestFormat.MARKDOWN_ZIP,
+                R.string.digest_export_pdf to DigestFormat.PDF).map { (label, format) -> context.getString(label) to { onExport?.invoke(query(), title, format); Unit } }, null)
+        }
         kindChoice.setOnClickListener { menu(kindChoice, Kind.entries.map { k -> label(k) to { kind = k; reload() } }, label(kind)) }
     }
 

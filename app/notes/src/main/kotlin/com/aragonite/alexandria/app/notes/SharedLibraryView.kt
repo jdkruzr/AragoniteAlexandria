@@ -31,6 +31,7 @@ internal class SharedLibraryView(
     private val onOpenSettings:(()->Unit)?=null,
     private val onSearchEverywhere:((String)->Unit)?=null,
     private val onOpenAnnotation:((String,String)->Unit)?=null,
+    private val onExportDigest:((com.aragonite.alexandria.core.format.search.SearchQuery,String,com.aragonite.alexandria.app.notes.search.DigestFormat)->Unit)?=null,
 ):LinearLayout(context) {
     private val state=books.libraryUi
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
@@ -391,7 +392,7 @@ internal class SharedLibraryView(
         filter.text=context.getString(R.string.shared_library_filter,context.getString(R.string.library_annotations_view))
         val view=digest ?: com.aragonite.alexandria.app.notes.search.DigestView(context,scope,{store.searchIndexer(context)},books,
             {book,annotation -> onOpenAnnotation?.invoke(book,annotation)},
-            {anchor,choices,selected -> menu(anchor,choices,R.string.library_filter_menu_heading,selected)}).also {
+            {anchor,choices,selected -> menu(anchor,choices,R.string.library_filter_menu_heading,selected)},onExportDigest).also {
             digest=it;bookHost.addView(it,LayoutParams(-1,0,1f))
         }
         view.visibility=VISIBLE;view.show()

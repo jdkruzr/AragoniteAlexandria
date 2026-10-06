@@ -14,6 +14,7 @@ import com.aragonite.alexandria.core.ink.StrokePoint
 import com.aragonite.alexandria.core.reader.ReaderCollections
 import com.aragonite.alexandria.core.reader.VersionedJson
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -79,6 +80,42 @@ class DigestQualificationTest {
             withContext(Dispatchers.Main) {checkNotNull(ReaderHostQualificationSession.view).web.evaluateJavascript("forestReadOpen(${org.json.JSONObject.quote(book)})",null)}
             withTimeout(45000) {while(indexer.search(SearchQuery(starredOnly=true)).results.firstOrNull()?.doc?.locationLabel!="Margins, Mostly") delay(200)}
             stage("chapters")
+            // The Library host claims Ready exports for the system picker; export without a host.
+            scenario?.close();scenario=null;ReaderHostQualificationSession.cleanup?.join()
+            // Export the same view three ways through the real session (no picker: write to private files).
+            val session=store.exports(context.cacheDir)
+            for(format in com.aragonite.alexandria.app.notes.search.DigestFormat.entries) {
+                val job=com.aragonite.alexandria.app.notes.search.DigestExporter.job(context,{indexer},access,SearchQuery(),"Margins",format)
+                assertTrue(session.start(job))
+                val ready=withTimeout(30000) {session.state.first {it is PreparedExportSession.State.Ready || it is PreparedExportSession.State.Failed}}
+                assertTrue("$format: $ready",ready is PreparedExportSession.State.Ready)
+                val ticket=(ready as PreparedExportSession.State.Ready).ticket
+                val file=File(context.getExternalFilesDir(null),ticket.target.fileName)
+                session.claim(ticket);session.picked(ticket.id) {file.outputStream()}
+                session.acknowledge(withTimeout(30000) {session.state.first {it is PreparedExportSession.State.Finished}})
+                when(format) {
+                    com.aragonite.alexandria.app.notes.search.DigestFormat.MARKDOWN -> {
+                        val md=file.readText()
+                        assertTrue(md,md.contains("# Digest: Margins") && md.contains("## A Field Guide to Margins") && md.contains("### Margins, Mostly"))
+                        assertTrue(md,md.contains("> Write here.") && md.contains("#Field-Work") && md.contains("★ Starred"))
+                    }
+                    com.aragonite.alexandria.app.notes.search.DigestFormat.MARKDOWN_ZIP -> {
+                        val names=java.util.zip.ZipFile(file).use {zip -> zip.entries().toList().map {it.name}}
+                        assertTrue(names.toString(),names.any {it.endsWith(".md")} && names.count {it.startsWith("images/") && it.endsWith(".png")}==1)
+                    }
+                    com.aragonite.alexandria.app.notes.search.DigestFormat.PDF -> android.graphics.pdf.PdfRenderer(
+                        android.os.ParcelFileDescriptor.open(file,android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use {pdf ->
+                        assertTrue(pdf.pageCount>=1)
+                        pdf.openPage(0).use {page ->
+                            val bitmap=Bitmap.createBitmap(page.width*2,page.height*2,Bitmap.Config.ARGB_8888).apply {eraseColor(android.graphics.Color.WHITE)}
+                            page.render(bitmap,null,null,android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            File(context.getExternalFilesDir(null),"digest_pdf_page1.png").outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
+                        }
+                    }
+                }
+                instrumentation.sendStatus(0,Bundle().apply {putString("export",file.absolutePath)})
+            }
+            stage("exports")
         } finally {
             scenario?.close();ReaderHostQualificationSession.cleanup?.join()
             ReaderHostQualificationSession.store=null;ReaderHostQualificationSession.sharedLibrary=false

@@ -13,7 +13,7 @@ data class ExportTarget(val fileName: String, val mimeType: String, val zipped: 
 /** What one export prepares: [write] renders the whole file privately and names its destination.
  * It runs off the main thread and must read a frozen snapshot, never live state. */
 internal class ExportJob(val kind: Kind, val write: suspend (OutputStream) -> ExportTarget) {
-    enum class Kind { NOTEBOOKS }
+    enum class Kind { NOTEBOOKS, DIGEST }
 }
 
 /** Notebooks as PDF/SVG; an empty or changed selection fails rather than exporting less. */
