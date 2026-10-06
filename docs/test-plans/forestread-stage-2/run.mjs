@@ -142,6 +142,7 @@ try {
       'core/format/src/main/kotlin/com/aragonite/alexandria/core/format/SchemaReconciliation.kt',
       'core/format/src/main/kotlin/com/aragonite/alexandria/core/format/LegacySyncHistory.kt',
       'core/format/src/main/kotlin/com/aragonite/alexandria/core/format/TextFold.kt',
+      'core/format/src/main/kotlin/com/aragonite/alexandria/core/format/search/SearchInvalidation.kt',
       'core/format/src/main/kotlin/com/aragonite/alexandria/core/format/KnownWriterUpgrade.kt',
       'core/format/src/test/kotlin/com/aragonite/alexandria/core/format/KnownWriterUpgradeTest.kt',
       'core/format/src/test/kotlin/com/aragonite/alexandria/core/format/CursorResetTest.kt',
@@ -270,7 +271,7 @@ try {
         'ReaderProjectionRepository', 'ReaderIngress', 'ReaderDomainRules', 'ReaderIncomingPolicy', 'ReaderImportRepository', 'EpubImportValidator', 'MobiImportValidator', 'HuffCdic', 'LibrarySnapshot', 'RestoreSyncClient'].map(name => `core/reader/src/main/kotlin/com/aragonite/alexandria/core/reader/${name}.kt`),
       'core/ink/src/main/kotlin/com/aragonite/alexandria/core/ink/BrushKind.kt',
       'core/format/src/main/kotlin/com/aragonite/alexandria/core/format/ForestNoteRegistry.kt',
-      ...['ReaderStorageTest', 'ReaderProjectionTest', 'ReaderIngressTest', 'ReaderOfflineTest', 'ReaderResponseCommitTest', 'ReaderImportTest', 'MobiImportTest', 'HuffCdicTest', 'ReaderContractTest', 'ReaderReducerParityTest', 'ReaderHttpInteropTest', 'MixedLibraryMigrationTest', 'SchemaReconciliationTest', 'WriterUpgradeRecoveryTest', 'LegacyHistoryUpgradeTest', 'RestorePublicationTest', 'ReaderCollectionsTest'].map(name => `core/reader/src/test/kotlin/com/aragonite/alexandria/core/reader/${name}.kt`)]],
+      ...['ReaderStorageTest', 'ReaderProjectionTest', 'ReaderIngressTest', 'ReaderOfflineTest', 'ReaderResponseCommitTest', 'ReaderImportTest', 'MobiImportTest', 'HuffCdicTest', 'ReaderContractTest', 'ReaderReducerParityTest', 'ReaderHttpInteropTest', 'MixedLibraryMigrationTest', 'SchemaReconciliationTest', 'WriterUpgradeRecoveryTest', 'LegacyHistoryUpgradeTest', 'RestorePublicationTest', 'ReaderCollectionsTest', 'SearchInvalidationReaderTest'].map(name => `core/reader/src/test/kotlin/com/aragonite/alexandria/core/reader/${name}.kt`)]],
   ]) for (const path of paths) report.sources[join(root, path)] = sha(await readFile(join(root, path)));
 
   for (const file of ['assets/assets.go', 'assets/http.go', 'assets/sqlite.go', 'bounded/rows.go', 'bounded/http.go',
@@ -439,7 +440,7 @@ try {
   report.schemaReconciliation={tests:reconciliation.cases,productionReaderActivated:false,
     scope:'Atomic replay scheduling, process-death retry, capability rejection, mixed pending payload preservation, HTTP additive-table recovery and v4-shaped writer payload admission; not old APK or arbitrary added-column qualification'};
   if (!reader || reader.tests < 9 || reader.skipped || reader.failures || reader.errors) throw new Error('Reader schema/repository regressions did not execute successfully');
-  for (const [name, minimum] of [['ReaderProjectionTest', 8], ['ReaderIngressTest', 4], ['ReaderOfflineTest', 5], ['ReaderResponseCommitTest', 3], ['ReaderImportTest', 12], ['MobiImportTest', 6], ['HuffCdicTest', 7], ['ReaderContractTest', 2], ['ReaderReducerParityTest', 1], ['ReaderCollectionsTest', 4]]) {
+  for (const [name, minimum] of [['ReaderProjectionTest', 8], ['ReaderIngressTest', 4], ['ReaderOfflineTest', 5], ['ReaderResponseCommitTest', 3], ['ReaderImportTest', 12], ['MobiImportTest', 6], ['HuffCdicTest', 7], ['ReaderContractTest', 2], ['ReaderReducerParityTest', 1], ['ReaderCollectionsTest', 4], ['SearchInvalidationReaderTest', 1]]) {
     const suite = report.suites.find(s => s.name === `com.aragonite.alexandria.core.reader.${name}`);
     if (!suite || suite.tests < minimum || suite.skipped || suite.failures || suite.errors) throw new Error(`${name} did not execute successfully`);
   }
