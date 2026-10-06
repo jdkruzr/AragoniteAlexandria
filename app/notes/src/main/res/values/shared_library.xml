@@ -58,6 +58,8 @@
     <plurals name="shared_library_count"><item quantity="one">%1$d book</item><item quantity="other">%1$d books</item></plurals>
     <string name="shared_library_filter">%1$s ▾</string>
     <string name="shared_library_empty">No matching books</string>
+    <string name="shared_library_none">No books yet · Import Book adds EPUB, MOBI or PDF</string>
+    <string name="shared_library_trash_empty">Trash is empty</string>
     <string name="shared_library_failed">Library action failed · retry</string>
     <string name="shared_library_limit">%1$d books · narrow the search to see more</string>
     <string name="shared_library_available">%1$s · %2$s · available on this device</string>

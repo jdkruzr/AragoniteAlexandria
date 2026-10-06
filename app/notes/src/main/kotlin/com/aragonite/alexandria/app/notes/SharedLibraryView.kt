@@ -399,7 +399,11 @@ internal class SharedLibraryView(
                     }
                     yield()
                 } while(after!=null && added<(if(preserveScroll) state.bookRows.coerceIn(32,256) else 32))
-                status.text=if(shown==0) context.getString(R.string.shared_library_empty) else resources.getQuantityString(R.plurals.shared_library_count,shown,shown)
+                status.text=if(shown==0) context.getString(when {
+                    only!=null -> R.string.shared_library_empty
+                    trash -> R.string.shared_library_trash_empty
+                    else -> R.string.shared_library_none
+                }) else resources.getQuantityString(R.plurals.shared_library_count,shown,shown)
                 more.visibility=if(after!=null) VISIBLE else GONE
                 restoreBookPosition(epoch)
             } catch(e:CancellationException) {throw e}
