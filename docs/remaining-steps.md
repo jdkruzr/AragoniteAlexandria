@@ -217,6 +217,8 @@ v1 trims are at the end of the design note.
   convergence run through a disposable shared-mode `assetlab`.
 - [ ] Later: Global Search thumbnails/ink slices; a By Tag grouping; selection-mode batch tag/star/export
   in the Annotations view.
+- [ ] Later (user, 2026-10-06): retune Library density **Auto** so the Musnap Ocean (and similar 7–8"
+  panels) resolve to Compact; the user picks Compact by hand there today.
 
 ## C3. Coordinated cloud client integration — PAUSED
 
