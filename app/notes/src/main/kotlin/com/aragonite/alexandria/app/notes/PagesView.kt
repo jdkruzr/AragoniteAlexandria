@@ -1,5 +1,7 @@
 package com.aragonite.alexandria.app.notes
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -57,6 +59,7 @@ class PagesView {
         TextView(ctx).apply { text = "Pages"; textSize = 20f; setTextColor(Color.BLACK); gravity = Gravity.CENTER_VERTICAL }.also { countView = it; header.addView(it, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)) }
         headerButton("Lock").also { lockView = it; it.setOnClickListener { callbacks.onViewportLock(!this.viewportLocked) }; header.addView(it) }
         headerButton("+ Page").also { it.setOnClickListener { callbacks.onNewPage() }; header.addView(it) }
+        headerButton(ctx.getString(R.string.tags_title)).also { it.tag = "pageTags"; it.setOnClickListener { pageCollections(ctx, store) }; header.addView(it) }
         headerButton("Delete").also { deleteView = it; it.setOnClickListener { callbacks.onDeleteCurrent(activePageId) }; header.addView(it) }
         root.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
         root.addView(View(ctx).apply { setBackgroundColor(Color.BLACK) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
@@ -102,7 +105,26 @@ class PagesView {
         adapter = newAdapter; recycler.adapter = newAdapter
     }
 
-    fun hide() { loader?.shutdown(); loader = null; root?.let { host?.removeView(it) }; root = null; host = null; store = null; callbacks = null; adapter = null; grid = null; countView = null; lockView = null; deleteView = null; activePageId = "" }
+    private var scope: kotlinx.coroutines.CoroutineScope? = null
+    /** The current page's synced star and tags (C2c), when this library has reader storage. */
+    private fun pageCollections(ctx: android.content.Context, store: NotebookStore) {
+        val page = activePageId.takeIf { it.isNotEmpty() } ?: return
+        val scope = scope ?: kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate).also { scope = it }
+        val target = com.aragonite.alexandria.core.reader.ReaderCollections.Target(com.aragonite.alexandria.core.reader.ReaderCollections.Kind.NOTEBOOK_PAGE, page)
+        scope.launch {
+            val library = runCatching { store.readerLibraryForQualification(ctx.cacheDir) }.getOrNull() ?: return@launch
+            val starred = runCatching { library.memberships(listOf(target))[target]?.starred == true }.getOrElse { return@launch }
+            android.app.AlertDialog.Builder(ctx).setTitle(R.string.pages_page_collections)
+                .setItems(arrayOf(ctx.getString(if (starred) R.string.tags_unstar_item else R.string.tags_star_item), ctx.getString(R.string.tags_title))) { _, which ->
+                    if (which == 0) scope.launch {
+                        runCatching { library.setStarred(java.util.UUID.randomUUID().toString(), target, !starred) }
+                            .onFailure { android.widget.Toast.makeText(ctx, R.string.tags_failed, android.widget.Toast.LENGTH_LONG).show() }
+                    } else com.aragonite.alexandria.app.notes.search.TagDialogs.pick(ctx, scope, library, target) {}
+                }.setNegativeButton(R.string.tags_cancel, null).show()
+        }
+    }
+
+    fun hide() { scope?.cancel(); scope = null; loader?.shutdown(); loader = null; root?.let { host?.removeView(it) }; root = null; host = null; store = null; callbacks = null; adapter = null; grid = null; countView = null; lockView = null; deleteView = null; activePageId = "" }
 
     private fun dp(n: Int) = (n * (host?.resources?.displayMetrics?.density ?: 1f)).toInt()
 

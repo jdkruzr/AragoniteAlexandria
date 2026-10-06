@@ -81,4 +81,5 @@
         <item quantity="one">%1$d annotation</item>
         <item quantity="other">%1$d annotations</item>
     </plurals>
+    <string name="pages_page_collections">This Page</string>
 </resources>
