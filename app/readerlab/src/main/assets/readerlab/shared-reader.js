@@ -160,9 +160,16 @@ window.forestReadLibraryTitle = (book,title) => {if(current?.book===book && type
 // Like opening, this never saves the pulled position as a new one.
 async function resumeLatest(book) {
   await positionWrites;
+  // Annotations other devices made meanwhile are in the library but not in this loaded view.
+  const saved=await loadAnnotations(rpc,current.token).catch(()=>null);
+  const changed=!!saved && current?.book===book && JSON.stringify(saved.annotations)!==JSON.stringify(reader.annotations);
+  if(changed) reader.annotations=saved.annotations;
   const resume=await rpc('resumePosition',{book}).catch(()=>null);const location=resume?.location;
-  if(!location || current?.book!==book || !Number.isInteger(location.section) || !Number.isInteger(location.offset)) return;
-  if(location.section===reader.index && location.offset===Math.max(0,reader.location?.offset??0)) return;
+  const valid=location && current?.book===book && Number.isInteger(location.section) && Number.isInteger(location.offset);
+  if(!valid || (location.section===reader.index && location.offset===Math.max(0,reader.location?.offset??0))) {
+    if(changed) await reader.reflow({...reader.location});
+    return;
+  }
   await reader.goTo(location);
   lastPosition=JSON.stringify([book,{version:1,section:reader.index,offset:Math.max(0,reader.location?.offset??0)}]);
   if(resume.locationFromOtherDevice) rpc('caughtUp').catch(()=>{});

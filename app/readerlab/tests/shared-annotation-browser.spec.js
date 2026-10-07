@@ -19,7 +19,7 @@ async function ready(page,nativeLibrary=false) {
       if (r.action === 'libraryConfig') result = nativeLibrary;
       if (r.action === 'list') result = { books: [{ id: 'a'.repeat(64), title: 'Annotation Test', ready: true }] };
       if (r.action === 'open') result = { book: r.book, token: 'lease', title: 'Annotation Test', url: '/annotations.epub', mediaType: 'application/epub+zip' };
-      if (r.action === 'annotations') result = { annotations: [annotation], next: null };
+      if (r.action === 'annotations') result = { annotations: [annotation, ...(window.extraAnnotations ?? [])], next: null };
       if (r.action === 'browseAnnotations') {
         const start = Number(r.after || 0), total = window.many ? 70 : 1;
         const entries = Array.from({ length: Math.min(8, total-start) }, (_,i) => ({ annotation: { ...annotation, height:window.withInk?1000:0, id: window.many ? `note-${start+i}` : 'note' }, recognized: r.query || 'Electric Marmalade', recognitionAvailable: true,
@@ -331,4 +331,14 @@ test('reopening the loaded book from the Library moves to a newer synced positio
   await page.evaluate(()=>forestReadLibraryOpen('a'.repeat(64)));
   expect(await page.evaluate(()=>forestReadState().location)).toEqual({section:0,offset:9});
   expect(await page.evaluate(()=>calls.some(c=>c.action==='caughtUp'))).toBe(false);
+});
+
+test('reopening the loaded book from the Library shows annotations another device added meanwhile', async ({ page }) => {
+  await ready(page,true);
+  expect(await page.evaluate(()=>forestReadState().annotations.map(a=>a.id))).toEqual(['note']);
+  await page.evaluate(()=>{window.extraAnnotations=[{ id: 'remote', status: 'READY', width: 10000, height: 0, inputHash: 'other', highlightPresent: true,
+    anchor: { version: 1, section: 0, start: 15, end: 22, quote: 'pancake', prefix: 'No ', suffix: 's.' } }];});
+  await page.evaluate(()=>forestReadLibraryOpen('a'.repeat(64)));
+  await expect.poll(()=>page.evaluate(()=>forestReadState().annotations.map(a=>a.id).sort())).toEqual(['note','remote']);
+  expect(await page.evaluate(()=>forestReadState().annotations.find(a=>a.id==='remote').anchor)).toBe('resolved');
 });

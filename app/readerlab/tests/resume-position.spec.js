@@ -20,3 +20,36 @@ for (const format of ['epub', 'mobi']) test(`${format}: reopening at a saved mid
   expect(after.location.section).toBe(saved.location.section);
   expect(after.page).toBe(saved.page);
 });
+
+test('shared reader opens deep in a long chapter and keeps the place through a resize', async ({ page }) => {
+  const { zipSync, strToU8 } = await import('fflate');
+  const paras = Array.from({length: 120}, (_, i) => `<p>Paragraph ${i}. ${'Lorem ipsum dolor sit amet consectetur. '.repeat(6)}</p>`).join('');
+  const files = {
+    mimetype: 'application/epub+zip',
+    'META-INF/container.xml': '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+    'book.opf': '<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Deep</dc:title></metadata><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>',
+    'a.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Intro</p></body></html>',
+    'b.xhtml': `<html xmlns="http://www.w3.org/1999/xhtml"><body>${paras}</body></html>`,
+  };
+  const bytes = Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k,v]) => [k, strToU8(v)]))));
+  await page.route('**/deep.epub', r => r.fulfill({ contentType: 'application/epub+zip', body: bytes }));
+  await page.addInitScript(() => {
+    window.calls = [];
+    window.ForestRead = { postMessage(data) { const r = JSON.parse(data); calls.push(r.action); let result = null;
+      if (r.action === 'libraryConfig') result = true;
+      if (r.action === 'list') result = { books: [{ id: 'b'.repeat(64), title: 'Deep', ready: true }] };
+      if (r.action === 'open') result = { book: r.book, token: 't', title: 'Deep', url: '/deep.epub', mediaType: 'application/epub+zip',
+        location: { version: 1, section: 1, offset: 20000 }, locationFromOtherDevice: true };
+      if (r.action === 'annotations') result = { annotations: [], next: null };
+      queueMicrotask(() => ForestRead.onmessage({ data: JSON.stringify({ id: r.id, result }) })); } };
+  });
+  await page.setViewportSize({ width: 420, height: 640 });
+  await page.goto('http://127.0.0.1:4173/readerlab/shared-reader.html');
+  await page.waitForFunction(() => calls.includes('library'));
+  await page.evaluate(() => forestReadLibraryOpen('b'.repeat(64)));
+  await expect.poll(() => page.evaluate(() => forestReadPagination().progress?.page ?? 0)).toBeGreaterThan(20);
+  expect(await page.evaluate(() => calls.filter(c => c === 'caughtUp').length)).toBe(1);
+  await page.setViewportSize({ width: 420, height: 600 }); await page.waitForTimeout(800);
+  const after = await page.evaluate(() => ({ loc: forestReadState().location, page: forestReadPagination().progress?.page }));
+  expect(after.loc.section).toBe(1); expect(after.loc.offset).toBeGreaterThan(19000); expect(after.page).toBeGreaterThan(20);
+});
