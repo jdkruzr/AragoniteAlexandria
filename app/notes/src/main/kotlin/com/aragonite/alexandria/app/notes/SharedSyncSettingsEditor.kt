@@ -17,7 +17,7 @@ internal class SharedSyncSettingsEditor(context:Context,private val controller:S
     private fun LinearLayout.label(id:Int)=TextView(context).apply {setText(id);EinkUiStyle.text(this,R.dimen.eink_ui_body_text)}.also {
         addView(it,LayoutParams(-1,-2).apply {bottomMargin=gap})}
     private fun LinearLayout.field(id:Int,key:String,type:Int)=EditText(context).apply {
-        hint=resources.getString(id);contentDescription=hint;tag=key;inputType=type;isSingleLine=true
+        hint=resources.getString(id);contentDescription=hint;tag=key;isSingleLine=true;inputType=type // inputType last: isSingleLine would drop the password mask
         isSaveEnabled=false;EinkUiStyle.text(this,R.dimen.eink_ui_body_text)
         typeface=android.graphics.Typeface.DEFAULT;setHintTextColor(android.graphics.Color.DKGRAY)
         background=LibrarySurfaceStyle.surface(context);setPadding(gap,gap,gap,gap)

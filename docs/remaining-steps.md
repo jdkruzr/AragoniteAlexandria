@@ -236,6 +236,10 @@ Resume only when the user lifts the pause.
   stale offline peers and post-snapshot edits through that same deployed path.
 - [ ] Verify compatible client/server versions and rejection/recovery for older
   counterparts before any production enrollment or cutover.
+- [ ] Notebook tiles keep a stale page count after sync (2026-10-07, Ocean): a phone created a
+  2-page notebook, and the Ocean's tile said "1p" although it had pulled every op. Switching
+  Books → Notebooks showed "2p". `remoteApplied` → `notebookChanged()` seems not to refresh a tile
+  that is already showing when a later pull adds pages.
 - [ ] **Let a library move to a different server** (user, 2026-10-06). Once a library
   enrolls, its private credentials are scoped to that server + username
   (`ReplicaCredentialScope`), and Settings → Sync only reports "This library is already
