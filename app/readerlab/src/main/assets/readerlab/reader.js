@@ -35,6 +35,23 @@ const sanitize = doc => {
   }
 };
 
+// A saved page-start offset often falls on whitespace between blocks, which the browser does not
+// lay out: its range has no rectangle, so the paginator measures (0,0) and shows the chapter's
+// first page. Anchor on the first rendered character at or after the offset instead.
+function visibleRange(source, offset) {
+  const at = Math.max(0, Math.min(offset, source.text.length));
+  const exact = source.range(at);
+  if (exact.getClientRects().length) return exact;
+  for (const item of source.nodes) {
+    if (item.end <= at) continue;
+    const from = Math.max(at, item.start) - item.start;
+    const skip = item.node.data.slice(from).search(/\S/);
+    if (skip < 0) continue;
+    const start = item.start + from + skip, range = source.range(start, start + 1);
+    if (range.getClientRects().length) return range;
+  }
+  return exact;
+}
 export class Reader extends EventTarget {
   constructor(host) {
     super(); this.host = host; this.annotations = []; this.pristine = new WeakMap();
@@ -551,7 +568,7 @@ export class Reader extends EventTarget {
             target = bookImages(doc)[annotation.anchor.target.index];
           }
         }
-        if (!target && !location.end && source.text.length) target = source.range(Math.max(0, Math.min(location.offset ?? 0, source.text.length)));
+        if (!target && !location.end && source.text.length) target = visibleRange(source, location.offset ?? 0);
         await this.renderer.goTo({ index: this.index, anchor: location.end ? 1 : target ?? 0 });
         this.location = location;
       }

@@ -219,6 +219,10 @@ v1 trims are at the end of the design note.
   convergence run through a disposable shared-mode `assetlab`.
 - [ ] Later: Global Search thumbnails/ink slices; a By Tag grouping; selection-mode batch tag/star/export
   in the Annotations view.
+- [ ] Reader chapter indicator shows the spine section number, not the book's chapter (user,
+  2026-10-07): "Ch. 10" for a Gutenberg book's Chapter 1, because front matter takes sections 0–8
+  (`shared-reader.js` `reader_chapter_short` uses `detail.index + 1`). Show the current
+  table-of-contents entry (foliate's TOC progress), falling back to the number when a book has no TOC.
 - [ ] Later (user, 2026-10-07): a simple sync status icon plus a manual Sync Now button in the Library
   header. It should sit in one fixed spot whether Notebooks or Books is showing (not in the reader or
   writer). Today, status and Retry Now live only in Settings → Sync → Status And Recovery. The icon

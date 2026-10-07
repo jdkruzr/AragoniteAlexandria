@@ -21,9 +21,11 @@ for (const format of ['epub', 'mobi']) test(`${format}: reopening at a saved mid
   expect(after.page).toBe(saved.page);
 });
 
+// Real books put newlines between blocks. A page-start offset often lands on that whitespace,
+// which has no layout box, so the reader must not measure it as the chapter's first page.
 test('shared reader opens deep in a long chapter and keeps the place through a resize', async ({ page }) => {
   const { zipSync, strToU8 } = await import('fflate');
-  const paras = Array.from({length: 120}, (_, i) => `<p>Paragraph ${i}. ${'Lorem ipsum dolor sit amet consectetur. '.repeat(6)}</p>`).join('');
+  const paras = Array.from({length: 120}, (_, i) => `<p>Paragraph ${i}. ${'Lorem ipsum dolor sit amet consectetur. '.repeat(6)}</p>`).join('\n');
   const files = {
     mimetype: 'application/epub+zip',
     'META-INF/container.xml': '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
@@ -39,10 +41,14 @@ test('shared reader opens deep in a long chapter and keeps the place through a r
       if (r.action === 'libraryConfig') result = true;
       if (r.action === 'list') result = { books: [{ id: 'b'.repeat(64), title: 'Deep', ready: true }] };
       if (r.action === 'open') result = { book: r.book, token: 't', title: 'Deep', url: '/deep.epub', mediaType: 'application/epub+zip',
-        location: { version: 1, section: 1, offset: 20000 }, locationFromOtherDevice: true };
+        location: { version: 1, section: 1, offset: window.target }, locationFromOtherDevice: true };
       if (r.action === 'annotations') result = { annotations: [], next: null };
       queueMicrotask(() => ForestRead.onmessage({ data: JSON.stringify({ id: r.id, result }) })); } };
   });
+  // The newline just before paragraph 80: whitespace with no layout box of its own.
+  const text = i => `Paragraph ${i}. ${'Lorem ipsum dolor sit amet consectetur. '.repeat(6)}`;
+  const target = Array.from({length: 80}, (_, i) => text(i).length + 1).reduce((a, b) => a + b, 0) - 1;
+  await page.addInitScript(target => { window.target = target; }, target);
   await page.setViewportSize({ width: 420, height: 640 });
   await page.goto('http://127.0.0.1:4173/readerlab/shared-reader.html');
   await page.waitForFunction(() => calls.includes('library'));
@@ -51,5 +57,6 @@ test('shared reader opens deep in a long chapter and keeps the place through a r
   expect(await page.evaluate(() => calls.filter(c => c === 'caughtUp').length)).toBe(1);
   await page.setViewportSize({ width: 420, height: 600 }); await page.waitForTimeout(800);
   const after = await page.evaluate(() => ({ loc: forestReadState().location, page: forestReadPagination().progress?.page }));
-  expect(after.loc.section).toBe(1); expect(after.loc.offset).toBeGreaterThan(19000); expect(after.page).toBeGreaterThan(20);
+  expect(after.loc.section).toBe(1); expect(after.loc.offset).toBeGreaterThan(target - 2000); expect(after.page).toBeGreaterThan(20);
 });
+
