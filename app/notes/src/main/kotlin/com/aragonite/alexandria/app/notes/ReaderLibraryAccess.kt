@@ -163,6 +163,7 @@ internal class ReaderLibraryAccess(
     }
     suspend fun savePosition(command:String,book:String,locator:VersionedJson) = request {it.state.savePosition(command,book,locator)}
     suspend fun resumePosition(book:String) = request {it.state.resumePosition(book)}
+    suspend fun resumePositionSource(book:String) = request {it.state.resumePositionSource(book)}
 
     suspend fun annotations(book:String,after:String="",limit:Int=32):ReaderIdPage = request {s ->
         require(limit in 1..64)

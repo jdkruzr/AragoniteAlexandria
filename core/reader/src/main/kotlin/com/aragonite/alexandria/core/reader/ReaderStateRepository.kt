@@ -102,7 +102,14 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
 
     /** Single author's most recent device position. Opening/reflowing never authors
      * a copy of a pulled position; only deliberate navigation calls savePosition. */
-    suspend fun resumePosition(book:String):VersionedJson? {
+    suspend fun resumePosition(book:String):VersionedJson? = resumeRecord(book)?.let {VersionedJson(it.columns["locator_json"] as String)}
+
+    /** [resumePosition], and whether another device saved it (so the reader can say it caught up). */
+    suspend fun resumePositionSource(book:String):Pair<VersionedJson,Boolean>? = resumeRecord(book)?.let {
+        VersionedJson(it.columns["locator_json"] as String) to (it.columns["site_id"] != s.actor)
+    }
+
+    private suspend fun resumeRecord(book:String):StoredRecord? {
         val candidates=mutableListOf<StoredRecord>();var after=""
         do {val page=positions(book,after,64);candidates+=page;after=page.lastOrNull()?.columns?.get("site_id") as? String ?: ""
             require(candidates.size<=4096)
@@ -110,7 +117,6 @@ class ReaderStateRepository internal constructor(private val s: ReaderStorage) {
         return candidates.sortedWith(compareByDescending<StoredRecord> {it.version?.opTs ?: 0}
             .thenByDescending {it.version?.opSeq ?: 0}.thenByDescending {it.version?.siteId.orEmpty()})
             .firstOrNull {!isDismissed(it) && validPosition(it.columns["locator_json"] as String)}
-            ?.let {VersionedJson(it.columns["locator_json"] as String)}
     }
     private fun validPosition(raw:String)=runCatching {
         val value=Json.parseToJsonElement(raw).jsonObject

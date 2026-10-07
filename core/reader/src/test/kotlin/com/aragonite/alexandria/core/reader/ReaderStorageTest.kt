@@ -344,6 +344,8 @@ class ReaderStorageTest {
             a.s.state.savePosition("position-next", book.id, VersionedJson("""{"version":1,"section":0,"offset":24}"""))
             b.apply(a.ops()); assertFalse(b.s.state.isDismissed(b.s.state.positions(book.id).single()))
             assertEquals(24,Json.parseToJsonElement(b.s.state.resumePosition(book.id)!!.raw).jsonObject["offset"]!!.jsonPrimitive.int)
+            assertEquals(true, b.s.state.resumePositionSource(book.id)!!.second) // A's position, seen on B
+            assertEquals(false, a.s.state.resumePositionSource(book.id)!!.second)
             assertEquals("client:${Library.A}", b.s.state.matchingRecognition("n", book.id).single().columns["producer_id"])
             assertTrue(b.s.state.matchingRecognition("n", assetDigest(byteArrayOf(1))).isEmpty())
             assertTrue(b.ops().isEmpty())

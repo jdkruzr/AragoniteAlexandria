@@ -113,6 +113,7 @@
     <string name="reader_rem">Rem.</string>
     <string name="reader_calculating_screen_pages">Calculating screen pages</string>
     <string name="reader_could_not_save_reading_position">Could not save reading position</string>
+    <string name="reader_caught_up">Caught up to where you left off on another device.</string>
     <string name="reader_shared_library_bridge_unavailable">Shared library bridge unavailable</string>
     <string name="reader_reader_is_busy">Reader is busy</string>
     <string name="reader_reader_action_timed_out">Reader action timed out</string>

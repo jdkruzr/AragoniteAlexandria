@@ -28,6 +28,7 @@ async function ready(page,nativeLibrary=false) {
           next: start+8 < total ? String(start+8).padStart(4,'0') : null };
         if (window.invalid) { window.invalid = false; result.next = r.after; }
       }
+      if (r.action === 'resumePosition') result = { location: window.resumeAt ?? null, locationFromOtherDevice: !!window.resumeOther };
       if (r.action === 'listTags') result = window.tagList ?? [];
       if (r.action === 'createTag') { result = 'tag-' + r.name.toLowerCase(); (window.tagList ??= []).push({ id: result, name: r.name }); }
       if (r.action === 'setAnnotationStar') window.entryStarred = r.starred;
@@ -315,4 +316,19 @@ test('a scrolled annotation list can always return to its first entry below the 
   await page.evaluate(() => { const s = document.getElementById('annotationBrowser'); s.scrollTop = s.scrollHeight; });
   await page.evaluate(() => { document.getElementById('annotationBrowser').scrollTop = 0; });
   expect(await gap()).toBeGreaterThanOrEqual(-0.5);
+});
+
+test('reopening the loaded book from the Library moves to a newer synced position without saving it', async ({ page }) => {
+  await ready(page,true);
+  await page.evaluate(()=>{window.resumeAt={version:1,section:0,offset:9};window.resumeOther=true;calls.length=0;});
+  await page.evaluate(()=>forestReadLibraryOpen('a'.repeat(64)));
+  await expect.poll(()=>page.evaluate(()=>forestReadState().location)).toEqual({section:0,offset:9});
+  expect(await page.evaluate(()=>calls.map(c=>c.action))).toContain('resumePosition');
+  expect(await page.evaluate(()=>calls.some(c=>c.action==='open'||c.action==='position'))).toBe(false);
+  await expect.poll(()=>page.evaluate(()=>calls.filter(c=>c.action==='caughtUp').length)).toBe(1);
+  // When the newest position is where the reader already is, nothing moves.
+  await page.evaluate(()=>{calls.length=0;});
+  await page.evaluate(()=>forestReadLibraryOpen('a'.repeat(64)));
+  expect(await page.evaluate(()=>forestReadState().location)).toEqual({section:0,offset:9});
+  expect(await page.evaluate(()=>calls.some(c=>c.action==='caughtUp'))).toBe(false);
 });

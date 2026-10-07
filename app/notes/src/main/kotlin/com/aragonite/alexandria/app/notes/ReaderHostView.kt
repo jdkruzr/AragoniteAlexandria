@@ -187,14 +187,25 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 val book=request.getString("book")
                 check(library.documentEdit?.queue?.session?.book?.let {it==book}!=false) {"Finish the active edit first"}
                 val prepared=library.prepareBook(book)
+                val resume=library.resumePositionSource(book)
                 val token=UUID.randomUUID().toString();books[token]=prepared
                 JSONObject().put("book",book).put("token",token).put("url","${ReaderResourcePolicy.ORIGIN}/book/$token")
                     .put("title",title(prepared.snapshot)).put("mediaType",prepared.snapshot.book.mediaType)
                     .put("preferences",prepared.preferences?.let {JSONObject(it.raw)} ?: JSONObject.NULL)
-                    .put("location",library.resumePosition(book)?.let {JSONObject(it.raw)} ?: JSONObject.NULL)
+                    .put("location",resume?.first?.let {JSONObject(it.raw)} ?: JSONObject.NULL)
+                    .put("locationFromOtherDevice",resume?.second==true)
                     .put("editing",library.documentEdit?.let {JSONObject().put("metadata",JSONObject(it.metadata))
                         .put("canvasY",it.canvasY).put("terminal",it.queue.state.value.terminalCommitted)} ?: JSONObject.NULL)
             }
+            // The newest position across devices, for a book the Library reveals while it is still loaded.
+            "resumePosition" -> library.resumePositionSource(request.getString("book")).let {resume ->
+                JSONObject().put("location",resume?.first?.let {JSONObject(it.raw)} ?: JSONObject.NULL)
+                    .put("locationFromOtherDevice",resume?.second==true)
+            }
+            // The reader moved to a position another device saved: say so, briefly.
+            "caughtUp" -> {withContext(Dispatchers.Main) {
+                if(!disposed) android.widget.Toast.makeText(context,R.string.reader_caught_up,android.widget.Toast.LENGTH_SHORT).show()
+            };JSONObject.NULL}
             "release" -> {
                 val token=request.getString("token")
                 check(token!=editingToken)

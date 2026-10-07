@@ -114,6 +114,7 @@ async function open(book) {
     popups.close($('shelves')); reader.highlightMenuOpen = false;
     await reader.open(file, { annotations: saved.annotations, prefs: { ...defaults, ...prepared.preferences }, location:prepared.location }, { hash: book });
     lastPosition=JSON.stringify([book,{version:1,section:reader.index,offset:Math.max(0,reader.location?.offset??0)}]);
+    if(prepared.location && prepared.locationFromOtherDevice) rpc('caughtUp').catch(()=>{});
     const old = current; current = prepared; prepared = null;
     $('title').textContent = current.title;
     $('reading').textContent=reader.pdf?'PDF':'Aa';
@@ -154,11 +155,23 @@ window.forestReadLibraryClosed = () => {
 window.forestReadLibraryTitle = (book,title) => {if(current?.book===book && typeof title==='string') {current.title=title;$('title').textContent=title;}};
 /** [annotation]: jump straight to that annotation once the book is open (library search, links).
  * The book counts as opened even if the jump fails; the failure is reported in the reader. */
+// The book is still loaded from an earlier visit, and another device may have read further since.
+// Move to the newest position; when that is this device's own, it is already the current page.
+// Like opening, this never saves the pulled position as a new one.
+async function resumeLatest(book) {
+  await positionWrites;
+  const resume=await rpc('resumePosition',{book}).catch(()=>null);const location=resume?.location;
+  if(!location || current?.book!==book || !Number.isInteger(location.section) || !Number.isInteger(location.offset)) return;
+  if(location.section===reader.index && location.offset===Math.max(0,reader.location?.offset??0)) return;
+  await reader.goTo(location);
+  lastPosition=JSON.stringify([book,{version:1,section:reader.index,offset:Math.max(0,reader.location?.offset??0)}]);
+  if(resume.locationFromOtherDevice) rpc('caughtUp').catch(()=>{});
+}
 window.forestReadLibraryOpen = async (book,annotations=false,annotation=null) => {
   try {
     if(editing || opening || selectionUI.pending || reader.selection || annotationNavigation) throw new Error(tr('reader_finish_the_current_action_first'));
     nativeLibraryOpen=false;reader.highlightMenuOpen=false;
-    if(current?.book!==book) await open(book);
+    if(current?.book!==book) await open(book); else await resumeLatest(book);
     if(current?.book!==book) throw new Error(tr('reader_book_could_not_be_opened'));
     await inkSlices.settled();
     if(typeof annotation==='string' && annotation) {
@@ -373,7 +386,7 @@ window.forestReadSettingsReturned = run(async () => {
   if(JSON.stringify(prefs)!==JSON.stringify(reader.prefs)) {await reader.setPreferences(prefs);await refreshReading();}
 });
 // Deliberate, read-only diagnostics for the isolated host's instrumentation.
-window.forestReadState = () => ({ book: reader.bookHash ?? null, text: reader.doc?.body?.textContent?.slice(0, 1000), index: reader.index, opening, editing:editing?.annotation.id ?? null, editAttached:editing?.attached ?? false, navigationLocked:reader.navigationLocked, prefs: reader.prefs, annotations: reader.annotations.map(a => ({ id: a.id, inputHash: a.inputHash, width: a.width, height: a.height, anchor: reader.anchorState(a).status })), inkTiles: reader.doc?.querySelectorAll('[data-shared-ink]').length ?? 0, frameScripts: reader.doc?.defaultView?.frameElement?.getAttribute('sandbox') });
+window.forestReadState = () => ({ book: reader.bookHash ?? null, location: reader.location ? { section: reader.location.section, offset: reader.location.offset } : null, text: reader.doc?.body?.textContent?.slice(0, 1000), index: reader.index, opening, editing:editing?.annotation.id ?? null, editAttached:editing?.attached ?? false, navigationLocked:reader.navigationLocked, prefs: reader.prefs, annotations: reader.annotations.map(a => ({ id: a.id, inputHash: a.inputHash, width: a.width, height: a.height, anchor: reader.anchorState(a).status })), inkTiles: reader.doc?.querySelectorAll('[data-shared-ink]').length ?? 0, frameScripts: reader.doc?.defaultView?.frameElement?.getAttribute('sandbox') });
 nativeLibrary=await rpc('libraryConfig')===true;
 const appSettings=await rpc('settingsConfig');
 if(appSettings?.enabled) {
