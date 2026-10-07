@@ -126,7 +126,7 @@ open class LibraryActivityRead:ComponentActivity() {
                 settings.lastReaderBook.takeIf {settings.alexandriaStartView=="LAST_BOOK" && it.isNotBlank() &&
                     runCatching {library.bookAvailable(it)}.getOrDefault(false)}
             }
-        },revealReaderPrompt={closeLibrary()})
+        },revealReaderPrompt={closeLibrary()},catchUp={store?.catchUp()})
 
     private fun retryReader(failed:ReaderHostView) {
         if(host!==failed || retryingRenderer || leavingForSetup) return
@@ -389,6 +389,8 @@ open class LibraryActivityRead:ComponentActivity() {
         openingSettings=false
         if(launchingWriter) libraryView?.notebookChanged()
         launchingWriter=false;store?.resumeReaderWork();host?.resume()
+        // Coming back to the app: fetch what other devices did meanwhile (positions, books, ink).
+        store?.wakeExistingSharedSync()
         // Settings may have changed while away (the Settings host is a separate Activity).
         ui.launch {store?.syncSettings()?.let {backend?.setFullRefreshInterval(it.fullRefreshEvery)}}
         exports?.state?.value?.let {presentExport(it)}

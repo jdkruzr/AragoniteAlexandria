@@ -37,6 +37,7 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.*
 import com.aragonite.alexandria.core.reader.ReaderStorage
@@ -360,6 +361,18 @@ class NotebookStore(
     /** Wake only a driver already configured by the owner. Never discover creds or enroll here. */
     internal fun wakeExistingSharedSync() = synchronized(lifecycleLock) {
         if (!closing) mixedSync?.localChanged()
+    }
+
+    /** Pull other devices' changes before showing something that depends on them, such as a
+     * book's reading position. Waits at most [timeoutMillis] for the running driver to finish;
+     * paused, offline, blocked or unconfigured sync returns at once. Never enrolls. */
+    internal suspend fun catchUp(timeoutMillis:Long=2000):Boolean {
+        if(synchronized(lifecycleLock) {closing || mixedSync==null}) return false
+        val status=withTimeoutOrNull(200) {sharedSyncObservation.status.first()}
+        if(status !is ForegroundSyncStatus.Running && status !is ForegroundSyncStatus.Waiting) return false
+        val started=System.currentTimeMillis()
+        wakeExistingSharedSync()
+        return withTimeoutOrNull(timeoutMillis) {sharedSyncObservation.upToDateAt.first {it!=null && it>=started}}!=null
     }
     internal suspend fun readerWorkStatus(): String = onDb { requireNotNull(readerRuntime).status.value }
     internal suspend fun readerIdentity(): Pair<String,String> = onDb {
