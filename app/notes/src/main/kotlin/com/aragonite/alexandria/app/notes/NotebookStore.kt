@@ -438,6 +438,8 @@ class NotebookStore(
                     else runBlocking {it.mixedSyncAdapter().pendingPage(budget)}
                 }
                 override suspend fun hasPending()=onDb {it.syncJoined() && runBlocking {it.mixedSyncAdapter().hasPending()}}
+                // Lets a restored server's new epoch trigger re-sending what it lost (Rhizome "Server rewind").
+                override suspend fun serverEpoch()=onDb {runBlocking {it.mixedSyncAdapter().serverEpoch()}}
                 override suspend fun acceptResponse(response:io.rhizome.core.SyncResponse) {
                     val request=currentCoroutineContext()
                     onDb {request.ensureActive();it.acceptMixedResponse(response)}
