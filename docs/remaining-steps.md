@@ -219,6 +219,11 @@ v1 trims are at the end of the design note.
   convergence run through a disposable shared-mode `assetlab`.
 - [ ] Later: Global Search thumbnails/ink slices; a By Tag grouping; selection-mode batch tag/star/export
   in the Annotations view.
+- [ ] Later (user, 2026-10-07): a simple sync status icon plus a manual Sync Now button in the Library
+  header. It should sit in one fixed spot whether Notebooks or Books is showing (not in the reader or
+  writer). Today, status and Retry Now live only in Settings → Sync → Status And Recovery. The icon
+  should show at a glance: synced, syncing, pending changes, or needs attention (e.g. auth required,
+  server unreachable).
 - [ ] Later (user, 2026-10-06): retune Library density **Auto** so the Musnap Ocean (and similar 7–8"
   panels) resolve to Compact; the user picks Compact by hand there today.
 
