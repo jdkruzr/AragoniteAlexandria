@@ -511,8 +511,11 @@ export class Reader extends EventTarget {
         source.insert(end, note);
         this.renderer.render(); await frame();
         const pageHeight = parseFloat(doc.documentElement.style.height) || this.host.clientHeight;
-        const scale = this.host.clientWidth / annotation.width;
-        let top = note.getBoundingClientRect().top;
+        // Slices fill the note's own block, which an indented passage makes narrower than the
+        // page. Native editing maps canvas width to the slice's measured width, so scale by it.
+        const noteBox = note.getBoundingClientRect();
+        const scale = (noteBox.width > 0 ? noteBox.width : this.host.clientWidth) / annotation.width;
+        let top = noteBox.top;
         const passage = source.range(start, end).getClientRects();
         const first = passage[0], last = passage[passage.length - 1];
         const crosses = first && last && Math.abs(first.left - last.left) > this.host.clientWidth * .7;

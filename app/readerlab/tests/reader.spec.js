@@ -800,3 +800,27 @@ for (const [width, height, density] of [[360, 800, 1], [572, 728, 2], [1000, 120
     } finally { await context.close(); }
   });
 }
+test('note slices in an indented block keep the canvas aspect the native editor checks', async ({ page }) => {
+  // Gutenberg front matter indents blocks; a slice narrower than the page must still be
+  // sized from its own width, or native editBegin refuses it ("Slice aspect mismatch").
+  await page.goto('http://127.0.0.1:4173/readerlab/index.html');
+  await page.waitForFunction(() => window.labReady);
+  await page.evaluate(() => window.openFixture('epub'));
+  const quote = 'the remarkably inconvenient passage number 2';
+  await page.evaluate(async quote => {
+    const { TextIndex } = await import('/readerlab/anchors.js');
+    const index = new TextIndex(reader.doc), start = index.text.indexOf(quote);
+    const style = reader.doc.createElement('style');
+    style.textContent = '#p2{margin-left:60px!important;margin-right:20px!important}';
+    reader.doc.head.append(style);
+    await reader.addAnnotation(index.anchor(0, start, start + quote.length), 18000);
+  }, quote);
+  const { slices, canvas, page: width } = await page.evaluate(() => {
+    const state = reader.inspect();
+    return { slices: state.annotations[0].slices, canvas: reader.annotations[0].width, page: reader.host.clientWidth };
+  });
+  expect(slices.length).toBeGreaterThan(0);
+  expect(slices[0].width).toBeLessThan(width - 50);
+  for (const s of slices) expect(Math.abs(s.height - (s.end - s.start) * s.width / canvas)).toBeLessThanOrEqual(2);
+  expect(slices.at(-1).end).toBeCloseTo(18000, 4);
+});
