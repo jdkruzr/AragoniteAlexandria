@@ -55,6 +55,7 @@
     <string name="shared_library_more">Show More</string>
     <string name="shared_library_retry">Retry</string>
     <string name="shared_library_loading">Loading books…</string>
+    <string name="shared_library_opening">Opening %1$s…</string>
     <plurals name="shared_library_count"><item quantity="one">%1$d book</item><item quantity="other">%1$d books</item></plurals>
     <string name="shared_library_filter">%1$s ▾</string>
     <string name="shared_library_empty">No matching books</string>

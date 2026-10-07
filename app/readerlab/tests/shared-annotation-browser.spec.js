@@ -29,6 +29,7 @@ async function ready(page,nativeLibrary=false) {
         if (window.invalid) { window.invalid = false; result.next = r.after; }
       }
       if (r.action === 'resumePosition') result = { location: window.resumeAt ?? null, locationFromOtherDevice: !!window.resumeOther };
+      if (r.action === 'catchUp') { result = window.catchUpResult ?? null; if (window.holdCatchUp) { window.releaseCatchUp = () => ForestRead.onmessage({ data: JSON.stringify({ id: r.id, result }) }); return; } }
       if (r.action === 'listTags') result = window.tagList ?? [];
       if (r.action === 'createTag') { result = 'tag-' + r.name.toLowerCase(); (window.tagList ??= []).push({ id: result, name: r.name }); }
       if (r.action === 'setAnnotationStar') window.entryStarred = r.starred;
@@ -341,4 +342,19 @@ test('reopening the loaded book from the Library shows annotations another devic
   await page.evaluate(()=>forestReadLibraryOpen('a'.repeat(64)));
   await expect.poll(()=>page.evaluate(()=>forestReadState().annotations.map(a=>a.id).sort())).toEqual(['note','remote']);
   expect(await page.evaluate(()=>forestReadState().annotations.find(a=>a.id==='remote').anchor)).toBe('resolved');
+});
+
+test('a book opens at once and then catches up to a newer position synced in the background', async ({ page }) => {
+  await ready(page,true);
+  await page.evaluate(()=>{window.catchUpResult=true;window.holdCatchUp=true;window.resumeAt=null;window.resumeOther=true;calls.length=0;});
+  // Reveal: shows immediately; the held catch-up hasn't answered yet.
+  const shown = page.evaluate(()=>forestReadLibraryOpen('a'.repeat(64)));
+  await shown;
+  await expect.poll(()=>page.evaluate(()=>calls.map(c=>c.action).includes('catchUp'))).toBe(true);
+  expect(await page.evaluate(()=>calls.map(c=>c.action).indexOf('libraryOpened'))).toBeLessThan(await page.evaluate(()=>calls.map(c=>c.action).indexOf('catchUp')));
+  expect(await page.evaluate(()=>forestReadState().location?.offset ?? 0)).not.toBe(14);
+  // The sync brings another device's newer position.
+  await page.evaluate(()=>{window.resumeAt={version:1,section:0,offset:14};window.holdCatchUp=false;window.releaseCatchUp();});
+  await expect.poll(()=>page.evaluate(()=>forestReadState().location)).toEqual({section:0,offset:14});
+  expect(await page.evaluate(()=>calls.filter(c=>c.action==='caughtUp').length)).toBe(1);
 });

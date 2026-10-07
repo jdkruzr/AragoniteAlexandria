@@ -29,8 +29,8 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
     private val retryRenderer:((ReaderHostView)->Unit)?=null,
     private val startupBook:suspend ()->String?={null},
     private val revealReaderPrompt:()->Unit={},
-    /** Pulls other devices' changes (bounded) before a reading position is chosen. */
-    private val catchUp:suspend ()->Unit={}):FrameLayout(context) {
+    /** Pulls other devices' changes (bounded); true when sync finished. */
+    private val catchUp:suspend ()->Boolean={false}):FrameLayout(context) {
     /** Annotations tab → Export Digest for the open book: (book id, title). Set by the Library host. */
     var exportDigest:((String,String)->Unit)?=null
     val web=WebView(context)
@@ -189,7 +189,6 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                 val book=request.getString("book")
                 check(library.documentEdit?.queue?.session?.book?.let {it==book}!=false) {"Finish the active edit first"}
                 val prepared=library.prepareBook(book)
-                catchUp()
                 val resume=library.resumePositionSource(book)
                 val token=UUID.randomUUID().toString();books[token]=prepared
                 JSONObject().put("book",book).put("token",token).put("url","${ReaderResourcePolicy.ORIGIN}/book/$token")
@@ -201,7 +200,9 @@ internal class ReaderHostView(context:Context,private val library:ReaderLibraryA
                         .put("canvasY",it.canvasY).put("terminal",it.queue.state.value.terminalCommitted)} ?: JSONObject.NULL)
             }
             // The newest position across devices, for a book the Library reveals while it is still loaded.
-            "resumePosition" -> run {catchUp();library.resumePositionSource(request.getString("book"))}.let {resume ->
+            // After a book is showing: pull other devices' changes (bounded). True when sync finished.
+            "catchUp" -> catchUp()
+            "resumePosition" -> library.resumePositionSource(request.getString("book")).let {resume ->
                 JSONObject().put("location",resume?.first?.let {JSONObject(it.raw)} ?: JSONObject.NULL)
                     .put("locationFromOtherDevice",resume?.second==true)
             }

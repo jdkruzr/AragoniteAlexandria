@@ -174,6 +174,15 @@ async function resumeLatest(book) {
   lastPosition=JSON.stringify([book,{version:1,section:reader.index,offset:Math.max(0,reader.location?.offset??0)}]);
   if(resume.locationFromOtherDevice) rpc('caughtUp').catch(()=>{});
 }
+// Open first, then sync: the book appears at once from what this device knows, and a newer
+// position or annotations from another device follow a moment later. Moves only if the reader
+// hasn't turned a page meanwhile.
+async function catchUpAfterOpen(book) {
+  const here=lastPosition;
+  const synced=await rpc('catchUp').catch(()=>false);
+  if(synced!==true || current?.book!==book || editing || opening || annotationNavigation || selectionUI.pending || reader.selection || lastPosition!==here) return;
+  await resumeLatest(book).catch(error=>report(error.message));
+}
 window.forestReadLibraryOpen = async (book,annotations=false,annotation=null) => {
   try {
     if(editing || opening || selectionUI.pending || reader.selection || annotationNavigation) throw new Error(tr('reader_finish_the_current_action_first'));
@@ -188,6 +197,7 @@ window.forestReadLibraryOpen = async (book,annotations=false,annotation=null) =>
     }
     if(annotations) $('browseAnnotations').click();
     await rpc('libraryOpened',{ok:true});
+    if(!annotations) void catchUpAfterOpen(book);
   } catch(error) {
     nativeLibraryOpen=true;reader.highlightMenuOpen=true;report(error.message);await rpc('libraryOpened',{ok:false});
   }

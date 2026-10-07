@@ -405,6 +405,9 @@ internal class SharedLibraryView(
             catch(_:Exception) {if(epoch==generation) {status.setText(R.string.shared_library_failed);more.text=context.getString(R.string.shared_library_retry);more.visibility=VISIBLE}}
         }
     }
+    /** Immediate feedback for a tap: opening a large book takes a moment, and e-ink shows no ripple. */
+    fun showOpening(title:String) {status.text=context.getString(R.string.shared_library_opening,title)}
+    fun openingFinished() {showCount(bookMatches,state.trash)}
     private fun showCount(only:Set<String>?,trash:Boolean) {
         status.text=if(shown==0) context.getString(when {
             only!=null -> R.string.shared_library_empty
@@ -461,11 +464,11 @@ internal class SharedLibraryView(
             artwork.id=R.id.book_cover_thumbnail
             artwork.clearColorFilter()
             artwork.isEnabled=selectingBooks || book.contentReady && !book.deleted
-            artwork.setOnClickListener {if(selectingBooks)toggleBookSelection(book.book.id) else if(artwork.isEnabled) onOpenBook(book.book.id,false)}
+            artwork.setOnClickListener {if(selectingBooks)toggleBookSelection(book.book.id) else if(artwork.isEnabled) {showOpening(SharedBookPresentation.title(book));onOpenBook(book.book.id,false)}}
             row.addView(artwork,LayoutParams(-1,pixels(if(compact) 128 else 200)))
             if(book.contentReady) covers.load(book.book.id,artwork)
         } else row.addView(artwork,LayoutParams(pixels(28),pixels(36)).apply {marginEnd=inset})
-        val open=button(SharedBookPresentation.title(book)) {if(selectingBooks)toggleBookSelection(book.book.id) else onOpenBook(book.book.id,false)}.apply {
+        val open=button(SharedBookPresentation.title(book)) {if(selectingBooks)toggleBookSelection(book.book.id) else {showOpening(SharedBookPresentation.title(book));onOpenBook(book.book.id,false)}}.apply {
             gravity=Gravity.START or Gravity.CENTER_VERTICAL;maxLines=3;ellipsize=TextUtils.TruncateAt.END
             isEnabled=selectingBooks || book.contentReady && !book.deleted;tag="book:${book.book.id}"
             LibrarySurfaceStyle.action(this,outlined=false,compact=compact)

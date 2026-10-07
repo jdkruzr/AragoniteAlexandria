@@ -126,7 +126,7 @@ open class LibraryActivityRead:ComponentActivity() {
                 settings.lastReaderBook.takeIf {settings.alexandriaStartView=="LAST_BOOK" && it.isNotBlank() &&
                     runCatching {library.bookAvailable(it)}.getOrDefault(false)}
             }
-        },revealReaderPrompt={closeLibrary()},catchUp={store?.catchUp()})
+        },revealReaderPrompt={closeLibrary()},catchUp={store?.catchUp()==true})
 
     private fun retryReader(failed:ReaderHostView) {
         if(host!==failed || retryingRenderer || leavingForSetup) return
@@ -200,6 +200,7 @@ open class LibraryActivityRead:ComponentActivity() {
             }
         } catch(e:CancellationException) {throw e}
         catch(_:Exception) {showLibrary();android.widget.Toast.makeText(this@LibraryActivityRead,"Book Could Not Be Opened",android.widget.Toast.LENGTH_LONG).show()}
+        finally {libraryView?.openingFinished()}
     }}
     /** One book's Digest from inside the reader: pick a format, then the usual save flow. */
     private fun chooseDigestFormat(owner:NotebookStore,library:ReaderLibraryAccess,book:String,title:String) {
