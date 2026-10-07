@@ -105,7 +105,10 @@ open class LibraryActivityRead:ComponentActivity() {
                 // Pulled rows never re-query a showing shelf on their own; a new device would sit on
                 // an empty Books shelf after its first sync. Conflated: one reload per burst.
                 ui.launch {owner.remoteApplied.collect {rev ->
-                    if(rev>0L && libraryView?.visibility==android.view.View.VISIBLE) {libraryView?.remoteChanged();libraryView?.notebookChanged()}
+                    if(rev<=0L) return@collect
+                    // While a book covers the Library, remember the change; showLibrary catches up.
+                    if(libraryView?.visibility==android.view.View.VISIBLE) {libraryView?.remoteChanged();libraryView?.notebookChanged()}
+                    else libraryStale=true
                 }}
                 if(AlexandriaHosts.harness==null) {
                     if(!routeDeepLink(intent)) showLegacyNoticeOnce()
@@ -181,8 +184,11 @@ open class LibraryActivityRead:ComponentActivity() {
                 }).also {content.addView(it)}
         }
         libraryView?.visibility=android.view.View.VISIBLE
+        if(libraryStale) {libraryStale=false;libraryView?.remoteChanged();libraryView?.notebookChanged()}
         refreshLibraryAfterDraw()
     }
+    /** Rows from another device landed while the Library was hidden behind a book. */
+    private var libraryStale=false
     /** Open [book] from the Library (optionally its Annotations tab, or straight at [annotation]). */
     private fun openBook(book:String,annotations:Boolean,annotation:String?=null) {ui.launch {
         try {
