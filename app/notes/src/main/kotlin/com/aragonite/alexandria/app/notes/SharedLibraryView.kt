@@ -399,15 +399,43 @@ internal class SharedLibraryView(
                     }
                     yield()
                 } while(after!=null && added<(if(preserveScroll) state.bookRows.coerceIn(32,256) else 32))
-                status.text=if(shown==0) context.getString(when {
-                    only!=null -> R.string.shared_library_empty
-                    trash -> R.string.shared_library_trash_empty
-                    else -> R.string.shared_library_none
-                }) else resources.getQuantityString(R.plurals.shared_library_count,shown,shown)
-                more.visibility=if(after!=null) VISIBLE else GONE
+                showCount(only,trash)
                 restoreBookPosition(epoch)
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {if(epoch==generation) {status.setText(R.string.shared_library_failed);more.text=context.getString(R.string.shared_library_retry);more.visibility=VISIBLE}}
+        }
+    }
+    private fun showCount(only:Set<String>?,trash:Boolean) {
+        status.text=if(shown==0) context.getString(when {
+            only!=null -> R.string.shared_library_empty
+            trash -> R.string.shared_library_trash_empty
+            else -> R.string.shared_library_none
+        }) else resources.getQuantityString(R.plurals.shared_library_count,shown,shown)
+        more.visibility=if(after!=null) VISIBLE else GONE
+    }
+    /** Another device's rows landed. Re-query the rows already shown and update them in place,
+     * keeping scroll position, instead of [changed]'s blank-and-refill. While books are being
+     * selected the shelf stays as it is; the next change or reload catches up. */
+    fun remoteChanged() {
+        if(annotationsView || fetch?.isActive==true) {changed();return}
+        if(selectingBooks) return
+        val epoch=++generation
+        val want=shown.coerceIn(32,256);val only=bookMatches;val trash=state.trash
+        fetch=scope.launch {
+            try {
+                val rows=ArrayList<BookSnapshot>();var cursor:String?=null;var seen=0
+                do {
+                    val page=books.list(cursor,32,includeDeleted=trash)
+                    ensureActive();if(epoch!=generation) return@launch
+                    seen+=page.books.size
+                    rows+=withContext(Dispatchers.Default) {page.books.filter {it.deleted==trash && (only==null || it.book.id in only)}}
+                    cursor=page.next
+                } while(cursor!=null && rows.size<want && seen<4096)
+                bookAdapter.replace(rows);after=cursor;scanned=seen;shown=rows.size
+                if(seen>=4096 || shown>=256) {status.text=context.getString(R.string.shared_library_limit,shown);more.visibility=GONE}
+                else showCount(only,trash)
+            } catch(e:CancellationException) {throw e}
+            catch(_:Exception) {} // Keep the rows on screen; the next change or reload retries.
         }
     }
     private fun restoreBookPosition(epoch:Long) {

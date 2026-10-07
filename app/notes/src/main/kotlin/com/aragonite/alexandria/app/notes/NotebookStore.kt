@@ -449,7 +449,9 @@ class NotebookStore(
             }
             MixedSyncCoordinator({networkIdentity()},requireNotNull(secureCredentials).replicas,local,
                 {actor -> val request=currentCoroutineContext();onDb {request.ensureActive();it.prepareMixedSync(actor,hash)}},hash,
-                {val request=currentCoroutineContext();onDb {request.ensureActive();it.finishMixedJoin()};_remoteApplied.value += 1},
+                // Runs after every finished pull, not just the first: re-query shelves only when the join
+                // just completed. Rows pulled since then already signalled through acceptResponse.
+                {val request=currentCoroutineContext();if(onDb {request.ensureActive();it.finishMixedJoin()}) _remoteApplied.value += 1},
                 {withReader {it}},transport,limits,assetTransport,policy,sharedSyncObservation,
                 object:SyncTimeMemory {
                     override fun read(key:String)=syncTimes.read(key)

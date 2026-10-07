@@ -233,12 +233,14 @@ class NotebookRepository private constructor(
         applySyncHooks(response.ops.map { it.toOp() })
     }
 
-    fun finishMixedJoin() = db.transaction {
+    /** True only when this call completed the join (the first finished pull). */
+    fun finishMixedJoin(): Boolean = db.transactionWithResult {
         check(extensionInstalled && !closed)
-        if(!syncJoined()) {
+        if(syncJoined()) false else {
             discardPristineUntrackedBootstrapIfServerContent(currentNotebookId)
             runBlocking {syncStore.backfillUntracked()}
             setSyncJoined(true)
+            true
         }
     }
 

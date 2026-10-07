@@ -3,6 +3,7 @@ package com.aragonite.alexandria.app.notes
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.aragonite.alexandria.core.reader.BookSnapshot
 
@@ -27,4 +28,16 @@ internal class BookShelfAdapter(private val create: (BookSnapshot) -> View, priv
     fun clear() {books.clear(); notifyDataSetChanged()}
     fun append(book: BookSnapshot) {books.add(book); notifyItemInserted(books.lastIndex)}
     fun restyle() = notifyDataSetChanged()
+    /** Swap in a re-queried list. Only rows whose snapshot changed are rebound, so a refresh never
+     * blanks the shelf (or reloads every cover) the way clear-then-append does. */
+    fun replace(next: List<BookSnapshot>) {
+        val old = books.toList()
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize() = old.size
+            override fun getNewListSize() = next.size
+            override fun areItemsTheSame(o: Int, n: Int) = old[o].book.id == next[n].book.id
+            override fun areContentsTheSame(o: Int, n: Int) = old[o] == next[n]
+        })
+        books.clear(); books.addAll(next); diff.dispatchUpdatesTo(this)
+    }
 }
