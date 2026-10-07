@@ -236,6 +236,17 @@ Resume only when the user lifts the pause.
   stale offline peers and post-snapshot edits through that same deployed path.
 - [ ] Verify compatible client/server versions and rejection/recovery for older
   counterparts before any production enrollment or cutover.
+- [ ] **Let a library move to a different server** (user, 2026-10-06). Once a library
+  enrolls, its private credentials are scoped to that server + username
+  (`ReplicaCredentialScope`), and Settings → Sync only reports "This library is already
+  bound to a different server or username" (`DIFFERENT_TARGET`); the text says "changing
+  them later requires recovery", but no recovery action exists. Found when moving the
+  Ocean's productionLab library from an old assetlab tunnel to Alexandria Server: the only
+  way out was to set the library folder aside so the app created a new one. Every tablet
+  moving from UltraBridge to Alexandria Server needs this. Add an explicit, confirmed
+  "Connect To A Different Server" (disconnect, keep local content, new device identity, then
+  ordinary merge-enrollment on the new server), and handle a server whose address simply
+  changed (same site, new URL).
 
 Already done: the PDF plan records physical Tab/Go archive transfer and reopen,
 desktop real-HTTP PDF sync, and isolated native restore. Do not relabel those as
@@ -254,7 +265,10 @@ missing; their remaining gap is the actual cloud/tablet combination.
 - [ ] Reader: detect a dead WebView renderer (`onRenderProcessGone`, or a renderer that never
   starts because ActivityManager marked it "process is bad" after a kill) and show an
   explanation with a way back to the Library, instead of a blank page. Seen twice on the Ocean
-  (2026-10-04/05); only a reboot recovers.
+  (2026-10-04/05); only a reboot recovers. Reproduced 2026-10-06: one `am force-stop` from the
+  Library screen was enough. On relaunch, ActivityManager refused `SandboxedProcessService0/1`
+  ("process is bad"), the page's JS never ran, and the screen stayed white. Automation should
+  leave the app with Back instead of force-stopping it.
 - [ ] Boox pause/resume reconcile (suspected, unconfirmed, 2026-10-04 code reading):
   `MainActivity.onPause` calls `backend.release()` when `isEInk`, and
   `BooxInkBackend.release()` nulls `hostView`, which only `DrawView.setBackend` sets
