@@ -1,0 +1,25 @@
+Alexandria Client crystal and fountain pen icon, version 1
+Generated 2026-10-13 using the built-in image-generation tool with transparent_background=true.
+
+Primary reference: aragonite-crystal-master-v1.png (identical shared family master).
+Pen reference: alexandria-library-pen-v1.svg (archived previous Alexandria icon).
+The old SVG was rendered at 1024x1024 on white for the generation input.
+This is a generative composition, not pixel-exact layering of the crystal master.
+
+Run python3 android-icon/export-icons.py (requires Pillow) to regenerate both the
+live app resources and android-icon/res, plus play-store-512.png and the portable
+alexandria-icon.svg preview. Adaptive/round/themed launchers use the new foreground
+with the existing white background and a two-ninths inset (60dp artwork in the
+108dp layer), keeping the wide pen inside the 66dp safe circle. Legacy exports
+use the equivalent scale. Themed icons use the new artwork's alpha.
+The historical ForestNote SVGs, res-inverted and play-store-512-inverted.png are not
+current Alexandria artwork and are not consumed by the app.
+
+Prompt:
+Use case: compositing.
+Asset type: Aragonite Alexandria Client Android launcher icon, matching the Aragonite software family.
+Input image 1: approved shared amber aragonite crystal master. Primary subject to preserve: its familiar intergrown point arrangement, tall central-left crystal, diagonal right crystal, short front crystals and rough base; warm amber/gold and ivory facets, thick charcoal outline and original proportions.
+Input image 2: Alexandria's previous black-and-white icon. Use ONLY its fountain pen as the secondary subject reference: simple horizontal fountain pen with left-facing pointed nib, breather hole and slit, sturdy barrel and rounded right end. Do not include its Greek building.
+Primary request: compose a polished software icon of the familiar amber crystal cluster with a fountain pen laid horizontally across the lower foreground. Crystal is the main subject, fully readable above the pen, with pen spanning slightly wider than the crystal's base. Pen has a muted teal barrel, dark charcoal outlines, ivory/gold nib with a clear dark breather hole and slit. Match the existing pen's direction and simple recognizable silhouette while translating it into the crystal's bold faceted illustration style. The crystal's upper points and most faces stay unobscured. Keep the two elements visually distinct and balanced.
+Style: broad clean shapes, chunky charcoal outlines, restrained face shading, warm amber/gold/ivory crystal and muted teal pen. Same family as PowerSync's crystal and teal arrows and Alexandria Server's crystal and teal library. Strong silhouette readable at small launcher sizes and in grayscale. No intricate etching or tiny ornament.
+Square canvas, center the combined artwork with a comfortable 10 percent transparent margin on every edge. Real alpha transparency including negative spaces. No white or colored background, no baked checkerboard, no text, initials, building, sync arrows, extra objects, watermark, cast shadow, glow or decorative border. Deliver one polished icon.

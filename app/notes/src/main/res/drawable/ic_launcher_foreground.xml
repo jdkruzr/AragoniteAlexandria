@@ -1,19 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Alexandria: library + fountain pen, with transparent cutouts for monochrome icons.
-     Matching SVG source: android-icon/alexandria-icon.svg. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group android:scaleX="0.75" android:scaleY="0.75" android:translateX="13.5" android:translateY="13.5">
-        <!-- Roof, columns, and plinth all share the same horizontal center, x=54. -->
-        <path android:fillColor="#000000" android:fillType="evenOdd"
-            android:pathData="M28,55L54,42L80,55V60H28Z M40,54H68L54,47Z M32,63H39V78H32Z M44,63H51V78H44Z M57,63H64V78H57Z M69,63H76V78H69Z M26,81H82V86H26Z" />
-        <!-- Horizontal fountain pen above the roof; transparent breather/slit in its nib. -->
-        <path android:fillColor="#000000"
-            android:pathData="M44,27H70V37H44Z M73,27H77Q81,27 81,31V33Q81,37 77,37H73Z" />
-        <path android:fillColor="#000000" android:fillType="evenOdd"
-            android:pathData="M41,27L33,25L24,32L33,39L41,37Z M33.3,31A1.8,1.8 0,1 1,33.3 33H27.5V31Z" />
-    </group>
-</vector>
+<!-- Shared Aragonite crystal + Alexandria fountain pen. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:inset="22.22222%">
+    <bitmap android:src="@drawable/alexandria_crystal_pen"
+        android:gravity="fill" android:filter="true" />
+</inset>

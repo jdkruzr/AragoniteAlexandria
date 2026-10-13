@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+  <title>Aragonite Alexandria — Library And Fountain Pen</title>
+  <!-- Matches the live VectorDrawable, including alpha cutouts and safe-zone placement. -->
+  <g transform="translate(13.5 13.5) scale(.75)" fill="#000">
+    <path fill-rule="evenodd" d="M28 55L54 42L80 55V60H28Z M40 54H68L54 47Z M32 63H39V78H32Z M44 63H51V78H44Z M57 63H64V78H57Z M69 63H76V78H69Z M26 81H82V86H26Z"/>
+    <path d="M44 27H70V37H44Z M73 27H77Q81 27 81 31V33Q81 37 77 37H73Z"/>
+    <path fill-rule="evenodd" d="M41 27L33 25L24 32L33 39L41 37Z M33.3 31A1.8 1.8 0 1 1 33.3 33H27.5V31Z"/>
+  </g>
+</svg>

@@ -1,5 +1,14 @@
 # Alexandria client handoff
 
+2026-10-13: Crystal-and-fountain-pen branding is wired into regular, round and
+themed launcher icons. Source artwork, shared crystal master, prompts, archived
+previous icon and reproducible export script are in `android-icon/`. The 60dp
+adaptive foreground fits the 66dp safe circle, including the pen; legacy exports
+have rounded-square/circular backgrounds. Release assembly passes, with APK
+artwork and final inset verified. The local release APK is unsigned (no signing
+environment configured). Lint reports 8 errors in files unchanged from HEAD and
+504 warnings, with no icon findings. No version bump or device installation.
+
 Context split: 2026-09-27 UTC. This is the entry point for a new client-rooted
 Codex session; it replaces dependence on the long ForestNote conversation.
 
