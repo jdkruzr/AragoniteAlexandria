@@ -600,7 +600,7 @@ With current matching Alexandria qualification/network and test APKs already ins
 
 ```
 node docs/test-plans/forestread-device/settings-run.mjs \
-  --ssh u0_a151@192.168.8.198 --ub-repo /home/jtd/ultrabridge
+  --ssh u0_a151@192.0.2.20 --ub-repo /home/jtd/ultrabridge
 ```
 
 `--serial SERIAL` can replace `--ssh USER@HOST`. SSH uses port 8022 and the existing root

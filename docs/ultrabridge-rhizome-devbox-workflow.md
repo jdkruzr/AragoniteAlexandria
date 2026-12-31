@@ -19,7 +19,7 @@ For UltraBridge changes:
 2. Commit and push the UltraBridge repo.
 3. Deploy on the dev box:
    ```sh
-   ssh sysop@192.168.9.52 'cd ~/src/ultrabridge && git pull --ff-only && ./rebuild.sh'
+   ssh operator@198.51.100.10 'cd ~/src/ultrabridge && git pull --ff-only && ./rebuild.sh'
    ```
 
 The dev-box account has the required permissions for `rebuild.sh`. Do not commit generated or

@@ -533,7 +533,7 @@ for (const format of ['epub', 'mobi']) {
     await page.locator('#adjustHighlight').click();
     await expect(page.locator('#saveHighlight')).toBeVisible(); await expect(page.locator('#editing')).toBeHidden();
     await expect(page.locator('#write')).toBeHidden();
-    expect(await page.evaluate(() => [...reader.doc.querySelectorAll('[data-lab-highlight]')].every(m => m.style.background === 'transparent'))).toBe(true);
+    expect(await page.evaluate(() => [...reader.doc.querySelectorAll('[data-lab-highlight]')].every(m => m.style.backgroundColor === 'transparent'))).toBe(true);
     await page.waitForFunction(() => !reader.busy);
     await page.locator('#boundaryMenu').click();
     await page.locator('#endLater').click(); await page.waitForFunction(() => !reader.busy);

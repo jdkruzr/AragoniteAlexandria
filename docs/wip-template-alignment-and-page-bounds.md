@@ -18,8 +18,8 @@ page used to fill the canvas (no off-page region, and every device rendered the 
 ## Branch / deploy state (verified this session, 2026-07-04)
 - Branches (unmerged): FN `feat/template-layer-aspect-ratio`, UB `feat/notebook-aspect-ratio-v4`.
   The local FN repo **and** the UB dev box are checked out ON these feature branches (not `main`).
-- Deployed + verified: APK vC2 on AiPaper Mini (192.168.1.250, root package-session) and Palma2_Pro_C
-  (`bbb70bef`, adb); UB box (192.168.9.52) serving sync hash **v4** (`74e6b5d790c919290d0e1fca3462800a5dc4abb288042dda2b48d4eb0482bbf2`),
+- Deployed + verified: APK vC2 on AiPaper Mini (192.0.2.40, root package-session) and Palma2_Pro_C
+  (`bbb70bef`, adb); UB box (198.51.100.10) serving sync hash **v4** (`74e6b5d790c919290d0e1fca3462800a5dc4abb288042dda2b48d4eb0482bbf2`),
   all `/sync/v1` = 200, zero 409.
 - Palma DB confirms the schema side is live: `user_version=18` (migration `17.sqm` applied),
   `notebook.aspect_long_axis` column present, `sync_state.stored_schema_hash` = v4. A notebook

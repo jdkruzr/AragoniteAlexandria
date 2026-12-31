@@ -6,7 +6,7 @@ on-device acceptance criteria that cannot be unit-tested here (no Robolectric in
 `app:notes`); the underlying mechanisms are all automated.
 
 ## Prerequisites
-- Build + install on the Viwoods AiPaper Mini: `./gradlew :app:notes:assembleDebug`, then deploy via the Termux/SSH loop (192.168.8.78:8022; adb is unavailable on this device).
+- Build + install on the Viwoods AiPaper Mini: `./gradlew :app:notes:assembleDebug`, then deploy via the Termux/SSH loop (192.0.2.30:8022; adb is unavailable on this device).
 - `./gradlew :app:notes:test :core:ink:test :core:format:test` passing (136 tests, 0 failures — confirmed).
 - Start each relaunch scenario from a fully killed app (swipe from recents / force-stop), not just backgrounded, so `onCreate` runs cold and `onDestroy`→`store.shutdown()` has drained.
 - Use the stylus and the hardware eraser; finger input is intentionally rejected.

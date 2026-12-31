@@ -298,6 +298,10 @@ missing; their remaining gap is the actual cloud/tablet combination.
 
 ## C5. Packaging and coordinated release — last functional gate
 
+2026-12-31: The [Android preview](quick-start.md) has a signed package, illustrated
+guide, sample book and emulator checks recorded in the [handoff](current-state.md).
+The coordinated release and cloud cutover remain separate and pending.
+
 - [ ] Produce the intended release-signed package, verify identity/certificate,
   and qualify in-place upgrade plus backup/restore on the final artifact.
 - [ ] Record checksums, matching server/dependency versions, known limitations and

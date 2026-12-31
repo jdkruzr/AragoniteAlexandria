@@ -9,7 +9,7 @@ require on-device verification (no Robolectric in `app:notes`); their pure/stora
 substrate is already unit-tested.
 
 ## Prerequisites
-- Build and deploy the debug APK to the Viwoods AiPaper Mini: `./gradlew :app:notes:assembleDebug`, then push/install via the Termux/SSH loop (device `192.168.8.78:8022`; adb is broken on this device).
+- Build and deploy the debug APK to the Viwoods AiPaper Mini: `./gradlew :app:notes:assembleDebug`, then push/install via the Termux/SSH loop (device `192.0.2.30:8022`; adb is broken on this device).
 - Confirm automated suites are green first: `./gradlew :core:format:test :app:notes:test`.
 - Start from a clean install (or a known notebook) so page/notebook counts are predictable.
 - Have the stylus and the hardware eraser ready (finger input is rejected by design).

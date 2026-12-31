@@ -8,7 +8,7 @@ below cover the Android UI / `Bitmap` render / file-IO / launch-routing halves t
 
 ## Prerequisites
 - Build and deploy: `./gradlew :app:notes:assembleDebug`, install on the Viwoods AiPaper Mini (SSH/Termux
-  loop, 192.168.8.78:8022; adb is broken).
+  loop, 192.0.2.30:8022; adb is broken).
 - Confirm JVM units green first: `./gradlew :core:format:test :app:notes:test` (passing, 0 failures).
 - For the "empty library" cases you need a library with zero notebooks — clear app data or delete
   `default.forestnote` before that specific run.

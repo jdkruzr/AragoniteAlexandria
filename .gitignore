@@ -31,3 +31,9 @@ einkpoc.apk
 
 # Build and test logs
 *.log
+
+# Local release signing material
+*.jks
+*.keystore
+*.p12
+keystore.properties

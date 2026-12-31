@@ -41,7 +41,7 @@ UltraBridge behavior:
 - `syncbridge.processPage` writes `fn_page_text_from_server` using server OCR plus native text boxes, preserving existing server-row semantics.
 - Search/RAG indexing uses server row body plus live `fn_page_text_from_client.text`.
 
-Deployed to `sysop@192.168.9.52:~/src/ultrabridge` with:
+Deployed to `operator@198.51.100.10:~/src/ultrabridge` with:
 
 ```sh
 git pull --ff-only
@@ -52,7 +52,7 @@ The rebuild completed and the UltraBridge health check passed.
 
 ## Viwoods Verification
 
-Built and installed `app/notes/build/outputs/apk/debug/notes-debug.apk` on the Viwoods device at `192.168.8.198` using the SSH/package-session deploy path.
+Built and installed `app/notes/build/outputs/apk/debug/notes-debug.apk` on the Viwoods device at `192.0.2.20` using the SSH/package-session deploy path.
 
 Observed ML Kit recognition in logcat:
 

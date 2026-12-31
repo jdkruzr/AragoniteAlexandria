@@ -118,7 +118,7 @@ test('network opt-in changes only Internet and connectivity-state permissions; r
     assert.equal(options(['--serial','device','--ub-repo','/tmp/ub']).ub,'/tmp/ub');
     assert.equal(options(['--serial','device','--ub-repo','/tmp/ub','--route','adb-proxy']).route,'adb-proxy');
     assert.throws(()=>options(['--serial','device','--ub-repo','/tmp/ub','--route','anything']));
-    assert.equal(options(['--ssh','u0_a151@192.168.8.198','--ub-repo','/tmp/ub']).ssh,'u0_a151@192.168.8.198');
+    assert.equal(options(['--ssh','u0_a151@192.0.2.20','--ub-repo','/tmp/ub']).ssh,'u0_a151@192.0.2.20');
     assert.throws(()=>options(['--ssh','user@host;bad','--ub-repo','/tmp/ub']));
     assert.throws(()=>options(['--ssh','user@host','--ub-repo','/tmp/ub','--route','adb-proxy']));
 });

@@ -60,7 +60,7 @@ The live contract is FN ⟷ UB only.
 1. **Deploy the APK to the AiPaper** (device was asleep at hand-off): build → scp → root
    `install-create -r -d`. Verify on-glass: grid crisp ~2px at fit + zoomed (never invisible, never
    thickening), no margin bleed when panned to the page edge, two-finger pan smooth.
-2. **Redeploy UB** on the dev box: `ssh sysop@192.168.9.52 'cd ~/src/ultrabridge && git pull --ff-only && ./rebuild.sh'` — needs the branch merged or the box on the branch. Confirm server advertises v4.
+2. **Redeploy UB** on the dev box: `ssh operator@198.51.100.10 'cd ~/src/ultrabridge && git pull --ff-only && ./rebuild.sh'` — needs the branch merged or the box on the branch. Confirm server advertises v4.
 3. **Cross-device aspect test**: create a notebook on the Palma (1:2) → tall page; sync; open on the
    AiPaper (3:4) → renders 1:2 letterboxed, undistorted; and vice-versa. Legacy notebooks stay 3:4.
    Existing devices do a one-shot cursor=0 re-pull on the hash change (expected).
@@ -72,10 +72,10 @@ The build needs, and a new machine will likely lack:
 - **Netskope TLS-inspection CA import into the JDK truststore** — the corporate proxy re-signs HTTPS, so the JDK's `cacerts` rejects Maven/Google downloads (`SSLHandshakeException`). Export System-keychain CAs and `keytool -importcert` them into `$JAVA_HOME/.../lib/security/cacerts`. `curl` works (system keychain) but Gradle/sdkmanager don't until this is done.
 - **rhizome** cloned to `~/rhizome`, `main` (version 0.8.2, untagged), `cd client-kotlin && ./gradlew publishToMavenLocal` — FN's `libs.versions.toml` pins `io.rhizome:*:0.8.2` from mavenLocal.
 - **vw_ink_sdk_unofficial** cloned as a sibling `../vw_ink_sdk_unofficial` (an includeBuild).
-- **Onyx/Boox SDK** (`com.onyx.android.sdk:*`) lives only on `repo.boox.com`, which **Netskope policy-blocks (403)**. Route around it via a SOCKS proxy through the dev box: `ssh -N -D 18080 sysop@192.168.9.52`, add `systemProp.socksProxyHost=127.0.0.1`/`Port=18080` to `~/.gradle/gradle.properties`, `./gradlew --stop`, build, then remove the lines. Artifacts cache locally so it's a one-time thing.
+- **Onyx/Boox SDK** (`com.onyx.android.sdk:*`) lives only on `repo.boox.com`, which **Netskope policy-blocks (403)**. Route around it via a SOCKS proxy through the dev box: `ssh -N -D 18080 operator@198.51.100.10`, add `systemProp.socksProxyHost=127.0.0.1`/`Port=18080` to `~/.gradle/gradle.properties`, `./gradlew --stop`, build, then remove the lines. Artifacts cache locally so it's a one-time thing.
 - **Go** (`brew install go`) for the UB + rhizome tests.
 - **Original debug keystore** at `~/.android/debug.keystore` (standard debug creds; SHA256 `e91d14f5…`) so in-place `install -r -d` doesn't hit signature mismatch and wipe device data.
-- **Device**: Termux SSH port 8022, user like `u0_a151`, IP varies (was 192.168.1.250), Magisk `su`. Wake the tablet first (sshd sleeps in deep suspend). Dev box: `sysop@192.168.9.52`.
+- **Device**: Termux SSH port 8022, user like `u0_a151`, IP varies (was 192.0.2.40), Magisk `su`. Wake the tablet first (sshd sleeps in deep suspend). Dev box: `operator@198.51.100.10`.
 
 Verification commands:
 - FN: `./gradlew :core:ink:test :core:format:test :app:notes:test :app:notes:assembleDebug`

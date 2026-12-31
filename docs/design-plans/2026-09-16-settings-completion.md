@@ -14,7 +14,7 @@ image zoom and navigation are inherent behavior, not additional settings. About 
 
 ## Safety checkpoint
 
-Production Neptune (192.168.9.52), online SQLite backup API, 2026-09-16 23:08 UTC:
+Production Neptune (198.51.100.10), online SQLite backup API, 2026-09-16 23:08 UTC:
 `/home/sysop/backups/ultrabridge/20260916T230847Z/`.
 Both `ultrabridge.db` and `ultrabridge-tasks.db` passed `PRAGMA integrity_check`.
 UB container remained running. These are separate consistent database snapshots, not

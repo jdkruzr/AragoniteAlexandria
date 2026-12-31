@@ -1,5 +1,16 @@
 # Changelog
 
+## Alexandria 0.1.0-alpha.1 — 2026-12-31
+
+First signed Alexandria preview for Android 11+ on arm64.
+
+- Open notebooks and books from one local library. Organize notebooks in folders and find work with search, tags and stars.
+- Write with pen tools and reopen editable strokes. Supported Viwoods firmware provides a dedicated live ink display path.
+- Read EPUB, MOBI and PDF books. Revisit highlights and handwritten sticky notes from the annotations index.
+- Follow the [Quick Start](docs/quick-start.md) using the included sample PDF. Sync setup is optional and outside this preview walkthrough.
+
+## ForestNote History
+
 ## 2.0 — 2026-08-24
 
 ### Portable ink and editor

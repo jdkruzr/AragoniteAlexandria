@@ -46,7 +46,7 @@ at its wrong-password expectation because the Mini could not resolve the new tun
 no enrollment or row request reached the proxy. Report:
 `/tmp/forestread-https-yiCJ6i/report.json` (failed, not a qualification pass).
 
-Read-only diagnosis: the Mini's Wi-Fi resolver is `192.168.8.1`. Querying that resolver
+Read-only diagnosis: the Mini's Wi-Fi resolver is `192.0.2.1`. Querying that resolver
 for the test hostname returned NXDOMAIN with a negative-cache SOA TTL of 1728 seconds,
 while `1.1.1.1` returned both Cloudflare A records. Device `ping` also reported unknown
 host. A credential-free Android DNS preflight now runs before test-library creation,
@@ -89,7 +89,7 @@ Run after the installed test APK matches the latest build:
 
 ```
 node docs/test-plans/forestread-device/settings-run.mjs \
-  --ssh u0_a151@192.168.8.198 --ub-repo /home/jtd/ultrabridge
+  --ssh u0_a151@192.0.2.20 --ub-repo /home/jtd/ultrabridge
 ```
 
 After this gate, return to whole-library backup/restore. Live-server activation remains

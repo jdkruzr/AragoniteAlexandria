@@ -901,7 +901,7 @@ authored browser cases verify Foliate's existing on-demand font decoder byte-for
 read-only case loads all four fonts from the previously rejected book with Chromium `FontFace`.
 No EPUB rewrite, decoder replacement, production activation or device test was performed.
 
-Production check route supplied by the user: push `~/ultrabridge`, SSH to `sysop@192.168.9.52`,
+Production check route supplied by the user: push `~/ultrabridge`, SSH to `operator@198.51.100.10`,
 then run `rebuild.sh` from `~/src/ultrabridge` without flags. The Stage 2A rebuild completed with a
 healthy service and existing `/sync/v1` source; it did not enable reader storage or routes. Stage 2B
 was pushed and rebuilt on 2026-09-08 at the user's request. Before future activation, verify

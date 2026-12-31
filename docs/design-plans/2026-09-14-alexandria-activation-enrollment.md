@@ -62,7 +62,7 @@ ghosting, power-loss, interrupted-write or historical-content merge test.
 - First native attempt `/tmp/forestread-https-KcBXof/report.json` **failed at DNS
   preflight**, before any test workspace creation, enrollment or recovery. The Mini
   could not resolve `region-purchasing-retired-villages.trycloudflare.com`. A read-only
-  lookup against router `192.168.8.1` returned NXDOMAIN while `1.1.1.1` returned its
+  lookup against router `192.0.2.1` returned NXDOMAIN while `1.1.1.1` returned its
   Cloudflare addresses. The fixture and tunnel stopped normally.
 - The user granted standing permission to temporarily switch the Mini's DNS for these
   tests. The successful run used Cloudflare Private DNS (`one.one.one.one`). Afterward,
@@ -84,7 +84,7 @@ was restored; its library was never selected away from or enrolled. Test archive
 
 ```
 node docs/test-plans/forestread-device/activation-run.mjs \
-  --ssh u0_a151@192.168.8.198 --ub-repo /home/jtd/ultrabridge
+  --ssh u0_a151@192.0.2.20 --ub-repo /home/jtd/ultrabridge
 ```
 
 This qualification remains evidence for the existing recovery path, but the user superseded

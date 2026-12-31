@@ -1,5 +1,9 @@
 # Alexandria client handoff
 
+2026-12-31: [0.1.0-alpha.1](quick-start.md) is a local-library preview, version code 2. The notes module sets its own version. Release assembly is unsigned by default. Sign locally with the existing Alexandria key and verify with apksigner before publishing. The disabled workflow is historical. Never generate a replacement key for an update.
+
+Fresh checks passed for 1,039 debug unit tests (notes, format, ink and sync), 177 reader browser tests and eight proxy tests. Browser checks now use the CSS background color and wait for repagination. The Android 16 emulator installed the signed APK, imported Moon.pdf, saved sticky ink and reopened a sample notebook after same-version reinstall. Screenshots use simulated input. Physical pen behavior, cross-version upgrade, backup recovery and cloud operation remain unverified for this build. Historical network examples use documentation addresses. The tablet SSH helper requires TABLET_IP, TABLET_USER and TABLET_PASS from the environment.
+
 2026-10-13: Crystal-and-fountain-pen branding is wired into regular, round and
 themed launcher icons. Source artwork, shared crystal master, prompts, archived
 previous icon and reproducible export script are in `android-icon/`. The 60dp

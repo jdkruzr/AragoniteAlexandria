@@ -55,7 +55,10 @@ test('shared reader opens deep in a long chapter and keeps the place through a r
   await page.evaluate(() => forestReadLibraryOpen('b'.repeat(64)));
   await expect.poll(() => page.evaluate(() => forestReadPagination().progress?.page ?? 0)).toBeGreaterThan(20);
   expect(await page.evaluate(() => calls.filter(c => c === 'caughtUp').length)).toBe(1);
-  await page.setViewportSize({ width: 420, height: 600 }); await page.waitForTimeout(800);
+  const previousTotal = await page.evaluate(() => forestReadPagination().progress.total);
+  await page.setViewportSize({ width: 420, height: 600 });
+  // Resizing invalidates pagination. Wait for the new count, even on busy builders.
+  await page.waitForFunction(total => forestReadPagination().progress?.total > total, previousTotal);
   const after = await page.evaluate(() => ({ loc: forestReadState().location, page: forestReadPagination().progress?.page }));
   expect(after.loc.section).toBe(1); expect(after.loc.offset).toBeGreaterThan(target - 2000); expect(after.page).toBeGreaterThan(20);
 });

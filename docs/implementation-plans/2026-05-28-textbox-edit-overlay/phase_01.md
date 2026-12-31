@@ -670,7 +670,7 @@ docs(app:notes): record the TextBoxEditOverlay swap (TextBoxEditor → Overlay; 
 **Files:** none — deployment + manual run.
 
 **Implementation:**
-1. SFTP-push `app/notes/build/outputs/apk/debug/notes-debug.apk` to `/sdcard/Download/notes-debug.apk` on the tablet (192.168.8.78, u0_a151, password — per [[device-access]]).
+1. SFTP-push `app/notes/build/outputs/apk/debug/notes-debug.apk` to `/sdcard/Download/notes-debug.apk` on the tablet (192.0.2.30, u0_a151, password — per [[device-access]]).
 2. User taps the APK in the file manager to install.
 3. Walk the checklist:
    - **AC1.1** Edit pill on existing box → overlay opens with keyboard up, **no ghost behind**.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Helper to run commands on the Viwoods tablet via SSH."""
+"""Run a command on a tablet using TABLET_IP, TABLET_USER and TABLET_PASS."""
 import sys
 import os
 import warnings
@@ -7,10 +7,14 @@ import paramiko
 
 warnings.filterwarnings("ignore")
 
-TABLET_IP = os.environ.get("TABLET_IP", "192.168.68.139")
+for setting in ("TABLET_IP", "TABLET_USER", "TABLET_PASS"):
+    if not os.environ.get(setting):
+        sys.exit(f"Set {setting} before using the tablet SSH helper.")
+
+TABLET_IP = os.environ["TABLET_IP"]
 TABLET_PORT = int(os.environ.get("TABLET_PORT", "8022"))
-TABLET_USER = os.environ.get("TABLET_USER", "u0_a155")
-TABLET_PASS = os.environ.get("TABLET_PASS", "ehhjqb")
+TABLET_USER = os.environ["TABLET_USER"]
+TABLET_PASS = os.environ["TABLET_PASS"]
 
 def run(cmd, timeout=30):
     client = paramiko.SSHClient()
