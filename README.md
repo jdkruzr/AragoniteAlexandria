@@ -2,6 +2,8 @@
 
 A notebook and book reader for Android e-ink tablets. Write a page by hand, mark up a passage in an EPUB, or leave a handwritten sticky note beside a PDF diagram. Your notebooks and books share one local library. You can start without an account or a server.
 
+**One APK supports Viwoods AiPaper, Onyx BOOX and iReader/Musnap tablets.** Alexandria selects the pen system automatically and saves your handwriting in a common format. Move a notebook from an AiPaper to a BOOX and you can keep editing the same strokes.
+
 **[Download the Android preview](https://github.com/jdkruzr/AragoniteAlexandria/releases/tag/v0.1.0-alpha.1)** · [Quick Start](docs/quick-start.md) · [Changelog](CHANGELOG.md)
 
 Requires Android 11 or newer and a 64-bit ARM device. This is an early preview. Use sample material first and keep a separate backup of anything important.
@@ -17,9 +19,16 @@ Requires Android 11 or newer and a 64-bit ARM device. This is an early preview. 
 3. In **Books**, choose **Import Book…** and pick a DRM-free EPUB, MOBI or PDF. Try the [one-page sample](docs/assets/Moon.pdf).
 4. Return to the Library and reopen your work. See the [illustrated guide](docs/quick-start.md) for more, including how to test the pen on an AiPaper.
 
-## On Viwoods AiPaper
+## Pen Support Across Tablets
 
-Alexandria uses the [unofficial Viwoods ink SDK](https://github.com/jdkruzr/vw_ink_sdk_unofficial) for live pen feedback on supported firmware. The [Viwoods backend](core/ink/src/main/kotlin/com/aragonite/alexandria/core/ink/ViwoodsBackend.kt) handles the display path while Alexandria saves editable strokes. A screenshot can show the finished page. It cannot show how closely the line follows the nib or how much ghosting remains.
+| Tablet | Live pen feedback |
+| --- | --- |
+| Viwoods AiPaper | [Unofficial Viwoods Ink SDK](https://github.com/jdkruzr/vw_ink_sdk_unofficial) for fast ink on supported firmware |
+| Onyx BOOX | Onyx Pen SDK for direct drawing on the e-ink display |
+| iReader / Musnap | [Unofficial iReader Ink SDK](https://github.com/jdkruzr/ireader_ink_sdk_unofficial) for firmware-assisted handwriting |
+| Other compatible Android devices | Standard Android drawing |
+
+The [automatic detector](core/ink/src/main/kotlin/com/aragonite/alexandria/core/ink/BackendDetector.kt) falls back to standard Android drawing if the device-specific pen system is unavailable or fails to start. Pen latency and screen refresh behavior can vary by model and firmware. The [Quick Start](docs/quick-start.md#4-check-the-e-ink-display) includes a short on-device pen test.
 
 This is an independent project. For feedback, include the model, firmware version, app version and steps to reproduce the issue. Please use a sample page and keep private notes out of reports.
 
